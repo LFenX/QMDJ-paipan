@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('\Av(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z')][string]$Tag,
     [string]$Markdown = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../CHANGELOG.md') -Raw -Encoding UTF8)
