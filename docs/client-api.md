@@ -25,6 +25,7 @@
 | `mail_failed` `network_error` | 502 | 显示，可重试 |
 | `invalid_avatar` | 400 | 在选择头像的窗口里显示 |
 | `storage_error` | 500 | 显示，可重试。退出登录时本机登录信息没删掉，或头像没存下时出现 |
+| `port_in_use` `invalid_port` | 409、400 | 在 API 服务面板的端口框下显示 |
 | `license_required` | 403 | 打开激活页 |
 | `invalid_key` `key_expired` `key_revoked` `key_bound` `key_device_limit` | 400 或 409 | 在激活码输入框下显示 |
 | `owner_required` | 403 | 退出管理页，回到排盘 |
@@ -68,6 +69,24 @@
 | `POST /api/account/avatar` | `avatar` | `Account` |
 
 内置头像的键与 lgmon 相同。上传的图片由前端先缩到 160 像素以内，整个字符串不超过 64 KB。需要已登录，否则返回 `sign_in_required`；不合规返回 400 `invalid_avatar`，`message` 可直接显示；存不下返回 500 `storage_error`。头像只存在本机。
+
+## API 服务
+
+对外的接口见 [`api-service.md`](api-service.md)。这里是窗口里开关它用的。`GET /api/service` → 服务状态，下面记作 `Service`：
+
+```json
+{"running": true, "port": 8765, "url": "http://127.0.0.1:8765", "requests": 12, "error": ""}
+```
+
+`requests` 是本次启动以来成功的请求数。`error` 是可直接显示的中文，例如上次开着、这次端口却被别的程序占用。没有在运行时 `url` 为空串，`port` 是下次要用的端口。
+
+| 接口 | 请求 | 成功返回 |
+|---|---|---|
+| `POST /api/service/start` | 可选 `port` | `Service`。已在运行且端口相同则原样返回，端口不同则换到新端口；换不成时旧的继续运行 |
+| `POST /api/service/stop` | 空对象 | `Service` |
+| `POST /api/service/open` | 空对象 | `Service`，用系统浏览器打开说明页 |
+
+失败返回 409 `port_in_use`，或 400 `invalid_port`。需要已登录和已激活。
 
 ## 激活与管理
 

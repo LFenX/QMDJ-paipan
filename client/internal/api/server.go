@@ -128,6 +128,18 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 		return map[string]any{"version": s.version, "account_service_configured": s.accounts.Configured()}, nil
 	case "GET /api/account":
 		return s.accounts.Status(r.Context()), nil
+	case "POST /api/account/avatar":
+		if !s.accounts.SignedIn() {
+			return nil, &account.Error{Status: 403, Code: "sign_in_required", Message: "请先登录"}
+		}
+		// 头像只在本机使用，不放进发送给账号服务的表单。
+		var in struct {
+			Avatar string `json:"avatar"`
+		}
+		if err := decode(w, r, &in, fields{required: "avatar"}); err != nil {
+			return nil, &account.Error{Status: 400, Code: "invalid_avatar", Message: "请重新选择内置头像或不超过 64 KB 的图片。"}
+		}
+		return s.accounts.SetAvatar(in.Avatar)
 	case "GET /api/calendar/lunar-year":
 		year, err := strconv.Atoi(r.URL.Query().Get("year"))
 		if err != nil {

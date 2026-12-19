@@ -50,7 +50,7 @@ func run() error {
 	if os.MkdirAll(dir, 0700) != nil {
 		return errors.New("无法创建客户端数据目录")
 	}
-	accounts := account.New(accountURL, account.ProtectedFile(filepath.Join(dir, "account.dat")))
+	accounts := account.NewWithAvatars(accountURL, account.ProtectedFile(filepath.Join(dir, "account.dat")), filepath.Join(dir, "avatars"))
 	updates := update.New(version, filepath.Join(dir, "updates"), webwindow.RequestClose)
 	defer updates.Close()
 	s, err := api.Start(version, accounts, client.Assets(), updates)

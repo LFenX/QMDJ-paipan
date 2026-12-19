@@ -16,6 +16,7 @@ type Store interface {
 }
 
 type State struct {
+	Avatar      string `json:"avatar"`
 	SignedIn    bool   `json:"signed_in"`
 	Email       string `json:"email"`
 	HasPassword bool   `json:"has_password"`
@@ -34,9 +35,10 @@ type session struct {
 }
 
 type Client struct {
-	base  string
-	http  *http.Client
-	store Store
+	avatarDir string
+	base      string
+	http      *http.Client
+	store     Store
 	// 账号请求按顺序生效，排盘只读取本机登录标记，不等待网络。
 	mu        sync.Mutex
 	active    atomic.Bool
@@ -67,6 +69,7 @@ func (c *Client) SignedIn() bool   { return c.active.Load() }
 func (c *Client) state() State {
 	s := c.current
 	return State{
+		Avatar:   c.loadAvatar(),
 		SignedIn: s.Token != "", Email: s.Email, LastEmail: s.LastEmail,
 		HasPassword: s.HasPassword, Remember: s.Remember, Offline: c.offline,
 	}
