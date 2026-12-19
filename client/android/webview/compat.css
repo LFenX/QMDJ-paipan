@@ -1,0 +1,24 @@
+/* 安卓 8 的 WebView 尚未支持容器单位、动态视口、混色和 flex 间距。 */
+@supports not (background: color-mix(in srgb, white, black)) {
+  .qm-topbar, .qm-account-pill { background: var(--card); }
+  .qm-palace { border-style: dashed; border-color: var(--line-2); }
+  .qm-overlay { background: rgba(0, 0, 0, .32); }
+}
+
+@supports not (width: 1cqw) {
+  .qm-overlay, .qm-code-control { top: 0; left: 0; right: 0; bottom: 0; }
+  .qm-code { grid-gap: 6px; }
+  .qm-brand > * + *, .qm-btn > svg + *, .qm-account-pill > * + * { margin-left: 5px; }
+  .qm-paipan-form, .qm-info { margin-bottom: 9px; }
+  .qm-tools, .qm-board-stage { margin-bottom: 9px; }
+  .qm-tools > button { margin-left: 6px; }
+  .qm-legend > span { margin: 0 5px; }
+  .qm-palace > * { left: 6%; right: 6%; }
+  .qm-palace-top { top: 6%; }
+  .qm-palace-stems { top: 31%; bottom: 27%; }
+  .qm-palace-bottom { bottom: 5%; }
+  .qm-disc { width: calc(var(--edge) / 12); height: calc(var(--edge) / 12); font-size: 12px; }
+  .qm-role-badge { font-size: 10px; }
+  .qm-stem-col, .qm-stem-plus, .qm-palace-door, .qm-palace-name { font-size: 14px; }
+  .qm-echo-solar, .qm-echo-zodiac { display: none; }
+}
