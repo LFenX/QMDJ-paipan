@@ -34,7 +34,12 @@ func badRequest(message string) error {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, dst any, spec fields) error {
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
+	limit := int64(16 << 10)
+	if r.URL.Path == "/api/account/avatar" {
+		// JSON 可把单个 ASCII 字符转义成六个字节，头像本身的限制在解码后检查。
+		limit = 6*account.MaxAvatar + 1024
+	}
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		return badRequest("请求内容过大或无法读取")
 	}
