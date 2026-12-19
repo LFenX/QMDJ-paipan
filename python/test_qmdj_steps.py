@@ -51,6 +51,10 @@ class StepsTest(unittest.TestCase):
         done = subprocess.run([sys.executable, ROOT / "python/build_api_docs.py", "--check"], capture_output=True)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
 
+    def test_official_docs_page_is_current(self):
+        done = subprocess.run([sys.executable, ROOT / "python/build_official_docs.py", "--check"], capture_output=True)
+        self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+
 
 if __name__ == "__main__":
     unittest.main()
