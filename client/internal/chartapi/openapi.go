@@ -134,7 +134,7 @@ func parametersForGET(props object, required []string) []object {
 	return params
 }
 
-func openAPI(version, port string) object {
+func (h *handler) openAPI() object {
 	paths := object{}
 	for path, route := range routes {
 		props, required := argumentSchema(path)
@@ -164,7 +164,20 @@ func openAPI(version, port string) object {
 		}
 		pathItem["post"] = object{"summary": route.summary, "requestBody": object{"required": len(required) != 0,
 			"content": object{"application/json": object{"schema": schema(props, required...)}}}, "responses": responses}
+		if h.Bearer && public(path) {
+			for _, operation := range pathItem {
+				operation.(object)["security"] = []object{}
+			}
+		}
 	}
-	return object{"openapi": "3.1.0", "info": object{"title": "奇门遁甲排盘本机 API", "version": version},
-		"servers": []object{{"url": "http://127.0.0.1:" + port}}, "paths": paths, "components": components()}
+	info := object{"title": "奇门遁甲排盘本机 API", "version": h.Version}
+	defs := components()
+	doc := object{"openapi": "3.1.0", "info": info,
+		"servers": []object{{"url": h.Origin}}, "paths": paths, "components": defs}
+	if h.Bearer {
+		info["title"] = "奇门遁甲排盘官方 API"
+		defs["securitySchemes"] = object{"bearerAuth": object{"type": "http", "scheme": "bearer"}}
+		doc["security"] = []object{{"bearerAuth": []string{}}}
+	}
+	return doc
 }

@@ -33,6 +33,14 @@ var routes = map[string]route{
 	"/v1/range":               {"按固定间隔排盘", false},
 }
 
+func public(path string) bool {
+	switch path {
+	case "/", "/health", "/openapi.json", "/v1/fields", "/v1/rules":
+		return true
+	}
+	return false
+}
+
 func (h *handler) run(path string, p steps.Params) (any, error) {
 	if kind, ok := strings.CutPrefix(path, "/v1/paipan/"); ok {
 		if p["rules"] != nil {
@@ -92,11 +100,11 @@ func (h *handler) run(path string, p steps.Params) (any, error) {
 	}
 	switch path {
 	case "/":
-		return page, nil
+		return h.Home, nil
 	case "/health":
-		return map[string]any{"ok": true, "version": h.version}, nil
+		return map[string]any{"ok": true, "version": h.Version}, nil
 	case "/openapi.json":
-		return openAPI(h.version, h.port), nil
+		return h.openAPI(), nil
 	case "/v1/fields":
 		return steps.FieldsJSON, nil
 	case "/v1/rules":

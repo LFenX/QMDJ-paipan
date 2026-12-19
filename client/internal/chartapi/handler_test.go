@@ -18,8 +18,12 @@ import (
 	"github.com/LFenX/QMDJ-paipan/client/internal/steps"
 )
 
+func localService() *Service {
+	return &Service{version: "0.2.0", access: func() string { return "" }, slots: make(chan struct{}, 2)}
+}
+
 func localHandler() *handler {
-	return &handler{version: "0.2.0", port: "8765", access: func() string { return "" }, success: func() {}, slots: make(chan struct{}, 2),
+	return &handler{Options: localService().options("8765"),
 		now: func() time.Time { return time.Date(2026, 12, 19, 16, 10, 0, 0, time.UTC) }}
 }
 
@@ -147,7 +151,9 @@ func TestWindowRoutesAreAbsentAndHostIsLocal(t *testing.T) {
 		}
 	}
 	for _, access := range []string{"sign_in_required", "license_required"} {
-		h.access = func() string { return access }
+		s := localService()
+		s.access = func() string { return access }
+		h.Options = s.options("8765")
 		if got := decoded(t, send(h, "GET", "/v1/paipan/now", ""), 403); got["error"].(map[string]any)["code"] != access {
 			t.Fatal(got)
 		}
@@ -171,8 +177,10 @@ func TestRequestLimits(t *testing.T) {
 	}
 	decoded(t, send(h, "GET", "/v1/batch", ""), 405)
 	decoded(t, send(h, "PUT", "/health", ""), 405)
-	h.slots <- struct{}{}
-	h.slots <- struct{}{}
+	s := localService()
+	h.Options = s.options("8765")
+	s.slots <- struct{}{}
+	s.slots <- struct{}{}
 	decoded(t, send(h, "GET", "/v1/detail/now", ""), 429)
 }
 

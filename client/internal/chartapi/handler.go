@@ -2,7 +2,6 @@ package chartapi
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -18,15 +17,25 @@ import (
 
 const maxBody = 1 << 20
 
-//go:embed index.html
-var page []byte
+const PagePolicy = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+type Options struct {
+	Version, Origin string
+	Home            []byte
+	Policy          string
+	Bearer          bool
+	AllowHost       func(string) bool
+	// 只在写完响应后计数。出错、取消或提前返回仍需归还并发名额。
+	Begin func(w http.ResponseWriter, r *http.Request, public bool) (finish func(success bool), err error)
+}
 
 type handler struct {
-	version, port string
-	access        func() string
-	success       func()
-	now           func() time.Time
-	slots         chan struct{}
+	Options
+	now func() time.Time
+}
+
+func NewHandler(options Options) http.Handler {
+	return &handler{Options: options, now: time.Now}
 }
 
 func problem(code, message string) *paipan.InputError {
@@ -47,6 +56,8 @@ func denied(code string) *paipan.InputError {
 
 func StatusCode(code string) int {
 	switch code {
+	case "invalid_api_key":
+		return 401
 	case "invalid_host", "sign_in_required", "license_required":
 		return 403
 	case "not_found":
@@ -57,8 +68,10 @@ func StatusCode(code string) int {
 		return 409
 	case "body_too_large":
 		return 413
-	case "busy":
+	case "busy", "rate_limited":
 		return 429
+	case "auth_unavailable":
+		return 503
 	case "storage_error", "open_failed":
 		return 500
 	}
@@ -80,30 +93,38 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	header.Set("Cache-Control", "no-store")
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Referrer-Policy", "no-referrer")
-	if r.Host != "127.0.0.1:"+h.port && !strings.EqualFold(r.Host, "localhost:"+h.port) {
+	if !h.AllowHost(r.Host) {
 		reject(w, problem("invalid_host", "请使用本机地址和当前服务端口"))
 		return
 	}
 	path := r.URL.Path
-	if strings.HasPrefix(path, "/v1/") || path == "/health" || path == "/openapi.json" {
+	if h.Bearer || strings.HasPrefix(path, "/v1/") || path == "/health" || path == "/openapi.json" {
 		header.Set("Access-Control-Allow-Origin", "*")
+	}
+	if h.Bearer {
+		header.Set("Access-Control-Expose-Headers", "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After")
 	}
 	route, ok := routes[path]
 	if !ok {
 		reject(w, problem("not_found", "没有这个接口"))
 		return
 	}
+	r.Pattern = path
 	methods := "GET, POST, OPTIONS"
 	if route.postOnly {
 		methods = "POST, OPTIONS"
 	}
 	if r.Method == http.MethodOptions {
 		header.Set("Allow", methods)
-		if path != "/" {
+		if h.Bearer || path != "/" {
 			header.Set("Access-Control-Allow-Methods", methods)
-			header.Set("Access-Control-Allow-Headers", "Content-Type")
-			if r.Header.Get("Access-Control-Request-Private-Network") == "true" {
-				header.Set("Access-Control-Allow-Private-Network", "true")
+			if h.Bearer {
+				header.Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			} else {
+				header.Set("Access-Control-Allow-Headers", "Content-Type")
+				if r.Header.Get("Access-Control-Request-Private-Network") == "true" {
+					header.Set("Access-Control-Allow-Private-Network", "true")
+				}
 			}
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -114,20 +135,21 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reject(w, problem("method_not_allowed", "不支持这种请求方式"))
 		return
 	}
-	if err := denied(h.access()); err != nil {
+	finish, err := h.Begin(w, r, public(path))
+	if err != nil {
 		reject(w, err)
 		return
 	}
-	select {
-	case h.slots <- struct{}{}:
-		defer func() { <-h.slots }()
-	default:
-		reject(w, problem("busy", "同时计算的请求过多，请稍后再试"))
-		return
+	success := false
+	if finish != nil {
+		defer func() { finish(success) }()
 	}
 	params, err := parameters(w, r)
 	if err != nil {
 		reject(w, err)
+		return
+	}
+	if r.Context().Err() != nil {
 		return
 	}
 	result, err := h.run(path, params)
@@ -141,16 +163,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch v := result.(type) {
 	case []byte:
 		header.Set("Content-Type", "text/html; charset=utf-8")
-		header.Set("Content-Security-Policy", "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		header.Set("Content-Security-Policy", h.Policy)
 		_, err = w.Write(v)
 	case *series:
 		err = v.write(r.Context(), w)
 	default:
 		err = json.NewEncoder(w).Encode(v)
 	}
-	if err == nil && r.Context().Err() == nil {
-		h.success()
-	}
+	success = err == nil && r.Context().Err() == nil
 }
 
 func parameters(w http.ResponseWriter, r *http.Request) (steps.Params, error) {
