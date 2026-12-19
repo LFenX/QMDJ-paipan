@@ -1,4 +1,4 @@
-// Builds docs/排盘规则图解.html: node docs/guide/build.mjs
+// Builds docs/排盘规则图解.html and the copy on the website: node docs/guide/build.mjs
 // Figures and tables are generated from engine.js, so the text can be checked against golden/ (test.mjs).
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -40,9 +40,9 @@ const solstice = E.term(words, 2025, 11)
 function cellKey() {
   const cell = (x, a, b, heaven, earth, door, name) =>
     `<rect x="${x}" y="0" width="190" height="138" class="cell"/>` +
-    D.text(x + 11, 28, a, 't') + D.text(x + 179, 28, b, 't', 'end') +
-    D.text(x + 84, 77, heaven, 't', 'end') + D.text(x + 95, 77, '+', 't old', 'middle') + D.text(x + 106, 77, earth, 't') +
-    D.text(x + 11, 125, door, 't') + D.text(x + 179, 125, name, 'name', 'end')
+    D.text(x + 11, 28, a, 't l-gods') + D.text(x + 179, 28, b, 't l-stars', 'end') +
+    D.text(x + 84, 77, heaven, 't l-heaven', 'end') + D.text(x + 95, 77, '+', 't old', 'middle') + D.text(x + 106, 77, earth, 't l-earth') +
+    D.text(x + 11, 125, door, 't l-doors') + D.text(x + 179, 125, name, 'name', 'end')
   return D.svg('一个格子里六样东西的位置',
     cell(0, '八神', '九星', '天盘', '地盘', '八门', '宫名') + cell(210, '值符', '天冲', '甲辰壬', '丙', '惊', '离九'), 400, 138)
 }
@@ -86,62 +86,75 @@ const CAPTIONS = [
   '虽然是阴遁，九星仍然按宫号加 1 走。', '圆圈里是已经走了几步。震三走到坤二，再走到坎一。', '九步做完，盘就排好了。',
 ]
 const explain = (keys) => keys.map((key) => `<dt>${WORDS[key][0]}</dt><dd>${WORDS[key][1]}</dd>`).join('')
+/** The new words of a step: one explanation at a time, chosen by name. Without scripts all of them are listed. */
+const terms = (keys) => `<div class="terms">
+        <h3 class="first">先弄懂${keys.length > 1 ? '这几个词' : '这个词'}</h3>
+        <div class="chips">${keys.map((key, i) => `<button type="button" data-term="${i}" aria-pressed="${!i}">${WORDS[key][0]}</button>`).join('')}</div>
+        <dl class="words">${keys.map((key, i) => `<div${i ? '' : ' class="on"'}><dt>${WORDS[key][0]}</dt><dd>${WORDS[key][1]}</dd></div>`).join('')}</dl>
+      </div>`
+/** A page whose content does not fit one screen is cut into views, chosen by the tabs under its title. */
+const views = (id, list) => `
+  <nav class="tabs views" aria-label="本页内容">${list.map(([name, label], i) => `<a href="#${i ? name : id}">${label}</a>`).join('')}</nav>
+  ${list.map(([name, label, html]) => `<div class="pane" id="${name}">\n  <h2>${label.replace(/<.*/, '')}</h2>\n${html.trim()}\n  </div>`).join('\n  ')}`
+const BOARD_KEY = '<span class="l-gods">八神</span><span class="l-stars">九星</span><span class="l-heaven">天盘</span><span class="l-earth">地盘</span><span class="l-doors">八门</span>'
 
+/** A special case: its text, and its animation, which stands beside the list. */
 function caseHtml(n, item) {
   const when = item.when && E.pillars(words, ...item.when).now.at
   const spec = { step: String(n), ...(item.scene && { scene: item.scene }), ...(item.key ? { key: item.key } : { at: when ?? (item.scene === 'border' ? solstice.at : sample.now.at) }) }
   const c = chartOf(words, spec)
   const name = item.key ? `${juName(c)}${c.hour}时` : item.scene === 'days' ? `2025 年${c.jieqi}` : item.scene ? `2025 年${c.jieqi}这一天` : `${c.now.month}月${c.now.day}日 ${D.clock(c.now.clock)}`
   const lines = (item.subs ?? []).map((i) => STEPS[n - 1].subs[i - 1][2](c))
-  return `
-  <div class="case">
-    <div>
-      <h4>${item.title}</h4>
+  return [`
+  <details class="case" open>
+    <summary>${item.title}</summary>
       <p>${item.rule}</p>
-      ${lines.length ? `<p class="eg"><i>例如${name}</i>${lines.join('<br>')}</p>` : `<p class="eg"><i>例如${name}</i>${framesOf(words, spec).slice(1).map((f) => f.say).join('<br>')}</p>`}
-    </div>
-    ${player(spec, item.key ? `${name}。` : '')}
-  </div>`
+      ${lines.length ? `<p class="eg"><i>例如${/^\d/.test(name) ? ' ' : ''}${name}</i>${lines.join('<br>')}</p>` : `<p class="eg"><i>例如${/^\d/.test(name) ? ' ' : ''}${name}</i>${framesOf(words, spec).slice(1).map((f) => f.say).join('<br>')}</p>`}
+  </details>`, player(spec, item.title)]
 }
-/** Tables a step looks things up in. */
+/** Tables a step looks things up in: [tab, content]. */
 const LOOKUP = {
-  1: () => `
+  1: [['时柱表', () => `
   <p>没有万年历也能算日柱，见<a href="#more">常见疑问</a>。每年的交节时刻，用万年历查，或者在<a href="#try">换个时间试试</a>里选日期查看。时间直接用北京时间，不换算成当地的真太阳时。</p>
-  <h3>时柱表</h3>
   <p>粗框是例子。晚上 23:00 已经是子时，但日柱还是当天的：丁酉日 23:30 查丁日的子时，是庚子。</p>
-  ${hourTable}`,
-  2: () => `
-  <h3>六十甲子表：查元</h3>
+  ${hourTable}`]],
+  2: [['六十甲子表', () => `
   <p>每五个是一组，同组颜色相同，组里第一个下面写着这一组是哪一元。粗框是例子的日柱。</p>
-  ${sixty(true, sample.day)}
-  <h3>定局表：查是哪一局</h3>
+  ${sixty(true, sample.day)}`], ['定局表', () => `
   <p>节气在哪张表里，就是哪种遁。粗框是例子。</p>
   <div class="two">
     <div><h4>阳遁，冬至到芒种</h4>${juTable(yangTerms)}</div>
     <div><h4>阴遁，夏至到大雪</h4>${juTable(yinTerms)}</div>
-  </div>`,
-  4: () => `
-  <h3>旬首表</h3>
+  </div>`]],
+  4: [['旬首表', () => `
   <p>先找到时柱，再看它那一行的行首，就是旬首。粗框是例子的时柱。</p>
-  ${sixty(false, sample.hour)}`,
+  ${sixty(false, sample.hour)}`]],
 }
+
+const casesHtml = (list) => `
+  <div class="cols main cases">
+    <div>${list.map(([text]) => text).join('')}
+    </div>
+    <div class="shots">${list.map(([, shot]) => shot).join('')}</div>
+  </div>`
 
 const stepPage = (n) => {
   const s = STEPS[n - 1]
-  return `
+  const count = CASES[n].length
+  const how = `
   <div class="cols main">
     <div>
-      ${NEW_WORDS[n].length ? `<h3 class="first">先弄懂这几个词</h3>\n      <dl class="words">${explain(NEW_WORDS[n])}</dl>` : ''}
+      ${NEW_WORDS[n].length ? terms(NEW_WORDS[n]) : ''}
       <dl class="io"><dt>要用到</dt><dd>${s.need()}</dd></dl>
       ${subSteps(sample, n, '例子', true)}
       <dl class="io done"><dt>做完得到</dt><dd>${s.got(sample)}</dd></dl>
+      <p class="also"><a href="#s${n}-cases">这一步还有 ${count} 种特殊情况，排盘前先看一遍</a></p>
     </div>
     ${player({ step: String(n), at: sample.now.at }, CAPTIONS[n - 1])}
-  </div>
-  <h3>这一步的特殊情况</h3>
-  <div class="cases" data-n="${CASES[n].length}">${CASES[n].map((item) => caseHtml(n, item)).join('')}
-  </div>
-  ${LOOKUP[n]?.() ?? ''}`
+  </div>`
+  const list = [[`s${n}-how`, '做法', how], [`s${n}-cases`, `特殊情况<i>${count}</i>`, casesHtml(CASES[n].map((item) => caseHtml(n, item)))]]
+  LOOKUP[n]?.forEach(([name, html], i) => list.push([`s${n}-table${i ? i + 1 : ''}`, name, html()]))
+  return views(`s${n}`, list)
 }
 
 /** Every part opens with one sentence that says the whole of it. */
@@ -152,14 +165,14 @@ const PARTS = [
   <div class="cols">
     <div>
       <p>从头到尾用同一个例子：<b>2025 年 7 月 27 日 12:00</b>，排出来就是这张盘，<b>阴遁兑七局丙午时</b>。谢维老师手写的示例也是这一局，可以直接对照。</p>
-      <p>第一次看，请先看“先认识”那一页，再看“排盘九步”。每一步右边都有动画，可以播放、暂停，也可以一下一下地点“前进”。</p>
-      <p>遇到不懂的词，看<a href="#words">名词解释</a>。左边的目录可以直接跳到任何一步。</p>
-      <p class="go"><a href="#know">先认识</a><a href="#steps">排盘九步</a></p>
+      <p>第一次看，先看“先认识”里的四页，再从第 1 步看起。每一步都配了动画，可以播放、暂停，也可以一下一下地点“前进”。</p>
+      <p>遇到不懂的词，看<a href="#words">名词解释</a>。目录里可以直接跳到任何一步。</p>
+      <p class="go"><a href="#read">先看懂一张盘</a><a href="#s1">直接看第 1 步</a><a href="#try">换个时间试试</a></p>
     </div>
-    ${figure(D.fullBoard(sample), '例子的完整结果。')}
+    ${figure(D.fullBoard(sample), `例子的完整结果。${BOARD_KEY}`, 'result')}
   </div>` },
 
-  { id: 'read', page: 'know', title: '看懂一张盘',
+  { id: 'read', group: 'know', title: '看懂一张盘',
     one: '一张盘有九个格子，每格叫一个宫；外圈每宫放五样内容，中间的中五只放两样。',
     body: () => `
   <div class="cols">
@@ -168,18 +181,19 @@ const PARTS = [
       <p>外圈八宫的五样内容是：八神、九星、天盘、地盘、八门。加号<b>左边是天盘，右边是地盘</b>。</p>
       <p><b>中五只有九星和地盘</b>，没有八神、八门、天盘，空着是对的。</p>
       <p>坤二的地盘有两行：上面一行是坤二自己的，下面一行是从中五抄来的。</p>
+      ${figure(cellKey(), '左边是每样内容的位置，右边是例子里离九宫的实际内容。')}
     </div>
-    <div class="figs">${figure(cellKey(), '左边是每样内容的位置，右边是例子里离九宫的实际内容。')}${figure(D.fullBoard(sample), '整张盘。')}</div>
+    ${figure(D.fullBoard(sample), `整张盘。${BOARD_KEY}`)}
   </div>` },
 
-  { id: 'words', page: 'know', title: '名词解释',
+  { id: 'words', group: 'know', title: '名词解释',
     one: '排盘时会遇到的词，都用大白话说一遍；每一步用到的词，在那一步的开头还会再讲。',
     body: () => `
-  ${[['时间', ['ganzhi', 'jiazi', 'zhu', 'jieqi', 'shichen', 'yuan', 'xun', 'shigan']], ['定局和盘面', ['dun', 'ju', 'jiugong', 'dipan', 'tianpan', 'jigong']],
-    ['放进九宫的东西', ['qiyi', 'dunjia', 'bashen', 'jiuxing', 'bamen', 'benwei', 'zhifu', 'zhishi']]].map(([name, keys]) =>
-    `<h3>${name}</h3>\n  <dl class="words">${explain(keys)}</dl>`).join('\n  ')}` },
+  ${views('words', [['时间', ['ganzhi', 'jiazi', 'zhu', 'jieqi', 'shichen', 'yuan', 'xun', 'shigan']], ['定局和盘面', ['dun', 'ju', 'jiugong', 'dipan', 'tianpan', 'jigong']],
+    ['放进九宫的东西', ['qiyi', 'dunjia', 'bashen', 'jiuxing', 'bamen', 'benwei', 'zhifu', 'zhishi']]].map(([name, keys], i) =>
+    [`words-${i + 1}`, name, `  <dl class="words">${explain(keys)}</dl>`]))}` },
 
-  { id: 'walk', page: 'know', title: '分清“飞”和“转”',
+  { id: 'walk', group: 'know', title: '分清“飞”和“转”',
     one: '放东西时，“下一个宫是哪个”只有两种算法：飞按宫号走，转沿外圈走。',
     body: () => `
   <p>处处都一样：<b>看到蓝色就按飞，看到紫红色就按转</b>。图上圆圈里的数字是走的先后，这里从坎一出发；实际从哪个宫出发，每一步会写明。</p>
@@ -190,7 +204,7 @@ const PARTS = [
     `${ZHUAN} 沿<b>外圈</b>走，只走八个宫，不进中五。<br>顺时针：坎一、艮八、震三、巽四、离九、坤二、兑七、乾六，再回到坎一。<br>逆时针：把这个次序倒过来走。`)}
   </div>` },
 
-  { id: 'fixed', page: 'know', title: '固定不变的配置',
+  { id: 'fixed', group: 'know', title: '固定不变的配置',
     one: '每个宫原本配一颗星、一扇门，几样东西各有固定次序，排任何一张盘都一样。',
     body: () => `
   <div class="cols">
@@ -204,17 +218,15 @@ const PARTS = [
   </div>
   <p>“值符星”是九星之一，“值符”是八神之一，是两样东西，不要混。</p>` },
 
-  { id: 'steps', title: '排盘九步',
+  { id: 'steps', title: '排盘九步', nav: '九步总览',
     one: '前两步定出是哪一局，后七步把内容放进九宫。每一步一页，它的特殊情况也写在那一页。',
     body: () => `
+  ${views('steps', [['steps-one', '每步一句话', `
   <p>按次序从第 1 步看起，每页最下面可以翻到下一步；也可以点步骤名，直接跳过去。</p>
-  ${table(['步骤', '一句话', '例子做完得到'], STEPS.map((s, i) => [`<a href="#s${i + 1}">${i + 1} ${s.name}</a>`, s.one, s.got(sample)]), 'overview')}` },
-
-  ...STEPS.map((s, i) => ({ id: `s${i + 1}`, group: 'steps', n: i + 1, way: s.way, title: s.name, one: s.one, body: () => stepPage(i + 1) })),
-
-  { id: 'sum', title: '九步总表',
-    one: '记不清某一步从哪起、往哪走，就查这张表。',
-    body: () => table(['步骤', '走法', '从哪起', '阳遁', '阴遁', '碰到中五'], [
+  ${table(['步骤', '一句话', '例子做完得到'], STEPS.map((s, i) => [`<a href="#s${i + 1}">${i + 1} ${s.name}</a>`, s.one, s.got(sample)]), 'overview')}`],
+  ['sum', '从哪起、往哪走', `
+  <p>排熟以后，记不清某一步从哪起、往哪走，就查这张表。</p>
+  ${table(['步骤', '走法', '从哪起', '阳遁', '阴遁', '碰到中五'], [
       ['1 查节气、日柱、时柱', '查表', '', '', '', ''],
       ['2 定局', '查表', '', '冬至到芒种', '夏至到大雪', ''],
       ['3 排地盘', FEI, '局名里的那一宫', '宫号加 1', '宫号减 1', '照常放，再抄一份到坤二'],
@@ -224,7 +236,9 @@ const PARTS = [
       ['7 排九星', FEI, '时干宫', '宫号加 1', '宫号加 1', '照常放'],
       ['8 找值使宫', FEI, '旬首宫', '宫号加 1', '宫号减 1', '从中五出发、路过中五都照走，停在中五才改用坤二'],
       ['9 排八门', ZHUAN, '值使宫', '顺时针', '顺时针', '不放门'],
-    ].map(([name, ...rest]) => [`<a href="#s${name[0]}">${name}</a>`, ...rest]), 'sum') },
+    ].map(([name, ...rest]) => [`<a href="#s${name[0]}">${name}</a>`, ...rest]), 'sum')}`]])}` },
+
+  ...STEPS.map((s, i) => ({ id: `s${i + 1}`, group: 'steps', n: i + 1, way: s.way, title: s.name, one: s.one, body: () => stepPage(i + 1) })),
 
   { id: 'try', title: '换个时间试试',
     one: '选一个公历日期和时间，九步会按这个时间重新排一遍，可以拿来核对自己手排的结果。',
@@ -262,46 +276,40 @@ const PARTS = [
   </section>
   </div>` },
 ]
-const partsOf = (id) => PARTS.filter((part) => part.page === id)
-const single = (id) => PARTS.find((part) => part.id === id)
-/** One page per kind of content, in reading order. */
-export const pages = [
-  single('home'),
-  { id: 'know', title: '先认识', one: '排盘之前，先看懂盘面、两种走法和固定不变的配置。', parts: partsOf('know') },
-  single('steps'), ...PARTS.filter((part) => part.group === 'steps'),
-  single('sum'), single('try'), single('more'),
-]
+/** One page per topic, in reading order. */
+export const pages = PARTS
+const SECTIONS = [['', ['home']], ['先认识', 'know'], ['排盘九步', 'steps'], ['动手和查疑', ['try', 'more']]]
 
+const API_DOCS = 'https://qmdj.lfen.ink/'
 const label = (p) => p.nav ?? p.title
 const named = (p) => (p.n ? `第 ${p.n} 步　${p.title}` : label(p))
 const link = (p) => `<a href="#${p.id}">${p.n ? `<span>${p.n}</span>` : ''}${label(p)}</a>`
-const menu = () => `<ol>${pages.filter((page) => !page.group).map((page) => {
-  const inside = page.parts ?? pages.filter((p) => p.group === page.id)
-  return `<li>${link(page)}${inside.length ? `<ol>${inside.map((p) => `<li>${link(p)}</li>`).join('')}</ol>` : ''}</li>`
-}).join('')}</ol>`
-const partHtml = (p) => `
-  <section class="part" id="${p.id}" data-title="${p.title}">
-  <h2 tabindex="-1">${p.title}</h2>
-  <p class="one">${p.one}</p>
-  ${p.body().trim()}
-  </section>`
+const menu = () => SECTIONS.map(([name, which]) => `${name ? `<h2>${name}</h2>` : ''}<ol>${
+  pages.filter((p) => (Array.isArray(which) ? which.includes(p.id) : p.id === which || p.group === which)).map((p) => `<li>${link(p)}</li>`).join('')}</ol>`).join('\n')
 const pageHtml = (p, i) => {
   const [back, next] = [pages[i - 1], pages[i + 1]]
   return `
-<section class="page" id="${p.id}" data-title="${named(p)}"${p.group ? ` data-group="${p.group}"` : ''}>
+<section class="page" id="${p.id}" data-title="${named(p)}">
   <h1 tabindex="-1">${p.n ? `<span class="n">第 ${p.n} 步</span>` : ''}${p.title}${WAY[p.way ?? '']}</h1>
-  ${p.parts ? `<p class="lead">${p.one}</p>${p.parts.map(partHtml).join('')}` : `<p class="one">${p.one}</p>\n  ${p.body().trim()}`}
+  <p class="one">${p.one}</p>
+  ${p.body().trim()}
   <nav class="turn" aria-label="翻页">${back ? `<a class="back" href="#${back.id}"><small>${back.n ? '上一步' : '上一页'}</small>${named(back)}</a>` : ''}${next ? `<a class="next" href="#${next.id}"><small>${next.n ? '下一步' : '下一页'}</small>${named(next)}</a>` : ''}</nav>
 </section>`
 }
 const mark = read('../../assets/qmdj.svg').trim().replace('<svg', '<svg class="mark-logo" aria-hidden="true"')
 const body = () => `
-<header id="bar"><button type="button" id="toggle" aria-expanded="false" aria-controls="menu">目录</button>
-<a class="brand" href="#home">${mark}奇门遁甲<small>排盘规则</small></a>
-<button type="button" id="theme">深色</button></header>
-<nav id="menu" aria-label="目录">${menu()}</nav>
+<aside id="side">
+<div id="bar"><a class="brand" href="#home">${mark}<span>奇门遁甲排盘<small>规则图解</small></span></a>
+<button type="button" id="toggle" aria-expanded="false" aria-controls="menu">目录</button></div>
+<nav id="menu" aria-label="目录">${menu()}
+<h2>程序调用</h2><ol><li><a href="${API_DOCS}">API 文档</a></li></ol>
+<button type="button" id="theme">深色</button></nav>
+</aside>
 <main>${pages.map(pageHtml).join('\n')}
 </main>`
+
+/** The file people open by hand, and the same file served at https://qmdj.lfen.ink/guide. */
+export const OUTPUTS = ['docs/排盘规则图解.html', 'client/cmd/qmdj-api/site/guide.html']
 
 export const render = () => `<!DOCTYPE html>
 <!-- 由 docs/guide/build.mjs 生成，不要直接改这个文件 -->
@@ -337,5 +345,5 @@ ${read('app.js').trim()}
 `
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  writeFileSync(new URL('../排盘规则图解.html', here), render())
+  for (const path of OUTPUTS) writeFileSync(new URL(`../../${path}`, here), render())
 }
