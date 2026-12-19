@@ -24,7 +24,7 @@ func waitFor(t *testing.T, m *Manager, state string) Status {
 func fixture(t *testing.T, onFile func(*http.Request, string) *http.Response) (*Manager, *atomic.Int32) {
 	t.Helper()
 	m := New("0.1.0", t.TempDir(), func() { t.Error("unexpected installation") })
-	m.start = func(string, string) error { t.Error("unexpected start"); return errHash }
+	m.start = func(string) error { t.Error("unexpected start"); return errHash }
 	var tag atomic.Int32
 	tag.Store(2)
 	m.source.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
@@ -35,6 +35,9 @@ func fixture(t *testing.T, onFile func(*http.Request, string) *http.Response) (*
 		case downloadURL(version) + "SHA256SUMS":
 			return reply(r, hash(version)+"  "+asset(version), 200), nil
 		case proxy + version, downloadURL(version) + asset(version):
+			if r.Method == http.MethodHead {
+				return reply(r, version, 200), nil
+			}
 			return onFile(r, version), nil
 		default:
 			return reply(r, "", 404), nil
@@ -133,8 +136,12 @@ func TestSupersededDuringDownloadAndBeforeRestart(t *testing.T) {
 	})
 	latest = tag
 	var starts atomic.Int32
-	m.start = func(path, want string) error {
-		return verified(path, want, func() error { starts.Add(1); return nil })
+	m.start = func(path string) error {
+		if !strings.Contains(path, "0.4.0") {
+			t.Error("wrong installer")
+		}
+		starts.Add(1)
+		return nil
 	}
 	m.Action("check")
 	waitFor(t, m, "available")
@@ -144,7 +151,8 @@ func TestSupersededDuringDownloadAndBeforeRestart(t *testing.T) {
 	}
 	tag.Store(4)
 	m.Action("apply")
-	if st := waitFor(t, m, "ready"); st.Version != "0.4.0" || starts.Load() != 0 {
+	m.pending.Wait()
+	if st := m.Status(); st.State != "applying" || st.Version != "0.4.0" || starts.Load() != 1 {
 		t.Fatal(st)
 	}
 	if entries, _ := os.ReadDir(m.dir); len(entries) != 1 || !strings.Contains(entries[0].Name(), "0.4.0") {
@@ -161,7 +169,7 @@ func TestSupersededDuringDownloadAndBeforeRestart(t *testing.T) {
 
 func TestFailedStart(t *testing.T) {
 	m, _ := fixture(t, func(r *http.Request, v string) *http.Response { return reply(r, v, 200) })
-	m.start = func(string, string) error { return errors.New("无法启动测试程序") }
+	m.start = func(string) error { return errors.New("无法启动测试程序") }
 	m.Action("check")
 	waitFor(t, m, "available")
 	m.Action("download")

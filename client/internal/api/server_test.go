@@ -75,7 +75,7 @@ func expect(t *testing.T, w *httptest.ResponseRecorder, status int, code string)
 func TestUpdatesBeforeLogin(t *testing.T) {
 	s := testServer(t, "", &memoryStore{})
 	data := expect(t, send(s, "update", nil), 200, "")
-	if len(data) != 7 || data["state"] != "dev" || data["version"] != "" || data["done"] != float64(0) {
+	if len(data) != 8 || data["state"] != "dev" || data["version"] != "" || data["done"] != float64(0) || data["checked_at"] != float64(0) {
 		t.Fatal(data)
 	}
 	for _, action := range []string{"check", "download", "cancel", "apply", "notes"} {

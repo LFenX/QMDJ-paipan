@@ -121,12 +121,13 @@ func (s source) transfer(ctx context.Context, url, dir, version, want string, pr
 	return path, nil
 }
 
-var managed = regexp.MustCompile(`^qmdj-setup-` + versionPattern + `-[0-9]+\.(part|exe)$`)
+var managed = regexp.MustCompile(`^qmdj-setup-(` + versionPattern + `)-[0-9]+\.(part|exe)$`)
 
-func prune(ctx context.Context, dir string) {
+func prune(ctx context.Context, dir, current string) {
 	entries, _ := os.ReadDir(dir)
 	for _, entry := range entries {
-		if !entry.Type().IsRegular() || !managed.MatchString(entry.Name()) {
+		match := managed.FindStringSubmatch(entry.Name())
+		if !entry.Type().IsRegular() || match == nil || (strings.HasSuffix(entry.Name(), ".exe") && newer(match[1], current)) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
@@ -144,6 +145,38 @@ func prune(ctx context.Context, dir string) {
 	}
 }
 
+type installer struct {
+	version, path, sum string
+	size               int64
+}
+
+func candidates(dir, version string) []string {
+	entries, _ := os.ReadDir(dir)
+	var paths []string
+	for _, entry := range entries {
+		if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".exe") && strings.HasPrefix(entry.Name(), "qmdj-setup-"+version+"-") && managed.MatchString(entry.Name()) {
+			paths = append(paths, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return paths
+}
+
+func reuse(ctx context.Context, paths []string, version, sum string) installer {
+	for _, path := range paths {
+		if ctx.Err() != nil {
+			break
+		}
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if verified(path, sum, func() error { return nil }) == nil {
+			return installer{version, path, sum, info.Size()}
+		}
+	}
+	return installer{}
+}
+
 func verified(path, want string, start func() error) error {
 	file, err := openInstaller(path)
 	if err != nil {
@@ -151,7 +184,7 @@ func verified(path, want string, start func() error) error {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxInstaller {
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > maxInstaller {
 		return errHash
 	}
 	sha := sha256.New()

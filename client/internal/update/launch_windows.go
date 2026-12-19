@@ -14,16 +14,14 @@ func openNotes(url string) {
 	_ = windows.ShellExecute(0, nil, target, nil, nil, windows.SW_SHOWNORMAL)
 }
 
-func launch(path, want string) error {
-	return verified(path, want, func() error {
-		cmd := exec.Command(path, "--update")
-		cmd.Dir = filepath.Dir(path)
-		if cmd.Start() != nil {
-			return errors.New("无法启动安装程序，请重新下载后再试。")
-		}
-		_ = cmd.Process.Release()
-		return nil
-	})
+func launch(path string) error {
+	cmd := exec.Command(path, "--update")
+	cmd.Dir = filepath.Dir(path)
+	if cmd.Start() != nil {
+		return errors.New("无法启动安装程序，请重新下载后再试。")
+	}
+	_ = cmd.Process.Release()
+	return nil
 }
 
 func openInstaller(path string) (*os.File, error) {

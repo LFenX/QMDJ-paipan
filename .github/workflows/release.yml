@@ -21,6 +21,14 @@ jobs:
       artifact-metadata: write
       id-token: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 提取当前版本的中文发布说明
+        run: |
+          .\client\scripts\test-release-notes.ps1
+          $notes = .\client\scripts\release-notes.ps1 -Tag $env:GITHUB_REF_NAME
+          [IO.File]::WriteAllText('release-notes.md', $notes, [Text.UTF8Encoding]::new($false))
       - uses: actions/download-artifact@v5
         with:
           name: windows-installer
@@ -42,4 +50,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME $env:INSTALLER dist/SHA256SUMS --repo $env:GITHUB_REPOSITORY --verify-tag --generate-notes --title "奇门遁甲排盘 $env:GITHUB_REF_NAME"
+          gh release create $env:GITHUB_REF_NAME $env:INSTALLER dist/SHA256SUMS --repo $env:GITHUB_REPOSITORY --verify-tag --notes-file release-notes.md --title "奇门遁甲排盘 $env:GITHUB_REF_NAME"
