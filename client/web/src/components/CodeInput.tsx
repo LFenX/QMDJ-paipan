@@ -35,9 +35,10 @@ export function CodeInput({ value, onChange, disabled, invalid }: CodeInputProps
     const raw = field.value
     const pos = digits(raw.slice(0, field.selectionStart ?? raw.length)).length
     let next = digits(raw)
-    // 在已有数字前逐位输入时替换该位，避免后面的数字整体错位。
-    if (next.length === value.length + 1 && pos > 0 && pos < next.length) {
-      next = next.slice(0, pos) + next.slice(pos + 1)
+    // 输入法可能一次提交多位，只覆盖相应位置，避免未编辑的后半段错位。
+    const inserted = next.length - value.length
+    if (inserted > 0 && pos >= inserted && pos < next.length) {
+      next = next.slice(0, pos) + next.slice(pos + inserted)
     }
     onChange(next.slice(0, length))
     move(Math.min(pos, length))
@@ -87,7 +88,7 @@ export function CodeInput({ value, onChange, disabled, invalid }: CodeInputProps
   }
 
   function pick(event: MouseEvent<HTMLInputElement>) {
-    if (!event.detail || draft !== null) return
+    if (draft !== null || (!event.detail && !event.clientX)) return
     const cells = event.currentTarget.parentElement!.querySelectorAll('.qm-code-cell')
     // 透明输入框的字宽和显示格不一致，按实际格子中心确定点击位置。
     let nearest = value.length

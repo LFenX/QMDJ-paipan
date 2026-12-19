@@ -38,7 +38,6 @@ export const STRINGS = {
   authEmailLabel: '邮箱地址',
   authEmailPlaceholder: 'name@example.com',
   authCodeLabel: '6 位验证码',
-  authCodePlaceholder: '输入邮件中的 6 位数字',
   authSendCode: '获取验证码',
   authSendingCode: '发送中…',
   authResendIn: (sec: number) => `${sec}s 后重发`,

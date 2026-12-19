@@ -64,6 +64,51 @@ describe('authErrors mapping', () => {
 })
 
 describe('LoginPage flows and error coverage', () => {
+  it.each([
+    ['login', '/api/account/login/code'],
+    ['register', '/api/account/register'],
+    ['reset', '/api/account/password/reset'],
+  ])('waits for explicit submission before sending a normalized code for %s', async (view, endpoint) => {
+    const user = userEvent.setup()
+    const email = 'reader@example.com'
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      jsonResponse(
+        view === 'reset' ? { ok: true } : { ...SIGNED_OUT_ACCOUNT, email, signed_in: true, remember: true },
+      ),
+    )
+    const onSignedIn = vi.fn()
+    render(
+      <LoginPage
+        api={new ApiClient({ token: crypto.randomUUID(), fetcher })}
+        appInfo={CONFIGURED_APP}
+        account={{ ...SIGNED_OUT_ACCOUNT, last_email: email }}
+        onSignedIn={onSignedIn}
+      />,
+    )
+    if (view === 'register') await user.click(screen.getByRole('tab', { name: STRINGS.authTabRegister }))
+    if (view === 'reset') {
+      await user.click(screen.getByRole('button', { name: STRINGS.authUsePassword }))
+      await user.click(screen.getByRole('button', { name: STRINGS.authForgotPassword }))
+      await user.type(screen.getByLabelText(STRINGS.authNewPasswordLabel), crypto.randomUUID())
+    }
+
+    const field = screen.getByLabelText(STRINGS.authCodeLabel)
+    await user.click(field)
+    await user.paste('０１２ ３-４５')
+    expect(fetcher).not.toHaveBeenCalled()
+    if (view === 'login') await user.keyboard('{Enter}')
+    else {
+      const name = view === 'register' ? STRINGS.authSubmitRegister : STRINGS.authSubmitReset
+      await user.click(screen.getByRole('button', { name }))
+    }
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
+    const [url, request] = fetcher.mock.calls[0]
+    expect(url).toBe(endpoint)
+    expect(JSON.parse(String(request?.body))).toMatchObject({ email, code: '012345' })
+    if (view === 'reset') expect(onSignedIn).not.toHaveBeenCalled()
+    else expect(onSignedIn).toHaveBeenCalledTimes(1)
+  })
+
   it('switches to register preserving email on account_not_found and switches to OTP login on account_exists', async () => {
     const user = userEvent.setup()
     const fetcher = vi.fn<typeof fetch>(async (input, init) => {
