@@ -58,12 +58,13 @@ type Accounts interface {
 }
 
 type Manager struct {
-	accounts Accounts
-	config   Config
-	key      ed25519.PublicKey
-	device   device
-	now      func() time.Time
-	wake     chan struct{}
+	accounts      Accounts
+	config        Config
+	key           ed25519.PublicKey
+	device        device
+	deviceUnsaved bool
+	now           func() time.Time
+	wake          chan struct{}
 	// 网络请求单独排队，断网时不阻塞排盘、退出和前台计时。
 	exchange    sync.Mutex
 	mu          sync.Mutex
@@ -78,6 +79,26 @@ type Manager struct {
 }
 
 var deviceFormat = regexp.MustCompile(`^dev-[\w-]{1,96}$`)
+
+const deviceProblem = "无法保存本机设备编号，暂时不能激活。请检查存储空间和写入权限后重新打开程序。"
+
+func loadDeviceID(file account.Store) (id string, saved bool) {
+	// 系统解密服务可能暂时不可用，直接换编号会多占一个设备名额。
+	for range 2 {
+		data, err := file.Load()
+		if err != nil {
+			continue
+		}
+		if len(data) == 0 {
+			break
+		}
+		if deviceFormat.Match(data) {
+			return string(data), true
+		}
+	}
+	id = "dev-" + rand.Text()
+	return id, file.Save([]byte(id)) == nil
+}
 
 func New(accounts Accounts, cfg Config) (*Manager, error) {
 	m := &Manager{accounts: accounts, config: cfg, now: time.Now, wake: make(chan struct{}, 1)}
@@ -99,21 +120,9 @@ func New(accounts Accounts, cfg Config) (*Manager, error) {
 	if name == "" {
 		return nil, errors.New("不支持此设备")
 	}
-	file := cfg.Store("device.dat")
-	data, err := file.Load()
-	if err != nil {
-		return nil, errors.New("无法读取本机设备编号")
-	}
-	if len(data) == 0 {
-		data = []byte("dev-" + rand.Text())
-		if file.Save(data) != nil {
-			return nil, errors.New("无法保存本机设备编号")
-		}
-	}
-	if !deviceFormat.Match(data) {
-		return nil, errors.New("本机设备编号无效")
-	}
-	m.device = device{ID: string(data), OS: cfg.OS, Version: cfg.Version, Name: name}
+	id, saved := loadDeviceID(cfg.Store("device.dat"))
+	m.device = device{ID: id, OS: cfg.OS, Version: cfg.Version, Name: name}
+	m.deviceUnsaved = !saved
 	m.Sync()
 	return m, nil
 }
@@ -141,7 +150,8 @@ func (m *Manager) syncLocked() {
 	m.uid, m.signedIn = uid, signedIn
 	m.timer, m.claims, m.retryAt = timer{}, claims{}, time.Time{}
 	m.saved, m.store, m.writeFailed = record{State: "missing"}, nil, false
-	if uid == "" || !signedIn {
+	// 临时编号重启后就会失效，不能覆盖原设备的许可和使用记录。
+	if uid == "" || !signedIn || m.deviceUnsaved {
 		return
 	}
 	m.store = m.config.Store(fmt.Sprintf("%x.dat", sha256.Sum256([]byte(uid))))
@@ -162,7 +172,7 @@ func (m *Manager) syncLocked() {
 			return
 		}
 		m.saved.Token, m.saved.Tail, m.saved.Checked = "", "", 0
-		m.saved.State = "missing"
+		m.saved.State, m.saved.Problem = "missing", ""
 	}
 	if m.saved.State != "revoked" && m.saved.State != "expired" && m.saved.State != "missing" {
 		m.saved.State, m.saved.Checked = "missing", 0
@@ -195,6 +205,9 @@ func (m *Manager) Flush() error {
 func (m *Manager) statusLocked(now time.Time) Status {
 	if m.key == nil {
 		return Status{State: "off"}
+	}
+	if m.deviceUnsaved {
+		return Status{State: "missing", Problem: deviceProblem}
 	}
 	r := &m.saved
 	stamp := now.UnixMilli()
