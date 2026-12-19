@@ -12,11 +12,6 @@
   .qm-dialog { width: 100%; max-width: 760px; max-height: calc(var(--vvh, 100vh) - 12px); }
   .qm-sheet-backdrop { width: 100vw; height: var(--vvh, 100vh); top: var(--vv-top, 0px); }
   .qm-sheet { max-height: 74%; padding-bottom: 10px; }
-  .qm-brand > * + *, .qm-btn > svg + *, .qm-account-pill > * + * { margin-left: 5px; }
-  .qm-paipan-form, .qm-info { margin-bottom: 9px; }
-  .qm-tools, .qm-board-stage { margin-bottom: 9px; }
-  .qm-tools > button { margin-left: 6px; }
-  .qm-legend > span { margin: 0 5px; }
   .qm-palace > * { left: 6%; right: 6%; }
   .qm-palace-top { top: 6%; }
   .qm-palace-stems { top: 31%; bottom: 27%; }
@@ -43,4 +38,73 @@
   @media (max-height: 500px) and (orientation: landscape) {
     .qm-paipan-page { --land-edge: var(--legacy-land-edge); --edge: var(--legacy-land-edge); padding: 8px 12px; }
   }
+}
+
+/* 旧内核可能已经支持网格 gap，只对实际缺少弹性间距的页面补边距。 */
+.qm-no-flex-gap .qm-topbar { --tb-gap: 12px; }
+.qm-no-flex-gap .qm-wordmark { margin-right: var(--tb-gap); }
+.qm-no-flex-gap .qm-topbar .qm-clock + .qm-tb-avatar { margin-left: var(--tb-gap); }
+.qm-no-flex-gap .qm-tb-item + .qm-tb-item,
+.qm-no-flex-gap .qm-mode-tabs > button + button,
+.qm-no-flex-gap .qm-admin-tabs > button + button,
+.qm-no-flex-gap .qm-theme-seg > button + button { margin-left: 2px; }
+
+/* 图标后可能直接是文字，也可能是元素，间距放在图标上。 */
+.qm-no-flex-gap .qm-btn:not(.icon):not(.qm-code-send) > svg:first-child { margin-right: 7px; }
+.qm-no-flex-gap .qm-theme-seg button > svg,
+.qm-no-flex-gap .qm-code-send > svg,
+.qm-no-flex-gap .qm-api-dot { margin-right: 6px; }
+.qm-no-flex-gap .qm-status-dot, .qm-no-flex-gap .qm-legend span::before { margin-right: 5px; }
+.qm-no-flex-gap .qm-auth-remember > input { margin-right: 9px; }
+.qm-no-flex-gap .qm-activate-icon { margin-right: 14px; }
+.qm-no-flex-gap .qm-account-copy { margin-left: 14px; }
+
+/* 状态播报元素不占空间，不能按首个子元素判断图标的位置。 */
+.qm-no-flex-gap .qm-upd-ic { margin-right: 10px; }
+.qm-no-flex-gap .qm-upd-btn { margin-left: 10px; }
+.qm-no-flex-gap .qm-update-icon { margin-right: 12px; }
+.qm-no-flex-gap .qm-update-line > .qm-btn,
+.qm-no-flex-gap .qm-update-version > * + *,
+.qm-no-flex-gap .qm-update-links > * + * { margin-left: 12px; }
+
+.qm-no-flex-gap .qm-account-meta > * + *,
+.qm-no-flex-gap .qm-avatar-picker-tabs > * + *,
+.qm-no-flex-gap .qm-avatar-picker-tabs button > small,
+.qm-no-flex-gap .qm-api-port-controls > * + * { margin-left: 6px; }
+.qm-no-flex-gap .qm-account-actions > * + *,
+.qm-no-flex-gap .qm-pwd-form-actions > * + *,
+.qm-no-flex-gap .qm-license-row-right > * + *,
+.qm-no-flex-gap .qm-tool-actions > * + *,
+.qm-no-flex-gap .qm-avatar-picker-now-acts > * + *,
+.qm-no-flex-gap .qm-dialog > footer > * + *,
+.qm-no-flex-gap .qm-api-head-acts > * + *,
+.qm-no-flex-gap .qm-api-addr > * + * { margin-left: 8px; }
+.qm-no-flex-gap .qm-avatar-picker-now-t { margin-left: 18px; }
+.qm-no-flex-gap .qm-avatar-picker > * + * { margin-top: 16px; }
+.qm-no-flex-gap .qm-admin-head-controls > * + * { margin-left: 10px; }
+.qm-no-flex-gap .qm-admin-pills, .qm-no-flex-gap .qm-admin-filters { margin: -3px; }
+.qm-no-flex-gap .qm-admin-pills > *, .qm-no-flex-gap .qm-admin-filters > * { margin: 3px; }
+
+.qm-no-flex-gap .qm-paipan-form, .qm-no-flex-gap .qm-info,
+.qm-no-flex-gap .qm-tools, .qm-no-flex-gap .qm-board-stage { margin-bottom: 9px; }
+.qm-no-flex-gap .qm-legend > span + span { margin-left: 11px; }
+.qm-no-flex-gap .qm-pillars > * + * { margin-left: 5px; }
+.qm-no-flex-gap .qm-pillar > * + * { margin-left: 3px; }
+
+@media (max-width: 620px), (max-height: 500px) and (orientation: landscape) {
+  .qm-no-flex-gap .qm-topbar { --tb-gap: 8px; }
+}
+@media (min-width: 560px) {
+  .qm-no-flex-gap .qm-topbar > .qm-upd { margin: 0 var(--tb-gap); }
+}
+@media (max-width: 559px) {
+  .qm-no-flex-gap .qm-topbar { --tb-gap: 6px; }
+  .qm-no-flex-gap .qm-topbar > .qm-upd, .qm-no-flex-gap .qm-tb-offline { margin-top: 6px; }
+  .qm-no-flex-gap .qm-avatar-picker-now-t { margin-left: 12px; }
+  .qm-no-flex-gap .qm-avatar-picker > * + * { margin-top: 12px; }
+  .qm-no-flex-gap .qm-echo { margin-bottom: 8px; }
+  .qm-no-flex-gap .qm-admin-head-controls, .qm-no-flex-gap .qm-account-actions,
+  .qm-no-flex-gap .qm-theme-seg, .qm-no-flex-gap .qm-update-links { margin-top: 14px; }
+  .qm-no-flex-gap .qm-fields { margin: 10px 0; }
+  .qm-no-flex-gap .qm-auth-links { margin-top: 8px; }
 }
