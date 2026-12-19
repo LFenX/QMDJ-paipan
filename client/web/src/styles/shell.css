@@ -130,24 +130,20 @@
   width: 30px;
   height: 30px;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 50%;
   background: var(--fill-2);
-  color: var(--text-2);
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
   overflow: hidden;
-  transition:
-    border-color 0.14s ease,
-    background-color 0.14s ease,
-    color 0.14s ease;
+  box-shadow: 0 0 0 1px var(--line);
+  transition: box-shadow 0.14s ease;
 }
 
 .qm-tb-avatar:hover {
-  border-color: var(--line-2);
-  background: var(--card);
-  color: var(--text);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 
 .qm-tb-right {

@@ -283,6 +283,11 @@ export function createDevMockPlugin(): Plugin {
             sendJson(res, out.status, out.body)
             return
           }
+          if (pathname === '/api/account/avatar') {
+            const out = accountService.updateAvatar(body)
+            sendJson(res, out.status, out.body)
+            return
+          }
           if (pathname === '/api/account/logout') {
             const out = accountService.logout()
             sendJson(res, out.status, out.body)

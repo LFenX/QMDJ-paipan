@@ -146,5 +146,25 @@ describe('dev account mock covers all client-api.md error codes', () => {
       status: 200,
       body: { signed_in: true, email: 'nosave@example.com', remember: false },
     })
+
+    // avatar update: preset key, invalid_avatar, storage_error, and sign_in_required
+    expect(svc.updateAvatar({ avatar: 'lorelei-3' })).toMatchObject({
+      status: 200,
+      body: { signed_in: true, avatar: 'lorelei-3' },
+    })
+    expect(svc.updateAvatar({ avatar: 'bad-key' })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_avatar' } },
+    })
+    svc.applyDevConfig({ avatar_storage_error: true })
+    expect(svc.updateAvatar({ avatar: 'lg-cat-1' })).toMatchObject({
+      status: 500,
+      body: { error: { code: 'storage_error' } },
+    })
+    svc.applyDevConfig({ avatar_storage_error: false, signed_in: false })
+    expect(svc.updateAvatar({ avatar: 'lg-cat-1' })).toMatchObject({
+      status: 403,
+      body: { error: { code: 'sign_in_required' } },
+    })
   })
 })

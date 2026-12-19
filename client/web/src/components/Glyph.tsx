@@ -13,6 +13,9 @@ const PATHS = {
   mail: 'M3.5 5.5h13v9h-13zM4 6l6 4.8L16 6',
   key: 'M10 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9.2 10.8L16 4M13.5 6.5l2 2M12 8l1.5 1.5',
   check: 'M4.5 10.5l3.5 3.5 7.5-8',
+  edit: 'M12.5 4.5l3 3-8 8H4.5v-3zM11 6l3 3',
+  upload: 'M10 13V4.5M6.5 8L10 4.5 13.5 8M4.5 13v2.5h11V13',
+  close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
 } as const
 
 export type GlyphName = keyof typeof PATHS

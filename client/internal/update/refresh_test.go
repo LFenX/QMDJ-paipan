@@ -42,7 +42,7 @@ func TestRefreshPreservesKnownResults(t *testing.T) {
 			if mode == "download" || mode == "apply" {
 				m.fail(mode, errDownload)
 			}
-			before, path := m.Status(), m.path
+			before, path := m.Status(), m.ready.path
 			var remote string
 			m.source.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
 				if remote == "offline" {
@@ -51,12 +51,21 @@ func TestRefreshPreservesKnownResults(t *testing.T) {
 				if remote == "" {
 					return reply(r, "", 404), nil
 				}
+				if strings.HasSuffix(r.URL.Path, "/SHA256SUMS") {
+					return reply(r, hash(remote)+"  "+asset(remote), 200), nil
+				}
+				if !strings.HasSuffix(r.URL.Path, "/latest") {
+					return reply(r, remote, 200), nil
+				}
 				return redirect(r, page(remote)), nil
 			})
 			for _, v := range []string{"offline", "", "0.1.0", "0.2.0"} {
 				remote = v
 				refocus(m)
 				m.pending.Wait()
+				if v != "offline" {
+					before.CheckedAt = m.Status().CheckedAt
+				}
 				if m.Status() != before {
 					t.Fatal(v, m.Status())
 				}
@@ -64,7 +73,10 @@ func TestRefreshPreservesKnownResults(t *testing.T) {
 					t.Fatal(st)
 				}
 				m.pending.Wait()
-				if m.Status() != before || path != m.path {
+				if v != "offline" {
+					before.CheckedAt = m.Status().CheckedAt
+				}
+				if m.Status() != before || path != m.ready.path {
 					t.Fatal("lost previous result", m.Status())
 				}
 				if path != "" {
@@ -76,7 +88,11 @@ func TestRefreshPreservesKnownResults(t *testing.T) {
 			remote = "0.3.0"
 			refocus(m)
 			m.pending.Wait()
-			if st := m.Status(); st.State != "available" || st.Version != remote || st.During != "" {
+			want := "available"
+			if mode == "ready" {
+				want = "ready"
+			}
+			if st := m.Status(); st.State != want || st.Version != remote || st.During != "" {
 				t.Fatal(st)
 			}
 			if path != "" {
@@ -104,9 +120,7 @@ func TestClickWhileFocusCheckPending(t *testing.T) {
 				}
 				return transport.RoundTrip(req)
 			})
-			m.start = func(path, sum string) error {
-				return verified(path, sum, func() error { launched.Store(true); return nil })
-			}
+			m.start = func(string) error { launched.Store(true); return nil }
 			refocus(m)
 			select {
 			case <-started:
@@ -154,15 +168,13 @@ func TestOfflineDownloadCompletionAndApply(t *testing.T) {
 				}
 				return transport.RoundTrip(req)
 			})
-			m.start = func(path, sum string) error {
-				return verified(path, sum, func() error { starts.Add(1); return nil })
-			}
+			m.start = func(string) error { starts.Add(1); return nil }
 			m.Action("download")
 			m.pending.Wait()
 			if st := m.Status(); st.State != "ready" || queries.Load() != 2 {
 				t.Fatal(st, queries.Load())
 			}
-			path := m.path
+			path := m.ready.path
 			if corrupt {
 				if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {
 					t.Fatal(err)

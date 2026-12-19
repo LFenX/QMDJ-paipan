@@ -19,6 +19,7 @@ import type {
   SolarInput,
   Update,
   UpdateAction,
+  UpdateAvatarRequest,
   UpdatePasswordRequest,
 } from './types'
 
@@ -171,6 +172,13 @@ export class ApiClient {
 
   updatePassword(body: UpdatePasswordRequest): Promise<Account> {
     return this.request<Account>('/account/password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  updateAvatar(body: UpdateAvatarRequest): Promise<Account> {
+    return this.request<Account>('/account/avatar', {
       method: 'POST',
       body: JSON.stringify(body),
     })

@@ -5,6 +5,7 @@ import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
 import type { Account, AppInfo } from '../api/types'
+import { Avatar, AvatarPicker } from '../components/Avatar'
 import { Glyph } from '../components/Glyph'
 import { UpdateSettings, type Updates } from '../components/Update'
 import { STRINGS } from '../strings'
@@ -50,6 +51,7 @@ export function SettingsPage({
 
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
+  const [pickingAvatar, setPickingAvatar] = useState(false)
 
   const counting = rateLimitCooldown > 0
   useEffect(() => {
@@ -172,9 +174,19 @@ export function SettingsPage({
         <div className="qm-card qm-settings-card">
           <div className="qm-account-head">
             <div className="qm-account-identity">
-              <span className="qm-account-avatar" aria-hidden="true">
-                <Glyph name="user" size={20} />
-              </span>
+              <button
+                type="button"
+                className="qm-profile-face"
+                disabled={loggingOut}
+                title={STRINGS.avatarEditTitle}
+                aria-label={STRINGS.avatarEditAria}
+                onClick={() => setPickingAvatar(true)}
+              >
+                <Avatar value={account.avatar} seed={account.email} size={56} />
+                <span className="qm-profile-edit" aria-hidden="true">
+                  <Glyph name="edit" size={12} />
+                </span>
+              </button>
               <div className="qm-account-copy">
                 <strong title={account.email}>{account.email}</strong>
                 <div className="qm-account-meta">
@@ -406,6 +418,17 @@ export function SettingsPage({
           )}
         </div>
       </div>
+      {pickingAvatar && (
+        <AvatarPicker
+          value={account.avatar || ''}
+          seed={account.email}
+          save={async (avatar) => {
+            const updated = await api.updateAvatar({ avatar })
+            onAccountUpdated(updated)
+          }}
+          close={() => setPickingAvatar(false)}
+        />
+      )}
     </section>
   )
 }

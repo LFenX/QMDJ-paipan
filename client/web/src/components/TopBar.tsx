@@ -3,6 +3,7 @@
 import type { Account } from '../api/types'
 import { STRINGS } from '../strings'
 import type { Theme } from '../theme'
+import { Avatar } from './Avatar'
 import { BeijingClock } from './BeijingClock'
 import { Glyph } from './Glyph'
 
@@ -74,7 +75,7 @@ export function TopBar({ page, onNavigate, theme, onToggleTheme, account }: TopB
             aria-label={STRINGS.accountPillAria(account.email)}
             onClick={() => onNavigate('settings')}
           >
-            <Glyph name="user" size={16} />
+            <Avatar value={account.avatar} seed={account.email} size={30} />
           </button>
         </>
       ) : (
