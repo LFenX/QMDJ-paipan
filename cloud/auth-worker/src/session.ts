@@ -21,11 +21,14 @@ export function password(value: unknown): string {
   return value
 }
 
-export async function checkPassword(db: D1Database, user: User, value: unknown, now: number) {
+export async function checkPassword(
+  db: D1Database, user: User, value: unknown, now: number, action: 'login' | 'change' = 'login',
+) {
   await limit(db, 'pwd:email:' + user.email, 10, 15, now)
   if (!user.password_hash || !user.password_salt || typeof value !== 'string' ||
       !(await verifyPassword(value, user.password_salt, user.password_hash))) {
-    throw new RequestError(400, 'invalid_credentials', '邮箱或密码不正确，也可以使用验证码登录')
+    const message = action === 'change' ? '当前密码不正确' : '邮箱或密码不正确，也可以使用验证码登录'
+    throw new RequestError(400, 'invalid_credentials', message)
   }
 }
 
@@ -82,7 +85,7 @@ export async function sessionRequest(
   await limit(db, 'pwd:ip:' + ip, 60, 15, now)
   if (user.password_hash) {
     if (!input.current_password) throw new RequestError(400, 'current_password_required', '请填写当前密码')
-    await checkPassword(db, user, input.current_password, now)
+    await checkPassword(db, user, input.current_password, now, 'change')
   }
   const { hash, salt } = await hashPassword(next)
   const result = await db.prepare(
