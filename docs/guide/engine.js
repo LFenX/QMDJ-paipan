@@ -24,7 +24,7 @@ const fly = (palace, steps) => mod(palace - 1 + steps, 9) + 1
 const turn = (palace, steps) => RING[mod(RING.indexOf(palace) + steps, 8)]
 const lodge = (palace) => (palace === 5 ? 2 : palace)
 
-/** Everything the seven steps produce, with the order in which each item is placed. */
+/** Everything the last seven steps produce. */
 function layout(yang, ju, hour) {
   const step = yang ? 1 : -1
   const earth = {}
@@ -43,7 +43,6 @@ function layout(yang, ju, hour) {
   const target = hour[0] === '甲' ? lead : find((item) => item.at(-1) === hour[0])
 
   const heaven = {}, gods = {}, stars = {}, doors = {}
-  const ringOrder = {}, godOrder = {}, starOrder = {}, doorOrder = {}, sourceOrder = {}
   const path = Array.from({ length: elapsed + 1 }, (_, i) => fly(lead, step * i))
   const landing = path.at(-1)
   const zhishi = lodge(landing)
@@ -51,23 +50,18 @@ function layout(yang, ju, hour) {
     const to = turn(lodge(target), i)
     const from = turn(lodge(lead), i)
     heaven[to] = plate(from)
-    ringOrder[to] = i + 1
-    sourceOrder[from] = i + 1
     const godAt = turn(lodge(target), step * i)
     gods[godAt] = GODS[i]
-    godOrder[godAt] = i + 1
     const doorAt = turn(zhishi, i)
     doors[doorAt] = DOOR_OF[from]
-    doorOrder[doorAt] = i + 1
   }
   for (let i = 0; i < 9; i++) {
     stars[fly(target, i)] = STAR_OF[fly(lead, i)]
-    starOrder[fly(target, i)] = i + 1
   }
   return {
     yang, ju, hour, xun: YIQI[xun], xunName: YIQI[xun].slice(0, 2), elapsed, lead, target, path, landing, zhishi,
     star: STAR_OF[lead], door: DOOR_OF[lodge(lead)], earth, plate, heaven, gods, stars, doors,
-    earthOrder, ringOrder, sourceOrder, godOrder, starOrder, doorOrder,
+    earthOrder,
   }
 }
 
@@ -112,10 +106,12 @@ function chart(p) {
 }
 
 const DUN = (c) => (c.yang ? '阳遁' : '阴遁')
+// A chart type is named after the palace it starts from, 离九局, never by a bare number.
+const juName = (c) => `${DUN(c)}${PALACE[c.ju]}局`
 
 if (typeof module !== 'undefined') {
   module.exports = {
-    STEMS, BRANCHES, GANZHI, TERMS, YUAN, JU, PALACE, GRID, RING, YIQI, GODS, STAR_OF, DOOR_OF, DUN,
-    fly, turn, lodge, layout, term, pillars, chart,
+    STEMS, BRANCHES, GANZHI, TERMS, YUAN, JU, PALACE, GRID, RING, YIQI, GODS, STAR_OF, DOOR_OF, DUN, juName,
+    DAY, utc, mod, fly, turn, lodge, layout, term, pillars, chart,
   }
 }

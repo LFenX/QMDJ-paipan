@@ -51,6 +51,103 @@
   show(location.hash.slice(1))
 }
 
+// The animations: one picture after another, forwards or backwards. They start by themselves once, when they come into view.
+const PLAYERS = []
+function mountPlayer(root, frames) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)')
+  const live = document.createElement('div')
+  live.className = 'live'
+  live.innerHTML = `<p class="say" aria-live="polite"></p><div class="view"></div>
+    <div class="rail"><i></i></div>
+    <div class="ctl"><button type="button" data-act="back">后退</button><button type="button" data-act="play" class="play"></button><button type="button" data-act="on">前进</button>
+    <button type="button" data-act="slow" aria-pressed="false">慢放</button><span class="count"></span></div>`
+  root.prepend(live)
+  root.classList.add('on')
+  const $ = (name) => live.querySelector(name)
+  const play = $('.play')
+  let i = 0
+  let timer = 0
+  let slow = false
+  let started = false
+  const label = () => { play.textContent = timer ? '暂停' : i === frames.length - 1 ? '重播' : '播放' }
+  const stop = () => { clearTimeout(timer); timer = 0; label() }
+  const draw = (moving) => {
+    const { say, svg: picture } = frames[i]
+    $('.say').innerHTML = say
+    $('.view').innerHTML = picture
+    $('.rail i').style.width = `${((i + 1) / frames.length) * 100}%`
+    live.classList.toggle('single', frames.length === 1)
+    $('.count').textContent = `${i + 1} / ${frames.length}`
+    $('[data-act=back]').disabled = i === 0
+    $('[data-act=on]').disabled = i === frames.length - 1
+    label()
+    if (!moving || calm.matches) return
+    const pace = slow ? 2 : 1
+    $('.view').querySelectorAll('[data-fly]').forEach((item) => {
+      const [x, y] = item.dataset.fly.split(' ')
+      item.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'translate(0, 0)' }], { duration: 850 * pace, easing: 'cubic-bezier(.45, 0, .2, 1)' })
+    })
+    $('.view').querySelectorAll('[data-pop]').forEach((item) => item.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500 * pace }))
+  }
+  // Long sentences stay longer.
+  const wait = () => (1300 + $('.say').textContent.length * 70) * (slow ? 2 : 1)
+  const next = () => {
+    if (i === frames.length - 1) return stop()
+    i++
+    draw(true)
+    if (i === frames.length - 1) return stop()
+    timer = setTimeout(next, wait())
+  }
+  const start = () => {
+    started = true
+    if (i === frames.length - 1) { i = 0; draw(false) }
+    timer = setTimeout(next, wait())
+    label()
+  }
+  live.addEventListener('click', (event) => {
+    const act = event.target.closest('[data-act]')?.dataset.act
+    if (!act) return
+    started = true
+    if (act === 'play') return timer ? stop() : start()
+    if (act === 'slow') {
+      slow = !slow
+      return event.target.setAttribute('aria-pressed', slow)
+    }
+    stop()
+    const to = Math.min(Math.max(i + (act === 'on' ? 1 : -1), 0), frames.length - 1)
+    i = to
+    draw(act === 'on')
+  })
+  const self = {
+    root, stop,
+    seen(visible) {
+      if (!visible) stop()
+      else if (!started && !calm.matches) start()
+    },
+    load(more, autoplay) {
+      stop()
+      frames = more
+      i = 0
+      draw(false)
+      if (autoplay && !calm.matches) start()
+    },
+  }
+  draw(false)
+  PLAYERS.push(self)
+  return self
+}
+{
+  const ready = new WeakMap()
+  const watch = new IntersectionObserver((entries) => entries.forEach(({ target, intersectionRatio: ratio }) => {
+    if (ratio > 0 && !ready.has(target)) ready.set(target, mountPlayer(target, framesOf(YEARS, target.dataset)))
+    const player = ready.get(target)
+    if (!player) return
+    if (ratio >= 0.75) player.seen(true)
+    else if (ratio < 0.2) player.seen(false)
+  }), { threshold: [0, 0.01, 0.2, 0.75] })
+  document.querySelectorAll('.player[data-step]').forEach((root) => watch.observe(root))
+}
+
 // The try-it page: the same nine steps for any time.
 {
   const root = document.getElementById('app')
@@ -64,34 +161,36 @@
     <p id="today" class="warn" aria-live="polite"></p>
     <div class="tabs" role="group" aria-label="步骤">${[...STEPS.map((s) => s.name), '完成'].map((name, i) =>
       `<button type="button" data-step="${i + 1}">${i + 1 < END ? `${i + 1} ` : ''}${name}</button>`).join('')}</div>
-    <div class="cols"><div id="say" aria-live="polite"></div><div id="fig"></div></div>`
+    <div class="cols"><div id="say" aria-live="polite"></div><figure id="fig" class="player"></figure></div>`
   const $ = (id) => document.getElementById(id)
   let step = 1
-  const draw = () => {
+  const player = mountPlayer($('fig'), [{ say: '', svg: '' }])
+  const draw = (autoplay) => {
     const valid = $('day').value && $('day').checkValidity() && $('time').value
     root.classList.toggle('bad', !valid)
     if (!valid) {
       $('head').textContent = '请选择 1900-02-01 到 2100-12-31 之间的日期，并填好时间。'
       $('today').hidden = true
+      player.stop()
       return
     }
     const [y, m, d] = $('day').value.split('-').map(Number)
     const [h, minute] = $('time').value.split(':').map(Number)
     const c = chart(pillars(YEARS, y, m, d, h, minute))
-    $('head').innerHTML = `${c.year}年 ${c.month}月 ${c.day}日 ${c.hour}时，${c.jieqi}，${c.yuan}，<b>${DUN(c)} ${c.ju} 局</b>`
+    $('head').innerHTML = `${c.year}年 ${c.month}月 ${c.day}日 ${c.hour}时，${c.jieqi}，${c.yuan}，<b>${juName(c)}</b>`
     $('today').hidden = !c.today
     if (c.today) $('today').textContent = `这一天 ${clock(c.today.clock)} 交${c.today.name}。${clock(c.today.clock)} 之前用${TERMS[(TERMS.indexOf(c.today.name) + 23) % 24]}，${clock(c.today.clock)} 起用${c.today.name}。`
     $('say').innerHTML = step < END
       ? `<p>${STEPS[step - 1].one}</p>${subSteps(c, step, '这次', false)}`
       : `<p>旬首是${c.xun}。值符星是${c.star}，在${PALACE[c.target]}；值使门是${c.door}门，在${PALACE[c.zhishi]}。</p>`
-    $('fig').innerHTML = stage(c, step)
+    player.load(step < END ? FRAMES[step](c) : [{ say: `${juName(c)}${c.hour}时，完整的盘。`, svg: fullBoard(c) }], autoplay)
     root.querySelectorAll('[data-step]').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.step) === step))
   }
   root.addEventListener('click', (event) => {
     const button = event.target.closest('[data-step]')
-    if (button) { step = Number(button.dataset.step); draw() }
+    if (button) { step = Number(button.dataset.step); draw(true) }
   })
-  $('day').addEventListener('input', draw)
-  $('time').addEventListener('input', draw)
-  draw()
+  $('day').addEventListener('input', () => draw(false))
+  $('time').addEventListener('input', () => draw(false))
+  draw(false)
 }
