@@ -1,43 +1,117 @@
 ﻿[CmdletBinding()]
-param(
-    [string]$CompilerPath = (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe')
-)
+param([string]$CompilerPath = (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'))
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$payload = Join-Path $root 'build\qmdj.exe'
+$build = Join-Path $root 'build'
+$payload = Join-Path $build 'qmdj.exe'
 $hash = (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash
-$testRoot = Join-Path $root ('build\setup-test-' + [guid]::NewGuid().ToString('N'))
+$id = [guid]::NewGuid().ToString('N')
+$testRoot = Join-Path $build ('setup-test-' + $id)
 $program = Join-Path $testRoot 'Programs\QMDJ-paipan'
-$installed = Join-Path $program 'qmdj.exe'
 $shortcut = Join-Path $testRoot 'Menu\奇门遁甲排盘.lnk'
 $profile = Join-Path $testRoot 'QMDJ-paipan'
 $marker = Join-Path $profile 'window.json'
-$uninstaller = Join-Path $program 'unins000.exe'
+$account = Join-Path $profile 'account.dat'
+$inputFile = Join-Path $testRoot 'input\qmdj.exe'
+$logs = Join-Path $profile 'setup'
 
-function Invoke-QmdjTestPackage([string]$Path) {
-    $p = Start-Process -FilePath $Path -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -WindowStyle Hidden -PassThru -Wait
-    if ($p.ExitCode -ne 0) { throw "安装或卸载测试失败，退出码 $($p.ExitCode)。" }
+function New-QmdjTestInstaller([string]$Version, [string]$LaunchHash) {
+    $out = Join-Path $testRoot "qmdj-setup-$Version.exe"
+    & $CompilerPath /Q "/DAppVersion=$Version" "/DTestRoot=$testRoot" "/DTestTag=$id" (Join-Path $PSScriptRoot 'qmdj.iss')
+    if ($LASTEXITCODE -ne 0) { throw '隔离安装引擎构建失败。' }
+    $extra = @{}
+    if ($LaunchHash) { $extra['LaunchHash'] = $LaunchHash }
+    & (Join-Path $PSScriptRoot 'wrap-installer.ps1') -Engine (Join-Path $testRoot 'engine-test.exe') -Version $Version -FixtureID $id -OutputFile $out @extra
+    if ((Get-Item -LiteralPath $out).VersionInfo.ProductVersion -ne $Version) { throw '安装包版本不一致。' }
+    return $out
 }
 
-# 用单独的目录代替开始菜单和用户目录，避免触碰现有安装、卸载登记和用户数据。
-[void][IO.Directory]::CreateDirectory($profile)
-[IO.File]::WriteAllText($marker, '{"width":987}')
-& $CompilerPath /Q /DAppVersion=test "/DTestRoot=$testRoot" (Join-Path $PSScriptRoot 'qmdj.iss')
-if ($LASTEXITCODE -ne 0) { throw '隔离安装包构建失败。' }
-$setup = Join-Path $testRoot 'setup-test.exe'
-foreach ($round in 1..2) {
-    Invoke-QmdjTestPackage $setup
-    if ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -ne $hash) { throw '安装文件与原程序不一致。' }
-    if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw '未创建开始菜单快捷方式。' }
-    if ([IO.File]::ReadAllText($marker) -ne '{"width":987}') { throw '安装改动了原有设置。' }
-    Write-Host "第 $round 次安装通过。"
+function Invoke-QmdjTestPackage([string]$Path, [string[]]$Arguments = @('--silent'), [bool]$Success = $true) {
+    $p = Start-Process -FilePath $Path -ArgumentList $Arguments -WindowStyle Hidden -PassThru -Wait
+    if (($p.ExitCode -eq 0) -ne $Success) { throw "安装或卸载测试未达到预期，退出码 $($p.ExitCode)。" }
+    if ([IO.File]::ReadAllText($marker) -ne '{"width":987}' -or [IO.File]::ReadAllText($account) -ne 'fixture') {
+        throw '原有设置或登录文件被改动。'
+    }
 }
 
-Invoke-QmdjTestPackage $uninstaller
-foreach ($file in @($installed, (Join-Path $program 'qmdj.ico'), $uninstaller, $shortcut)) {
-    if (Test-Path -LiteralPath $file) { throw '卸载后仍有程序文件或快捷方式。' }
+function Assert-QmdjInstalled([string]$Folder, [string]$Expected) {
+    if ((Get-FileHash -LiteralPath (Join-Path $Folder 'qmdj.exe') -Algorithm SHA256).Hash -ne $Expected) {
+        throw '安装文件与原程序不一致。'
+    }
+    if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw '未创建测试快捷方式。' }
 }
-if ([IO.File]::ReadAllText($marker) -ne '{"width":987}') { throw '卸载改动了原有设置。' }
-Write-Host '卸载通过，已保留用户数据。'
+
+function Invoke-QmdjUninstall([string]$Folder) {
+    Invoke-QmdjTestPackage (Join-Path $Folder 'unins000.exe') @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
+    foreach ($file in @('qmdj.exe','qmdj.ico','unins000.exe')) {
+        if (Test-Path -LiteralPath (Join-Path $Folder $file)) { throw '卸载未移除程序文件。' }
+    }
+    if (Test-Path -LiteralPath $shortcut) { throw '卸载未移除快捷方式。' }
+}
+
+$previous = $env:QMDJ_TEST_INSTALL_DIR
+$previousCGO = $env:CGO_ENABLED
+try {
+    $env:CGO_ENABLED = '0'
+    $env:QMDJ_TEST_INSTALL_DIR = $null
+    [void][IO.Directory]::CreateDirectory($profile)
+    [void][IO.Directory]::CreateDirectory((Split-Path $inputFile -Parent))
+    [IO.File]::WriteAllText($marker, '{"width":987}')
+    [IO.File]::WriteAllText($account, 'fixture')
+    Copy-Item -LiteralPath $payload -Destination $inputFile
+    $old = New-QmdjTestInstaller '0.1.0'
+    foreach ($round in 1..2) {
+        Invoke-QmdjTestPackage $old
+        Assert-QmdjInstalled $program $hash
+    }
+    Write-Host '首次安装和覆盖安装通过。'
+
+    # 只有测试专用的小程序能在更新后自动打开，以免访问真实客户端。
+    go -C $root build -tags setupfixture -trimpath -ldflags '-s -w -H windowsgui' -o $inputFile ./cmd/qmdj-setup/testdata/open.go
+    if ($LASTEXITCODE -ne 0) { throw '测试用程序编译失败。' }
+    $probeHash = (Get-FileHash -LiteralPath $inputFile -Algorithm SHA256).Hash
+    $next = New-QmdjTestInstaller '0.2.0' $probeHash
+    $env:QMDJ_TEST_INSTALL_DIR = Join-Path $testRoot '不应使用'
+    Invoke-QmdjTestPackage $next @('--silent','--update')
+    Assert-QmdjInstalled $program $probeHash
+    $opened = Join-Path $program 'opened.txt'
+    if (-not (Test-Path -LiteralPath $opened)) { throw '更新后没有自动启动。' }
+    Invoke-QmdjTestPackage $old @('--silent') $false
+    Assert-QmdjInstalled $program $probeHash
+    Invoke-QmdjUninstall $program
+    if (-not (Test-Path -LiteralPath $opened)) { throw '卸载删除了不属于安装包的文件。' }
+    Write-Host '保留位置升级、自动打开、拒绝降级、卸载保留数据通过。'
+
+    $parent = Join-Path $testRoot '资料 目录'
+    $conflict = Join-Path $parent 'QMDJ-paipan'
+    [void][IO.Directory]::CreateDirectory($conflict)
+    $other = Join-Path $conflict '说明.txt'
+    [IO.File]::WriteAllText($other,'fixture')
+    $env:QMDJ_TEST_INSTALL_DIR = $parent
+    Invoke-QmdjTestPackage $old @('--silent') $false
+    if (Test-Path -LiteralPath (Join-Path $conflict 'qmdj.exe')) { throw '预检失败后仍写入程序文件。' }
+    $custom = Join-Path $testRoot '测试 位置'
+    [void][IO.Directory]::CreateDirectory($custom)
+    [IO.File]::WriteAllText((Join-Path $custom '已有内容.txt'),'fixture')
+    $env:QMDJ_TEST_INSTALL_DIR = $custom
+    Invoke-QmdjTestPackage $old
+    $customProgram = Join-Path $custom 'QMDJ-paipan'
+    Assert-QmdjInstalled $customProgram $hash
+    Invoke-QmdjTestPackage $old
+    Assert-QmdjInstalled $customProgram $hash
+    Invoke-QmdjUninstall $customProgram
+    if ([IO.File]::ReadAllText($other) -ne 'fixture') { throw '改动了其他文件。' }
+    $files = @(Get-ChildItem -LiteralPath $logs -Filter 'install-*.log')
+    if ($files.Count -ne 5) { throw '保留日志份数不正确。' }
+    $text = ($files | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join ' '
+    if ($text -match '@|[A-Za-z]:\\|(?i)token' -or $text -notmatch '42%.*正在复制排盘程序' -or $text -notmatch '82%.*正在创建开始菜单快捷方式') {
+        throw '进度或日志隐私校验失败。'
+    }
+    Write-Host '失败后重试、中文空格目录、实际进度和五份日志保留通过。'
+}
+finally {
+    $env:QMDJ_TEST_INSTALL_DIR = $previous
+    $env:CGO_ENABLED = $previousCGO
+}

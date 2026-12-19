@@ -18,6 +18,7 @@ func TestOptions(t *testing.T) {
 		}
 	}
 }
+
 func TestInstalledVersion(t *testing.T) {
 	if screen(nil, "0.1.0") != "welcome" {
 		t.Fatal("fresh install")
@@ -31,6 +32,7 @@ func TestInstalledVersion(t *testing.T) {
 		}
 	}
 }
+
 func TestDestination(t *testing.T) {
 	root := t.TempDir()
 	drive := filepath.VolumeName(root) + string(filepath.Separator)
@@ -56,6 +58,9 @@ func TestDestination(t *testing.T) {
 	}
 	if !errors.Is(preflight(root, false), occupied) || preflight(root, true) != nil {
 		t.Fatal("original path")
+	}
+	if preflight(filepath.Join(root, "notes.txt", appFolder), false) == nil {
+		t.Fatal("accepted a file as a parent")
 	}
 	for _, path := range []string{"", ".", "relative", filepath.Join(root, "notes.txt")} {
 		if _, err := pickedDir(path); err == nil {

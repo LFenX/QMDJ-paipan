@@ -1,7 +1,8 @@
 ﻿# 把 assets\qmdj.ico 写入 exe。Go 工具链不处理 Windows 图标，这里直接调用系统接口，不引入额外工具。
-param([Parameter(Mandatory)][string]$Path)
+param([Parameter(Mandatory)][string]$Path, [string]$Version, [switch]$Setup)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+if (-not ('Qmdj.Resource' -as [type])) {
 Add-Type -Namespace Qmdj -Name Resource -MemberDefinition @'
 [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
 public static extern IntPtr BeginUpdateResourceW(string file, bool deleteExisting);
@@ -10,6 +11,13 @@ public static extern bool UpdateResourceW(IntPtr update, IntPtr type, IntPtr nam
 [DllImport("kernel32.dll", SetLastError = true)]
 public static extern bool EndUpdateResourceW(IntPtr update, bool discard);
 '@
+
+}
+if ($Version) {
+    if (-not ('Qmdj.VersionInfo' -as [type])) { Add-Type -Path (Join-Path $PSScriptRoot 'VersionInfo.cs') }
+    $versionData = [Qmdj.VersionInfo]::Build($Version, $Setup.IsPresent)
+    $manifest = [Text.Encoding]::UTF8.GetBytes('<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo></assembly>')
+}
 
 $ico = [IO.File]::ReadAllBytes((Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'assets\qmdj.ico'))
 $count = [BitConverter]::ToUInt16($ico, 4)
@@ -34,6 +42,10 @@ function Write-Icon {
             $group.AddRange([BitConverter]::GetBytes([uint16]($i + 1)))
         }
         if (-not [Qmdj.Resource]::UpdateResourceW($update, [IntPtr]14, [IntPtr]1, 0, $group.ToArray(), $group.Count)) { throw '写入图标组失败。' }
+        if ($Version) {
+            if (-not [Qmdj.Resource]::UpdateResourceW($update, [IntPtr]16, [IntPtr]1, 0, $versionData, $versionData.Length)) { throw '写入版本信息失败。' }
+            if (-not [Qmdj.Resource]::UpdateResourceW($update, [IntPtr]24, [IntPtr]1, 0, $manifest, $manifest.Length)) { throw '写入应用清单失败。' }
+        }
         $ok = $true
     }
     finally { $saved = [Qmdj.Resource]::EndUpdateResourceW($update, -not $ok) }

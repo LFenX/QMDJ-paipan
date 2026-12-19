@@ -32,4 +32,12 @@ if ($LASTEXITCODE -ne 0 -or $info -notmatch 'GOOS=windows' -or $info -notmatch '
 & (Join-Path $PSScriptRoot 'installer-art.ps1')
 & $CompilerPath /Q "/DAppVersion=$Version" (Join-Path $PSScriptRoot 'qmdj.iss')
 if ($LASTEXITCODE -ne 0) { throw '安装包编译失败。' }
-Write-Host "已生成 client\build\qmdj-$Version-windows-amd64-setup.exe"
+$front = Join-Path $root "build\qmdj-setup-$Version.exe"
+$engine = Join-Path $root 'build\engine.exe'
+try {
+    & (Join-Path $PSScriptRoot 'wrap-installer.ps1') -Engine $engine -Version $Version -OutputFile $front
+}
+finally {
+    Remove-Item -LiteralPath $engine
+}
+Write-Host "已生成 client\build\qmdj-setup-$Version.exe"

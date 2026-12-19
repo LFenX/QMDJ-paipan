@@ -83,8 +83,14 @@ func resolveInitialFolder(raw string) string {
 	cleaned = filepath.Clean(cleaned)
 	for {
 		info, err := os.Stat(cleaned)
-		if err == nil && info.IsDir() {
+		if err == nil {
+			if !info.IsDir() {
+				return ""
+			}
 			return cleaned
+		}
+		if !os.IsNotExist(err) {
+			return ""
 		}
 		parent := filepath.Dir(cleaned)
 		if parent == cleaned || parent == "." || parent == "" {
