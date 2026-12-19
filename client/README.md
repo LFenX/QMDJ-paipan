@@ -49,3 +49,7 @@ node .\cloud\auth-worker\dev\server.ts
 打包完成后运行 `.\client\scripts\test-installer.ps1`，可用 `-CompilerPath` 指定编译器。测试以 `client\build\` 下独立目录替代程序目录和开始菜单，不创建卸载登记。它检查首次安装、覆盖安装、程序文件哈希、快捷方式及卸载后保留的模拟设置。
 
 简体中文翻译取自 [lg-monitor](https://github.com/LFenX/lg-monitor/blob/main/scripts/ChineseSimplified.isl)，按本机编译器的消息表调整并保留作者署名。体积、启动和内存对比见[实测记录](BENCHMARK.md)。
+
+## 图标
+
+图形是八扇门围着中五宫，右下角亮起的一扇是开门（本位乾六宫）。修改时编辑并运行 [make_icon.py](../assets/make_icon.py)，网页的 `BrandMark.tsx` 和 `index.html` 使用 `assets/qmdj.svg` 的同一组路径，需要一起改。构建脚本会用 [set-icon.ps1](scripts/set-icon.ps1) 把 `assets/qmdj.ico` 写入 `qmdj.exe`。

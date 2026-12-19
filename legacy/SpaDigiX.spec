@@ -41,7 +41,8 @@ def needed(name):
 
 a.binaries = [item for item in a.binaries if needed(item[0])]
 a.datas = [item for item in a.datas if needed(item[0])]
+icon = str(root.parent / "assets" / "qmdj.ico")
 pyz = PYZ(a.pure)
-single = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="SpaDigiX-single", upx=False, console=False)
-app = EXE(pyz, a.scripts, [], exclude_binaries=True, name="SpaDigiX", upx=False, console=False)
+single = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="SpaDigiX-single", icon=icon, upx=False, console=False)
+app = EXE(pyz, a.scripts, [], exclude_binaries=True, name="SpaDigiX", icon=icon, upx=False, console=False)
 directory = COLLECT(app, a.binaries, a.datas, name="SpaDigiX", upx=False)

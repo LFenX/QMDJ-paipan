@@ -31,7 +31,7 @@ SolidCompression=yes
 WizardStyle=modern
 WizardImageFile=..\build\wizard.bmp
 WizardSmallImageFile=..\build\mark.bmp
-SetupIconFile=..\build\qmdj.ico
+SetupIconFile=..\..\assets\qmdj.ico
 UninstallDisplayIcon={app}\qmdj.ico
 DisableWelcomePage=no
 DisableDirPage=yes
@@ -50,7 +50,7 @@ ConfirmUninstall=确定要卸载 %1 吗？%n%n程序和开始菜单快捷方式�
 
 [Files]
 Source: "..\build\qmdj.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\qmdj.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\assets\qmdj.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 #ifdef TestRoot

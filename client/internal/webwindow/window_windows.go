@@ -35,6 +35,8 @@ var (
 	dispatchMessage     = user32.NewProc("DispatchMessageW")
 	postQuitMessage     = user32.NewProc("PostQuitMessage")
 	showWindow          = user32.NewProc("ShowWindow")
+	loadImage           = user32.NewProc("LoadImageW")
+	systemMetrics       = user32.NewProc("GetSystemMetrics")
 	setForegroundWindow = user32.NewProc("SetForegroundWindow")
 	findWindow          = user32.NewProc("FindWindowW")
 	isIconic            = user32.NewProc("IsIconic")
@@ -117,6 +119,13 @@ func Run(title, target, dir string) error {
 	return runEdge(target, filepath.Join(dir, "Edge"), path)
 }
 
+// appIcon 取打包脚本写入 exe 的 1 号图标，没有时使用系统默认图标。metric 是图标宽度的系统参数编号。
+func appIcon(module windows.Handle, metric uintptr) uintptr {
+	size, _, _ := systemMetrics.Call(metric)
+	icon, _, _ := loadImage.Call(uintptr(module), 1, 1, size, size, 0x8000)
+	return icon
+}
+
 func nativeWindow(title, target, profile, path string) (err error) {
 	var module windows.Handle
 	if windows.GetModuleHandleEx(windows.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, nil, &module) != nil {
@@ -182,7 +191,8 @@ func nativeWindow(title, target, profile, path string) (err error) {
 	})
 	cursor, _, _ := loadCursor.Call(0, 32512)
 	name, _ := windows.UTF16PtrFromString(className)
-	wc := windowClass{Procedure: proc, Instance: uintptr(module), Cursor: cursor, Background: 6, ClassName: name}
+	wc := windowClass{Procedure: proc, Instance: uintptr(module), Cursor: cursor, Background: 6, ClassName: name,
+		Icon: appIcon(module, 11), SmallIcon: appIcon(module, 49)}
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	if atom, _, _ := registerClass.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
 		return errors.New("注册客户端窗口失败")
