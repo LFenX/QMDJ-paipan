@@ -28,7 +28,7 @@ func testServer(t *testing.T, base string, store account.Store) *Server {
 	t.Helper()
 	s := &Server{
 		updates:  update.New("dev", t.TempDir(), func() {}),
-		accounts: account.New(base, store), version: "0.1.0", host: "127.0.0.1:12345", token: rand.Text(),
+		accounts: account.NewWithAvatars(base, store, t.TempDir()), version: "0.1.0", host: "127.0.0.1:12345", token: rand.Text(),
 		now:    func() time.Time { return time.Date(2025, 8, 2, 0, 27, 0, 0, time.FixedZone("UTC+9", 9*3600)) },
 		assets: http.NotFoundHandler(),
 	}
