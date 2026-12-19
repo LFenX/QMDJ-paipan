@@ -34,7 +34,7 @@ var (
 )
 
 const (
-	width, height       = 1100, 720
+	width, height       = 1000, 880
 	minWidth, minHeight = 900, 640
 	styleResizable      = 0x00cf0000
 	showNormal          = 1

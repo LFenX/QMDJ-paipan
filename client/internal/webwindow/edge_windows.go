@@ -4,6 +4,7 @@ package webwindow
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -98,7 +99,7 @@ func runEdge(target, profile, path string, focus func()) error {
 	}
 	// 独立配置目录防止启动请求被用户正在使用的 Edge 进程接管。
 	cmd := exec.Command(program, "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check",
-		"--disable-background-mode", "--disable-sync", "--window-size=1100,720", "--app="+target)
+		"--disable-background-mode", "--disable-sync", fmt.Sprintf("--window-size=%d,%d", width, height), "--app="+target)
 	if cmd.Start() != nil {
 		return errors.New("无法启动 Microsoft Edge 应用窗口")
 	}
