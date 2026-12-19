@@ -1,7 +1,8 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$Version,
     [string]$AccountURL = '',
+    [string]$LicensePublicKey = '',
     [string]$Gradle = 'gradle',
     [switch]$Offline
 )
@@ -28,6 +29,15 @@ if ($AccountURL) {
         ($address.Scheme -ne 'https' -and $AccountURL -notmatch '\Ahttp://127\.0\.0\.1(?::[0-9]+)?(?:/|\z)')) {
         throw '账号服务须使用 HTTPS 或本机回环地址，不可带凭据、查询参数或片段。'
     }
+}
+
+$licenseMode = 'off'
+if ($LicensePublicKey) {
+    if ($LicensePublicKey -cnotmatch '\A[A-Za-z0-9+/]{43}=\z' -or
+        [Convert]::ToBase64String([Convert]::FromBase64String($LicensePublicKey)) -cne $LicensePublicKey) {
+        throw '激活公钥必须是以标准 Base64 编码的 32 字节公钥。'
+    }
+    $licenseMode = 'enforce'
 }
 
 function Invoke-AndroidBuildStep {
@@ -63,6 +73,7 @@ try {
     $env:CGO_ENABLED = '0'
     $env:GOOS = 'linux'
     $flags = "-s -w -X main.version=$Version -X main.accountURL=$AccountURL"
+    $flags += " -X main.licenseMode=$licenseMode -X main.licensePublicKey=$LicensePublicKey"
     foreach ($arch in @('arm64','amd64')) {
         $env:GOARCH = $arch
         $abi = if ($arch -eq 'arm64') { 'arm64-v8a' } else { 'x86_64' }
