@@ -32,7 +32,7 @@ export function App({ token, client: injectedClient }: AppProps) {
     const instance = injectedClient ?? new ApiClient({ token })
     instance.onBadToken = () => setTokenError(STRINGS.tokenErrorLead)
     instance.onSignInRequired = () => {
-      setAccount((prev) => (prev ? { ...prev, signed_in: false, email: '' } : prev))
+      setAccount((prev) => (prev ? { ...prev, signed_in: false, email: '', avatar: '' } : prev))
       setSessionNotice(null)
       setPage('login')
     }
@@ -120,7 +120,6 @@ export function App({ token, client: injectedClient }: AppProps) {
         onNavigate={setPage}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        appInfo={appInfo}
         account={account}
       />
 
@@ -172,7 +171,7 @@ export function App({ token, client: injectedClient }: AppProps) {
             )}
 
             {/* Keep PaipanPage mounted while signed in so visiting Settings does not discard the active chart. */}
-            <div hidden={activePage !== 'paipan'}>
+            <div className="qm-paipan-host" hidden={activePage !== 'paipan'}>
               <PaipanPage api={api} />
             </div>
 

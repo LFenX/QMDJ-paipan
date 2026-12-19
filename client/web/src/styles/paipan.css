@@ -1,67 +1,57 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
 /*
- * Five-element semantic palette for the nine-palace board, tuned for >= 5.5:1 contrast
- * against both warm-paper (#ffffff) and warm-charcoal (#30302e) cards.
+ * Top-down single-column paipan layout matching docs/design/排盘页.html.
+ * Non-board vertical chrome totals 269px (<= --chrome: 270px) so the square board
+ * fills the window cleanly with zero scrollbars across all standard window sizes.
  */
-:root,
-:root[data-theme='light'] {
-  --qm-god: #5b46a8;
-  --qm-god-bg: rgb(91 70 168 / 9%);
-  --qm-star: #1c5f8a;
-  --qm-star-bg: rgb(28 95 138 / 10%);
-  --qm-door: #186e48;
-  --qm-door-bg: rgb(24 110 72 / 10%);
-  --qm-heaven: #a84426;
-  --qm-earth: #262522;
-}
-
-:root[data-theme='dark'] {
-  --qm-god: #c4b5fd;
-  --qm-god-bg: rgb(196 181 253 / 13%);
-  --qm-star: #80c4ef;
-  --qm-star-bg: rgb(128 196 239 / 14%);
-  --qm-door: #6fe39a;
-  --qm-door-bg: rgb(111 227 154 / 14%);
-  --qm-heaven: #f29a7a;
-  --qm-earth: #e9e7df;
-}
-
 .qm-paipan-page {
-  padding-top: 12px;
-  padding-bottom: 16px;
-  display: grid;
-  gap: 10px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 13px;
+  container-type: inline-size;
 }
 
-/* ---------- Input Card ---------- */
-.qm-input-card {
-  padding: 10px 14px 11px;
-  display: grid;
-  gap: 8px;
+.qm-paipan-form {
+  margin: 0 var(--gap);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
 }
 
-.qm-input-toolbar {
+.qm-result-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* ---------- Row 1: Tool Row (34px) ---------- */
+.qm-tools {
+  height: 34px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
 }
 
 .qm-mode-tabs {
+  margin-right: auto;
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 3px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--line) 85%, transparent);
+  border: 1px solid var(--line);
   background: var(--fill);
+  flex: none;
 }
 
 .qm-mode-tabs button {
-  height: 28px;
-  padding: 0 14px;
+  height: 26px;
+  padding: 0 15px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -94,99 +84,234 @@
     0 0 0 1px color-mix(in srgb, var(--line-2) 60%, transparent);
 }
 
-.qm-input-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.qm-fields-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.qm-field-group {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.qm-field-group label {
-  font-size: 12px;
-  font-weight: 550;
-  color: var(--muted);
-}
-
-.qm-field-group .qm-input {
+.qm-tool-btn {
   height: 34px;
+  padding: 0 13px;
+  border-radius: 9px;
   font-size: 13px;
-  padding: 0 10px;
+  font-weight: 500;
+  flex: none;
 }
 
-.qm-field-group select.qm-input {
-  padding-right: 26px;
-  background-position: right 8px center;
+.qm-go-btn {
+  background: var(--accent-2);
+  border-color: transparent;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 0 30px;
+  box-shadow: 0 1px 2px rgb(201 100 66 / 24%);
 }
 
-.qm-input-feedback {
-  padding: 8px 12px;
-  font-size: 13px;
+.qm-go-btn:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: transparent;
+  color: #ffffff;
 }
 
-/* ---------- FilterSelect Combobox ---------- */
-.qm-combo {
+:root[data-theme='dark'] .qm-go-btn {
+  background: var(--accent-2);
+  color: #1c1c1a;
+}
+
+:root[data-theme='dark'] .qm-go-btn:hover:not(:disabled) {
+  background: var(--accent);
+  color: #1c1c1a;
+}
+
+/* ---------- Row 2: Five ‹ Value › Fields (34px) ---------- */
+.qm-fields {
+  --qm-step-w: 22px;
   position: relative;
+  z-index: 30;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.qm-fields.is-lunar {
+  grid-template-columns: 1.15fr 1.25fr 1fr 0.8fr 0.8fr;
+}
+
+.qm-fields[data-mode='ganzhi'] {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.qm-field {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--qm-step-w) minmax(0, 1fr) var(--qm-step-w) auto;
+  align-items: center;
   min-width: 0;
 }
 
-.qm-combo-input {
-  padding-right: 28px !important;
+.qm-field-step {
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  color: var(--muted);
+  font: 500 16px/1 var(--sans);
+  display: grid;
+  place-items: center;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
 }
 
-.qm-combo-toggle {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  bottom: 1px;
-  width: 28px;
+.qm-field-step.is-prev {
+  border-radius: 9px 0 0 9px;
+}
+
+.qm-field-step.is-next {
+  border-radius: 0 9px 9px 0;
+}
+
+.qm-field-step:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.qm-field-step:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.qm-field-val {
+  position: relative;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-top: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2);
+  background: var(--card);
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.qm-field.is-open .qm-field-val {
+  background: var(--accent-soft);
+}
+
+.qm-field-val:has(:focus-visible) {
+  z-index: 2;
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-soft);
+}
+
+.qm-field-input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 15px 0 5px;
   border: 0;
-  border-radius: 0 8px 8px 0;
+  background: transparent;
+  color: var(--text);
+  font: 600 14px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.qm-field-input:focus {
+  outline: none;
+}
+
+.qm-field-input::placeholder {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.qm-field-input:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.qm-field.is-open .qm-field-input {
+  color: var(--accent-ink);
+}
+
+.qm-field-chevron {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  bottom: 0;
+  width: 15px;
+  padding: 0;
+  border: 0;
   background: transparent;
   color: var(--muted);
-  display: inline-grid;
+  display: grid;
   place-items: center;
-  padding: 0;
 }
 
-.qm-combo-toggle:hover:not(:disabled) {
+.qm-field-chevron:hover:not(:disabled) {
   color: var(--text);
+}
+
+.qm-field-chevron:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.qm-field.is-open .qm-field-chevron {
+  color: var(--accent-ink);
+}
+
+.qm-field-unit {
+  padding-left: 5px;
+  font-size: 14px;
+  color: var(--muted);
+  user-select: none;
+  white-space: nowrap;
 }
 
 .qm-combo-pop {
   position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 80;
-  max-height: 220px;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: calc(-1 * var(--qm-step-w));
+  width: calc(100% + 2 * var(--qm-step-w));
+  min-width: 118px;
+  max-height: 236px;
   overflow-y: auto;
   margin: 0;
-  padding: 4px;
+  padding: 5px;
   list-style: none;
   border: 1px solid var(--line-2);
-  border-radius: 11px;
+  border-radius: 12px;
   background: var(--raised);
   box-shadow: var(--shadow-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) transparent;
+}
+
+.qm-combo-pop.is-above {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.qm-field:last-child .qm-combo-pop {
+  left: auto;
+  right: calc(-1 * var(--qm-step-w));
 }
 
 .qm-combo-opt {
-  padding: 6px 10px;
-  border-radius: 7px;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-2);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .qm-combo-opt[data-active='true'],
@@ -198,263 +323,232 @@
 .qm-combo-opt[aria-selected='true'] {
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-weight: 600;
+  font-weight: 650;
+}
+
+.qm-combo-opt[aria-selected='true'][data-active='true'] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .qm-combo-empty {
-  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
   font-size: 12.5px;
   color: var(--muted);
-  text-align: center;
 }
 
-/* ---------- Empty State & Stale Banner ---------- */
-.qm-empty-board {
-  padding: 28px 24px;
+/* ---------- Row 3: Three-Group Info Bar Card (56px) ---------- */
+.qm-info {
+  margin: 0 var(--gap);
+  height: 56px;
   display: grid;
-  gap: 10px;
-}
-
-.qm-result-wrap {
-  display: grid;
-  gap: 10px;
-}
-
-.qm-stale-bar {
-  padding: 8px 14px;
-  justify-content: space-between;
-}
-
-.qm-result-card {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
   overflow: hidden;
-  transition: opacity 0.16s ease, border-color 0.16s ease;
+  transition: border-color 0.15s ease;
 }
 
-.qm-result-wrap[data-stale='true'] .qm-result-card {
-  border-style: dashed;
+.qm-result-wrap[data-stale='true'] .qm-info {
   border-color: color-mix(in srgb, var(--pending) 55%, var(--line-2));
 }
 
-.qm-result-wrap[data-stale='true'] .qm-summary-grid,
-.qm-result-wrap[data-stale='true'] .qm-board-grid {
-  opacity: 0.66;
+.qm-info dt,
+.qm-info dd {
+  margin: 0;
 }
 
-/* ---------- Summary Header ---------- */
-.qm-summary-head {
+.qm-pillars {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
+  gap: clamp(4px, 0.8cqw, 8px);
+  padding: 7px;
   background: var(--surface-2);
+  border-right: 1px solid var(--line);
 }
 
-.qm-summary-header-line {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-  line-height: 1.35;
-}
-
-.qm-summary-tags {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-}
-
-.qm-summary-grid {
-  margin: 0;
-  padding: 6px 14px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.qm-summary-item {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.qm-summary-item dt {
-  color: var(--muted);
-  font-weight: 500;
-  flex: none;
-}
-
-.qm-summary-item dd {
-  margin: 0;
-  color: var(--text);
-  font-weight: 550;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-/* ---------- Legend ---------- */
-.qm-board-legend {
+.qm-pillar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  padding: 5px 14px;
-  border-bottom: 1px solid var(--line);
-  font-size: 11.5px;
-  color: var(--muted);
-  background: color-mix(in srgb, var(--surface-2) 55%, var(--card));
-}
-
-.qm-legend-item,
-.qm-legend-badge-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 550;
-}
-
-.qm-legend-swatch {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  display: inline-block;
-}
-
-.qm-legend-item.is-god {
-  color: var(--qm-god);
-}
-.qm-legend-item.is-god .qm-legend-swatch {
-  background: var(--qm-god);
-}
-
-.qm-legend-item.is-star {
-  color: var(--qm-star);
-}
-.qm-legend-item.is-star .qm-legend-swatch {
-  background: var(--qm-star);
-}
-
-.qm-legend-item.is-heaven {
-  color: var(--qm-heaven);
-}
-.qm-legend-item.is-heaven .qm-legend-swatch {
-  background: var(--qm-heaven);
-}
-
-.qm-legend-item.is-earth {
-  color: var(--qm-earth);
-}
-.qm-legend-item.is-earth .qm-legend-swatch {
-  background: var(--qm-earth);
-}
-
-.qm-legend-item.is-door {
-  color: var(--qm-door);
-}
-.qm-legend-item.is-door .qm-legend-swatch {
-  background: var(--qm-door);
-}
-
-.qm-legend-plus {
-  color: var(--faint);
-  font-weight: 600;
-}
-
-.qm-legend-sep {
-  width: 1px;
-  height: 12px;
-  background: var(--line-2);
-}
-
-/* ---------- 3x3 Nine-Palace Board ---------- */
-.qm-board-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 clamp(5px, 1.3cqw, 12px);
+  border-radius: 9px;
   background: var(--card);
+  border: 1px solid var(--line);
 }
 
-.qm-palace {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 5px;
-  min-height: 110px;
-  padding: 9px 14px 8px;
-  border-right: 1px dashed var(--line-2);
-  border-bottom: 1px dashed var(--line-2);
+.qm-pillar dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.qm-pillar dd {
+  display: flex;
+  min-width: 2em;
+  justify-content: center;
+  font: 600 clamp(16px, 2.7cqw, 21px) / 1.2 var(--serif);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.qm-pillar dd b {
+  font-weight: inherit;
+}
+
+.qm-pillar.is-now {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.qm-pillar.is-now dt,
+.qm-pillar.is-now dd {
+  color: var(--accent-ink);
+}
+
+.qm-ju {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 6px;
+  text-align: center;
   min-width: 0;
 }
 
-.qm-palace:nth-child(3n) {
-  border-right: 0;
+.qm-ju strong {
+  font: 650 clamp(16px, 2.8cqw, 22px) / 1.25 var(--serif);
+  color: var(--text);
+  white-space: nowrap;
 }
 
-.qm-palace:nth-child(n + 7) {
-  border-bottom: 0;
+.qm-ju span {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.qm-keys {
+  display: flex;
+  border-left: 1px solid var(--line);
+}
+
+.qm-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px clamp(5px, 1.5cqw, 16px);
+  min-width: 0;
+}
+
+.qm-key + .qm-key {
+  border-left: 1px solid var(--line);
+}
+
+.qm-key dt {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.qm-key dd {
+  min-width: 3em;
+  text-align: center;
+  font: 600 clamp(14px, 2.2cqw, 17px) / 1.25 var(--serif);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.qm-key.is-zhifu dd {
+  color: var(--qm-star);
+}
+
+.qm-key.is-zhishi dd {
+  color: var(--qm-door);
+}
+
+.qm-nil {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+/* ---------- Row 4: Framed Square Nine-Palace Board & Floating Notices ---------- */
+.qm-board-stage {
+  position: relative;
+  z-index: 10;
+  flex: none;
+  align-self: center;
+  width: var(--edge);
+  height: var(--edge);
+  margin-block: 7px 6px;
+}
+
+.qm-board {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  background: var(--card);
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 5%);
+  transition: opacity 0.16s ease;
+}
+
+.qm-result-wrap[data-stale='true'] .qm-board {
+  opacity: 0.72;
+}
+
+.qm-palace {
+  container-type: size;
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  border: 0 dashed color-mix(in srgb, var(--qm-ink) 24%, transparent);
+}
+
+.qm-palace:not(:nth-child(3n)) {
+  border-right-width: 1px;
+}
+
+.qm-palace:nth-child(-n + 6) {
+  border-bottom-width: 1px;
 }
 
 .qm-palace.is-center {
-  background: color-mix(in srgb, var(--surface-2) 72%, var(--card));
+  background: var(--surface-2);
+}
+
+.qm-palace > * {
+  position: absolute;
+  left: 6cqw;
+  right: 6cqw;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .qm-palace-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 24px;
+  top: 6cqw;
 }
 
 .qm-palace-top.is-center {
   justify-content: center;
 }
 
-.qm-palace-god {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--qm-god-bg);
-  color: var(--qm-god);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-
-.qm-palace-star {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--qm-star-bg);
-  color: var(--qm-star);
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-
-.qm-palace-star.is-zhifu {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--qm-star) 55%, transparent);
-}
-
-/* Middle row: Heaven on left, "+" in middle, Earth on right */
 .qm-palace-stems {
+  top: 31cqw;
+  bottom: 27cqw;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  padding: 4px 0;
 }
 
 .qm-palace-stems.is-center {
@@ -462,13 +556,77 @@
   justify-items: center;
 }
 
+.qm-palace-bottom {
+  bottom: 5cqw;
+}
+
+.qm-disc {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 25cqw;
+  height: 25cqw;
+  border-radius: 50%;
+  font-size: clamp(12px, 8.6cqw, 22px);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.qm-disc.is-god {
+  color: var(--qm-god);
+  background: color-mix(in srgb, var(--qm-god) 11%, var(--card));
+}
+
+.qm-disc.is-star {
+  color: var(--qm-star);
+  background: color-mix(in srgb, var(--qm-star) 12%, var(--card));
+}
+
+.qm-palace.is-center .qm-disc.is-star {
+  background: color-mix(in srgb, var(--qm-star) 13%, var(--surface-2));
+}
+
+.qm-disc.is-star.is-zhifu {
+  box-shadow: 0 0 0 2px var(--qm-star);
+}
+
+.qm-role-badge {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-family: var(--sans);
+  font-weight: 700;
+  color: var(--card);
+  font-size: clamp(10px, 5.6cqw, 14px);
+  width: 1.55em;
+  height: 1.55em;
+  border-radius: 50%;
+  line-height: 1;
+}
+
+.qm-role-badge.is-zhifu {
+  position: absolute;
+  right: -0.45em;
+  bottom: -0.55em;
+  background: var(--qm-star);
+  box-shadow: 0 0 0 2px var(--card);
+}
+
+.qm-palace.is-center .qm-role-badge.is-zhifu {
+  box-shadow: 0 0 0 2px var(--surface-2);
+}
+
+.qm-role-badge.is-zhishi {
+  background: var(--qm-door);
+}
+
 .qm-stem-col {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 0;
+  display: grid;
+  justify-items: center;
+  font: 500 clamp(14px, 10.5cqw, 28px) / 1.25 var(--serif);
+  color: var(--qm-ink);
+  white-space: nowrap;
 }
 
 .qm-stem-col.is-heaven {
@@ -476,154 +634,239 @@
   font-weight: 650;
 }
 
-.qm-stem-col.is-earth {
-  color: var(--qm-earth);
-  font-weight: 500;
-}
-
 .qm-stem-line {
-  font-family: var(--serif);
-  font-size: 17px;
-  line-height: 1.3;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
+  font-weight: inherit;
 }
 
 .qm-stem-plus {
-  font-family: var(--mono);
-  font-size: 15px;
-  font-weight: 600;
+  font: 500 clamp(14px, 10cqw, 26px) / 1 var(--sans);
   color: var(--muted);
   user-select: none;
-}
-
-.qm-palace-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 24px;
+  padding: 0 2px;
 }
 
 .qm-palace-door {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 7px;
-  background: var(--qm-door-bg);
+  gap: 0.3em;
   color: var(--qm-door);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.3;
+  font: 650 clamp(14px, 10.5cqw, 27px) / 1.2 var(--serif);
   white-space: nowrap;
-}
-
-.qm-palace-door.is-zhishi {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--qm-door) 55%, transparent);
 }
 
 .qm-palace-name {
-  font-family: var(--serif);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-2);
+  font: 700 clamp(15px, 12cqw, 31px) / 1.2 var(--sans);
+  color: var(--text);
   white-space: nowrap;
 }
 
-/* Role badges ("符" for 值符星, "使" for 值使门) */
-.qm-role-badge {
+.qm-palace-ji {
+  color: var(--muted);
+}
+
+/* Floating notices overlay inside board stage so banners never shift the board. */
+.qm-board-notices {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  width: max-content;
+  max-width: min(calc(100% - 20px), 440px);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.qm-board-notice {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px 5px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--raised);
+  box-shadow: var(--shadow-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.qm-board-notice > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.qm-board-notice.is-down {
+  border-color: color-mix(in srgb, var(--down) 45%, var(--line-2));
+  background: color-mix(in srgb, var(--down) 10%, var(--raised));
+  color: var(--down-ink);
+}
+
+.qm-board-notice.is-warn {
+  border-color: color-mix(in srgb, var(--pending) 50%, var(--line-2));
+  background: color-mix(in srgb, var(--pending) 12%, var(--raised));
+  color: var(--pending-ink);
+}
+
+.qm-board-notice.is-accent {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2));
+  background: color-mix(in srgb, var(--accent) 10%, var(--raised));
+  color: var(--text);
+}
+
+.qm-notice-close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: currentColor;
+  font-size: 16px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  opacity: 0.72;
+  flex: none;
+}
+
+.qm-notice-close:hover {
+  opacity: 1;
+  background: var(--fill-2);
+}
+
+/* ---------- Row 5: Bottom Echo & Five-Color Legend (38px - 1px = 37px) ---------- */
+.qm-foot-row {
+  margin: -1px var(--gap) 0;
+  height: 38px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.qm-echo {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: var(--muted);
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.qm-echo.is-empty {
+  visibility: hidden;
+}
+
+.qm-echo b {
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.qm-legend {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-left: auto;
+  white-space: nowrap;
+  flex: none;
+}
+
+.qm-legend span {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 4px;
-  font-family: var(--sans);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
+  gap: 5px;
+  font: 600 12.5px / 1.5 var(--sans);
 }
 
-.qm-role-badge.is-zhifu {
-  background: var(--qm-star);
-  color: #ffffff;
+.qm-legend span::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
 }
 
-.qm-role-badge.is-zhishi {
-  background: var(--qm-door);
-  color: #ffffff;
+.qm-legend .is-god {
+  color: var(--qm-god);
 }
 
-:root[data-theme='dark'] .qm-role-badge.is-zhifu,
-:root[data-theme='dark'] .qm-role-badge.is-zhishi {
-  color: #1c1c1a;
+.qm-legend .is-star {
+  color: var(--qm-star);
 }
 
-/* ---------- Responsive (900x640, 125% and 150% DPI/zoom) ---------- */
-@media (max-width: 820px) {
-  .qm-paipan-page {
-    padding-top: 12px;
-    gap: 10px;
+.qm-legend .is-heaven {
+  color: var(--qm-heaven);
+}
+
+.qm-legend .is-earth {
+  color: var(--qm-ink);
+}
+
+.qm-legend .is-door {
+  color: var(--qm-door);
+}
+
+/* ---------- Container-driven responsive polish matching docs/design/排盘页.html ---------- */
+@container (max-width: 780px) {
+  .qm-echo-solar {
+    display: none;
+  }
+}
+
+@container (max-width: 640px) {
+  .qm-echo-zodiac {
+    display: none;
   }
 
-  .qm-input-card {
-    padding: 10px 12px 12px;
+  .qm-pillar {
+    gap: 3px;
+    padding-inline: 5px;
   }
 
-  .qm-fields-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+  .qm-key {
+    padding-inline: 5px;
   }
 
-  .qm-palace {
-    min-height: 114px;
-    padding: 9px 10px 8px;
-    gap: 6px;
+  .qm-ju strong {
+    font-size: 16px;
   }
 
-  .qm-stem-line {
-    font-size: 15px;
+  .qm-mode-tabs button {
+    padding: 0 12px;
   }
 
-  .qm-palace-god,
-  .qm-palace-star {
-    font-size: 12px;
-    padding: 1px 6px;
+  .qm-go-btn {
+    padding: 0 22px;
   }
 
-  .qm-palace-door {
+  .qm-fields {
+    --qm-step-w: 18px;
+    gap: 5px;
+  }
+
+  .qm-fields.is-lunar {
+    grid-template-columns: 1.12fr 1.38fr 0.94fr 0.78fr 0.78fr;
+  }
+
+  .qm-field-input {
     font-size: 13px;
-    padding: 1px 6px;
+    padding: 0 12px 0 2px;
   }
 
-  .qm-palace-name {
-    font-size: 13.5px;
-  }
-}
-
-@media (max-width: 620px) {
-  .qm-fields-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .qm-field-chevron {
+    width: 12px;
+    right: 1px;
   }
 
-  .qm-palace {
-    padding: 8px 7px;
-  }
-
-  .qm-palace-stems {
-    gap: 4px;
-  }
-
-  .qm-stem-line {
-    font-size: 13.5px;
-  }
-
-  .qm-summary-head,
-  .qm-summary-grid,
-  .qm-board-legend {
-    padding-left: 12px;
-    padding-right: 12px;
+  .qm-field-unit {
+    padding-left: 3px;
+    font-size: 13px;
   }
 }

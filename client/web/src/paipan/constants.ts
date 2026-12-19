@@ -83,6 +83,18 @@ export const SOLAR_TERMS = [
 /* Fixed south-up Luo Shu display order: 巽四 离九 坤二 / 震三 中五 兑七 / 艮八 坎一 乾六. */
 export const PALACE_GRID_ORDER = [4, 9, 2, 3, 5, 7, 8, 1, 6] as const
 
+export const PALACE_NAMES_BY_NUMBER: Record<number, string> = {
+  1: '坎一',
+  2: '坤二',
+  3: '震三',
+  4: '巽四',
+  5: '中五',
+  6: '乾六',
+  7: '兑七',
+  8: '艮八',
+  9: '离九',
+}
+
 export function daysInSolarMonth(year: number, month: number): number {
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) return 31
   return new Date(Date.UTC(year, month, 0)).getUTCDate()

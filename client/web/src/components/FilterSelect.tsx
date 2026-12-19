@@ -1,88 +1,297 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent } from 'react'
 import { STRINGS } from '../strings'
+
+export interface FilterSelectOption {
+  value: string
+  label: string
+  keywords?: readonly string[]
+}
 
 export interface FilterSelectProps {
   id: string
   label: string
+  unit: string
   value: string
-  options: readonly string[]
+  options: readonly (string | FilterSelectOption)[]
   placeholder?: string
   disabled?: boolean
+  allowCustomValue?: boolean
   onChange: (value: string) => void
 }
 
+const OPEN_EVENT = 'qm:filter-select-open'
+const POPUP_MAX_HEIGHT = 236
+const POPUP_GAP = 6
+const VIEWPORT_EDGE_PAD = 10
+const OPTION_ROW_HEIGHT = 32
+
+function normalizeOption(item: string | FilterSelectOption): FilterSelectOption {
+  return typeof item === 'string' ? { value: item, label: item } : item
+}
+
+function isExactMatch(opt: FilterSelectOption, rawKeyword: string): boolean {
+  const kw = rawKeyword.trim()
+  if (!kw) return false
+  if (opt.label === kw || opt.value === kw) return true
+  if (opt.keywords?.includes(kw)) return true
+  if (/^\d+$/.test(kw)) {
+    const normalizedNum = String(Number(kw))
+    if (opt.value === normalizedNum || opt.label === normalizedNum) return true
+    if (opt.keywords?.includes(normalizedNum)) return true
+  }
+  return false
+}
+
+function matchesOption(opt: FilterSelectOption, rawKeyword: string): boolean {
+  const kw = rawKeyword.trim()
+  if (!kw) return true
+  if (opt.label.includes(kw) || opt.value.includes(kw)) return true
+  if (opt.keywords?.some((k) => k.includes(kw))) return true
+  if (/^\d+$/.test(kw)) {
+    const normalizedNum = String(Number(kw))
+    if (opt.value.includes(normalizedNum) || opt.label.includes(normalizedNum)) return true
+    if (opt.keywords?.some((k) => k.includes(normalizedNum))) return true
+  }
+  return false
+}
+
+function filterAndRank(options: readonly FilterSelectOption[], keyword: string): FilterSelectOption[] {
+  const kw = keyword.trim()
+  if (!kw) return [...options]
+  const exact: FilterSelectOption[] = []
+  const partial: FilterSelectOption[] = []
+  for (const opt of options) {
+    if (isExactMatch(opt, kw)) {
+      exact.push(opt)
+    } else if (matchesOption(opt, kw)) {
+      partial.push(opt)
+    }
+  }
+  return [...exact, ...partial]
+}
+
 /*
- * Keyboard-accessible searchable combobox for 60 Jiazi and 24 solar terms.
- * Typing filters options immediately while preserving free input so server-side
- * validation still surfaces clear feedback if an unrecognized value is submitted.
+ * Unified ‹ value › searchable combobox shared across solar, lunar, and ganzhi modes.
+ * Supports direct typing, keyboard navigation, stepper buttons, upward flipping when
+ * space below is insufficient, and single-open coordination across all fields.
  */
 export function FilterSelect({
   id,
   label,
+  unit,
   value,
   options,
-  placeholder,
+  placeholder = STRINGS.paipanSelectPlaceholder,
   disabled = false,
+  allowCustomValue = false,
   onChange,
 }: FilterSelectProps) {
-  const listboxId = useId()
+  const instanceId = useId()
+  const listboxId = `${instanceId}-listbox`
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const comboRef = useRef<HTMLDivElement | null>(null)
+  const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLUListElement | null>(null)
   const lastEmittedRef = useRef(value)
+  const shouldCenterScrollRef = useRef(false)
+  const justFocusedRef = useRef(false)
+
+  const normalized = useMemo(() => options.map(normalizeOption), [options])
+  const selectedIndex = useMemo(
+    () => normalized.findIndex((opt) => opt.value === value),
+    [normalized, value],
+  )
+  const selectedOption = selectedIndex >= 0 ? normalized[selectedIndex] : null
+  const displayLabel = selectedOption ? selectedOption.label : allowCustomValue ? value : ''
+
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState(value)
+  const [query, setQuery] = useState(displayLabel)
   const [filtering, setFiltering] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
+  const [placement, setPlacement] = useState<'bottom' | 'top'>('bottom')
+  const [popMaxHeight, setPopMaxHeight] = useState(POPUP_MAX_HEIGHT)
 
+  // Sync displayed text whenever external value or loaded option labels change.
   useEffect(() => {
     if (value !== lastEmittedRef.current) {
       lastEmittedRef.current = value
-      setQuery(value)
+      setQuery(displayLabel)
       setFiltering(false)
+    } else if (!filtering) {
+      setQuery(displayLabel)
     }
-  }, [value])
+  }, [displayLabel, filtering, value])
 
-  const filtered = useMemo(() => {
-    const keyword = filtering ? query.trim() : ''
-    if (!keyword) return options
-    return options.filter((opt) => opt.includes(keyword))
-  }, [filtering, options, query])
+  const filtered = useMemo(
+    () => (filtering ? filterAndRank(normalized, query) : normalized),
+    [filtering, normalized, query],
+  )
 
+  const emitChange = useCallback(
+    (nextValue: string) => {
+      if (nextValue === lastEmittedRef.current && nextValue === value) return
+      lastEmittedRef.current = nextValue
+      onChange(nextValue)
+    },
+    [onChange, value],
+  )
+
+  const finalizeStrictInput = useCallback(
+    (text: string) => {
+      if (allowCustomValue) return
+      const exact = normalized.find((opt) => isExactMatch(opt, text))
+      if (exact) {
+        emitChange(exact.value)
+        setQuery(exact.label)
+      } else {
+        setQuery(displayLabel)
+      }
+      setFiltering(false)
+    },
+    [allowCustomValue, displayLabel, emitChange, normalized],
+  )
+
+  const closePopup = useCallback(
+    (commitPending = true) => {
+      if (commitPending && filtering) {
+        finalizeStrictInput(query)
+      } else {
+        setFiltering(false)
+        if (!allowCustomValue) setQuery(displayLabel)
+      }
+      setOpen(false)
+    },
+    [allowCustomValue, displayLabel, filtering, finalizeStrictInput, query],
+  )
+
+  const openPopup = useCallback(() => {
+    if (disabled) return
+    window.dispatchEvent(new CustomEvent<string>(OPEN_EVENT, { detail: instanceId }))
+    if (!open) {
+      shouldCenterScrollRef.current = true
+      setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0)
+    }
+    setOpen(true)
+  }, [disabled, instanceId, open, selectedIndex])
+
+  // Close immediately when any sibling FilterSelect opens so at most one popup is visible.
   useEffect(() => {
     if (!open) return
-    const selectedIdx = filtered.indexOf(value)
-    setActiveIndex(selectedIdx >= 0 ? selectedIdx : 0)
-  }, [open, filtered, value])
+    const onSiblingOpen = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail
+      if (detail !== instanceId) {
+        closePopup(true)
+      }
+    }
+    window.addEventListener(OPEN_EVENT, onSiblingOpen)
+    return () => window.removeEventListener(OPEN_EVENT, onSiblingOpen)
+  }, [closePopup, instanceId, open])
 
+  // Close when clicking outside the field.
   useEffect(() => {
     if (!open) return
     const onOutside = (event: MouseEvent) => {
       if (rootRef.current && event.target instanceof Node && !rootRef.current.contains(event.target)) {
-        setOpen(false)
-        setFiltering(false)
+        closePopup(true)
       }
     }
     document.addEventListener('mousedown', onOutside)
     return () => document.removeEventListener('mousedown', onOutside)
-  }, [open])
+  }, [closePopup, open])
 
+  // Sync highlighted option when opening or filtering.
   useEffect(() => {
-    if (!open || !listRef.current) return
-    const activeEl = listRef.current.children[activeIndex]
-    if (activeEl instanceof HTMLElement && typeof activeEl.scrollIntoView === 'function') {
-      activeEl.scrollIntoView({ block: 'nearest' })
+    if (!open) return
+    if (filtering) {
+      setActiveIndex(0)
+      return
     }
-  }, [open, activeIndex])
+    const idx = filtered.findIndex((opt) => opt.value === value)
+    setActiveIndex(idx >= 0 ? idx : 0)
+  }, [filtering, filtered, open, value])
 
-  const commit = (next: string) => {
-    lastEmittedRef.current = next
-    onChange(next)
-    setQuery(next)
+  // Decide downward vs upward popup placement based on available viewport space.
+  useLayoutEffect(() => {
+    if (!open) return
+    const measure = () => {
+      const anchor = comboRef.current
+      if (!anchor) return
+      const rect = anchor.getBoundingClientRect()
+      if (rect.height === 0 && rect.top === 0 && rect.bottom === 0) {
+        setPlacement('bottom')
+        setPopMaxHeight(POPUP_MAX_HEIGHT)
+        return
+      }
+      const estimatedHeight = Math.min(
+        POPUP_MAX_HEIGHT,
+        Math.max(1, filtered.length) * OPTION_ROW_HEIGHT + 12,
+      )
+      const spaceBelow = window.innerHeight - rect.bottom - POPUP_GAP - VIEWPORT_EDGE_PAD
+      const spaceAbove = rect.top - POPUP_GAP - VIEWPORT_EDGE_PAD
+      if (spaceBelow < estimatedHeight && spaceAbove > spaceBelow) {
+        setPlacement('top')
+        setPopMaxHeight(Math.max(120, Math.min(POPUP_MAX_HEIGHT, Math.floor(spaceAbove))))
+      } else {
+        setPlacement('bottom')
+        setPopMaxHeight(Math.max(120, Math.min(POPUP_MAX_HEIGHT, Math.floor(spaceBelow))))
+      }
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    window.addEventListener('scroll', measure, true)
+    return () => {
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('scroll', measure, true)
+    }
+  }, [filtered.length, open])
+
+  // Scroll the selected/active option inside the popup without scrolling the page.
+  useLayoutEffect(() => {
+    if (!open || !listRef.current) return
+    const listEl = listRef.current
+    const activeEl = listEl.children[activeIndex]
+    if (!(activeEl instanceof HTMLElement)) return
+    const elTop = activeEl.offsetTop
+    const elHeight = activeEl.offsetHeight
+    if (shouldCenterScrollRef.current) {
+      shouldCenterScrollRef.current = false
+      listEl.scrollTop = Math.max(0, elTop - (listEl.clientHeight - elHeight) / 2)
+      return
+    }
+    if (elTop < listEl.scrollTop) {
+      listEl.scrollTop = Math.max(0, elTop - 5)
+    } else if (elTop + elHeight > listEl.scrollTop + listEl.clientHeight) {
+      listEl.scrollTop = elTop + elHeight - listEl.clientHeight + 5
+    }
+  }, [activeIndex, open])
+
+  const commitOption = (opt: FilterSelectOption) => {
+    lastEmittedRef.current = opt.value
+    onChange(opt.value)
+    setQuery(opt.label)
     setFiltering(false)
     setOpen(false)
+  }
+
+  const canStepPrev = !disabled && normalized.length > 0 && selectedIndex > 0
+  const canStepNext =
+    !disabled &&
+    normalized.length > 0 &&
+    (selectedIndex === -1 || selectedIndex < normalized.length - 1)
+
+  const handleStep = (delta: -1 | 1) => {
+    if (disabled || normalized.length === 0) return
+    const targetIdx =
+      selectedIndex === -1
+        ? delta > 0
+          ? 0
+          : -1
+        : selectedIndex + delta
+    if (targetIdx < 0 || targetIdx >= normalized.length) return
+    commitOption(normalized[targetIdx])
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -90,7 +299,7 @@ export function FilterSelect({
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       if (!open) {
-        setOpen(true)
+        openPopup()
         return
       }
       if (filtered.length > 0) {
@@ -101,7 +310,7 @@ export function FilterSelect({
     if (event.key === 'ArrowUp') {
       event.preventDefault()
       if (!open) {
-        setOpen(true)
+        openPopup()
         return
       }
       if (filtered.length > 0) {
@@ -109,103 +318,175 @@ export function FilterSelect({
       }
       return
     }
-    if (event.key === 'Enter' && open && filtered.length > 0) {
+    if (event.key === 'Enter' && open) {
       event.preventDefault()
-      commit(filtered[Math.min(activeIndex, filtered.length - 1)])
+      if (filtered.length > 0) {
+        commitOption(filtered[Math.min(activeIndex, filtered.length - 1)])
+      } else {
+        closePopup(true)
+      }
       return
     }
     if (event.key === 'Escape' && open) {
       event.preventDefault()
-      setOpen(false)
+      setQuery(displayLabel)
       setFiltering(false)
-      setQuery(value)
+      setOpen(false)
     }
   }
 
-  const activeOptionId = open && filtered.length > 0 ? `${listboxId}-opt-${activeIndex}` : undefined
-
-  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
+  const handleComboBlur = (event: FocusEvent<HTMLDivElement>) => {
     const nextFocused = event.relatedTarget
-    if (nextFocused instanceof Node && rootRef.current?.contains(nextFocused)) {
+    if (nextFocused instanceof Node && comboRef.current?.contains(nextFocused)) {
       return
     }
-    setOpen(false)
-    setFiltering(false)
+    closePopup(true)
   }
 
+  const activeOptionId =
+    open && filtered.length > 0 ? `${listboxId}-opt-${Math.min(activeIndex, filtered.length - 1)}` : undefined
+
   return (
-    <div ref={rootRef} className="qm-combo" onBlur={handleBlur}>
-      <input
-        id={id}
-        type="text"
-        role="combobox"
-        className="qm-input qm-combo-input"
-        aria-label={label}
-        aria-autocomplete="list"
-        aria-expanded={open}
-        aria-controls={listboxId}
-        aria-activedescendant={activeOptionId}
-        autoComplete="off"
-        placeholder={placeholder}
-        value={query}
-        disabled={disabled}
-        onFocus={() => setOpen(true)}
-        onClick={() => setOpen(true)}
-        onChange={(e) => {
-          const next = e.target.value
-          lastEmittedRef.current = next
-          setQuery(next)
-          setFiltering(true)
-          setOpen(true)
-          onChange(next)
-        }}
-        onKeyDown={handleKeyDown}
-      />
+    <div ref={rootRef} className={open ? 'qm-field is-open' : 'qm-field'}>
       <button
         type="button"
-        className="qm-combo-toggle"
+        className="qm-field-step is-prev"
         tabIndex={-1}
-        aria-label={STRINGS.paipanToggleOptions(label)}
-        disabled={disabled}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen((prev) => !prev)}
+        disabled={!canStepPrev}
+        aria-label={STRINGS.paipanStepPrev(label)}
+        onClick={() => handleStep(-1)}
       >
-        <svg viewBox="0 0 20 20" width={12} height={12} fill="none" stroke="currentColor" strokeWidth={1.8}>
-          <path
-            d={open ? 'M5.5 12.5L10 8l4.5 4.5' : 'M5.5 8l4.5 4.5L14.5 8'}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        ‹
       </button>
 
-      {open && (
-        <ul id={listboxId} ref={listRef} role="listbox" aria-label={label} className="qm-combo-pop">
-          {filtered.length === 0 ? (
-            <li className="qm-combo-empty" role="presentation">
-              {STRINGS.paipanNoMatch}
-            </li>
-          ) : (
-            filtered.map((opt, idx) => (
-              <li
-                key={opt}
-                id={`${listboxId}-opt-${idx}`}
-                role="option"
-                aria-selected={opt === value}
-                data-active={idx === activeIndex ? 'true' : undefined}
-                className="qm-combo-opt"
-                onMouseEnter={() => setActiveIndex(idx)}
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  commit(opt)
-                }}
-              >
-                {opt}
+      <div ref={comboRef} className="qm-field-val" onBlur={handleComboBlur}>
+        <input
+          ref={inputRef}
+          id={id}
+          type="text"
+          role="combobox"
+          className="qm-field-input"
+          aria-label={label}
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={listboxId}
+          aria-activedescendant={activeOptionId}
+          autoComplete="off"
+          placeholder={placeholder}
+          value={query}
+          disabled={disabled}
+          onFocus={(e) => {
+            openPopup()
+            justFocusedRef.current = true
+            e.currentTarget.select()
+          }}
+          onMouseUp={(e) => {
+            if (justFocusedRef.current) {
+              justFocusedRef.current = false
+              e.preventDefault()
+            }
+          }}
+          onClick={() => openPopup()}
+          onChange={(e) => {
+            const next = e.target.value
+            setQuery(next)
+            setFiltering(true)
+            openPopup()
+            if (allowCustomValue) {
+              lastEmittedRef.current = next
+              onChange(next)
+            } else {
+              const matches = filterAndRank(normalized, next)
+              if (matches.length === 1 && isExactMatch(matches[0], next)) {
+                emitChange(matches[0].value)
+              }
+            }
+          }}
+          onKeyDown={handleKeyDown}
+        />
+
+        <button
+          type="button"
+          className="qm-field-chevron"
+          tabIndex={-1}
+          aria-label={STRINGS.paipanToggleOptions(label)}
+          disabled={disabled}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            if (open) {
+              closePopup(true)
+            } else {
+              inputRef.current?.focus()
+              openPopup()
+            }
+          }}
+        >
+          <svg
+            width={10}
+            height={10}
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d={open ? 'M4 13l6-6 6 6' : 'M4 7l6 6 6-6'} />
+          </svg>
+        </button>
+
+        {open && (
+          <ul
+            id={listboxId}
+            ref={listRef}
+            role="listbox"
+            aria-label={label}
+            data-placement={placement}
+            style={{ maxHeight: `${popMaxHeight}px` }}
+            className={placement === 'top' ? 'qm-combo-pop is-above' : 'qm-combo-pop'}
+          >
+            {filtered.length === 0 ? (
+              <li className="qm-combo-empty" role="presentation">
+                {STRINGS.paipanNoMatch}
               </li>
-            ))
-          )}
-        </ul>
-      )}
+            ) : (
+              filtered.map((opt, idx) => (
+                <li
+                  key={opt.value}
+                  id={`${listboxId}-opt-${idx}`}
+                  role="option"
+                  aria-selected={opt.value === value}
+                  data-active={idx === activeIndex ? 'true' : undefined}
+                  className="qm-combo-opt"
+                  onMouseEnter={() => setActiveIndex(idx)}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    commitOption(opt)
+                  }}
+                >
+                  {opt.label}
+                </li>
+              ))
+            )}
+          </ul>
+        )}
+      </div>
+
+      <button
+        type="button"
+        className="qm-field-step is-next"
+        tabIndex={-1}
+        disabled={!canStepNext}
+        aria-label={STRINGS.paipanStepNext(label)}
+        onClick={() => handleStep(1)}
+      >
+        ›
+      </button>
+
+      <label className="qm-field-unit" htmlFor={id}>
+        {unit}
+      </label>
     </div>
   )
 }

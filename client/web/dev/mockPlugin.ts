@@ -283,6 +283,11 @@ export function createDevMockPlugin(): Plugin {
             sendJson(res, out.status, out.body)
             return
           }
+          if (pathname === '/api/account/avatar') {
+            const out = accountService.updateAvatar(body)
+            sendJson(res, out.status, out.body)
+            return
+          }
           if (pathname === '/api/account/logout') {
             const out = accountService.logout()
             sendJson(res, out.status, out.body)
@@ -310,7 +315,18 @@ export function createDevMockPlugin(): Plugin {
 
         if (pathname === '/api/calendar/now' && method === 'GET') {
           try {
-            const now = getCalendarNow()
+            // Match Go backend's UTC+8 Beijing timezone regardless of host machine timezone.
+            const bj = new Date(Date.now() + 8 * 60 * 60 * 1000)
+            const now = getCalendarNow(
+              new Date(
+                bj.getUTCFullYear(),
+                bj.getUTCMonth(),
+                bj.getUTCDate(),
+                bj.getUTCHours(),
+                bj.getUTCMinutes(),
+                bj.getUTCSeconds(),
+              ),
+            )
             if (includeGanzhiNow) {
               const ganzhi = await paipanProxy.computeGanzhiNow(now.solar)
               if (ganzhi) now.ganzhi = ganzhi

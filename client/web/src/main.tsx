@@ -9,6 +9,7 @@ import './styles/shell.css'
 import './styles/auth.css'
 import './styles/paipan.css'
 import './styles/settings.css'
+import './styles/avatar.css'
 import './styles/update.css'
 
 // Consume #token=... before React mounts so the address bar is cleaned immediately.

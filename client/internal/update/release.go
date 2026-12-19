@@ -57,13 +57,32 @@ func assetRedirect(r *http.Request, via []*http.Request) error {
 }
 
 func get(ctx context.Context, client *http.Client, url string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	return request(ctx, client, http.MethodGet, url)
+}
+
+func request(ctx context.Context, client *http.Client, method, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "QMDJ-paipan-updater")
 	req.Header.Set("Accept-Encoding", "identity")
 	return client.Do(req)
+}
+
+func (s source) size(ctx context.Context, version string) int64 {
+	// 大小只用于提示，缺少 Content-Length 或网络不通时仍可下载。
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	resp, err := request(ctx, &s.client, http.MethodHead, downloadURL(version)+asset(version))
+	if err != nil {
+		return 0
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.ContentLength > maxInstaller {
+		return 0
+	}
+	return max(0, resp.ContentLength)
 }
 
 var errCheck = errors.New("暂时无法检查更新，请检查网络后重试。")
@@ -101,16 +120,6 @@ func (s source) latest(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	return version, nil
-}
-
-func (s source) preferNewer(ctx context.Context, known string) string {
-	// 这次查询只用于跳过中间版本，网络不稳定时仍可继续使用已知版本。
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if v, err := s.latest(ctx); err == nil && newer(v, known) {
-		return v
-	}
-	return known
 }
 
 func (s source) checksum(ctx context.Context, version string) (string, error) {
