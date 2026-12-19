@@ -7,7 +7,7 @@
   "scripts": {
     "dev:local": "node dev/server.ts",
     "license:keygen": "node dev/license-keygen.ts",
-    "test": "node --test test/auth.test.ts test/local.test.ts test/download.test.ts",
+    "test": "node --test test/auth.test.ts test/local.test.ts test/download.test.ts test/license.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

@@ -61,16 +61,14 @@ export async function resetPassword(db: D1Database, user: User, next: string, no
   return { ok: true }
 }
 
-export async function sessionRequest(
-  request: Request, db: D1Database, path: string, input: Input, ip: string, now: number,
-) {
+async function bearerHash(request: Request) {
   const match = /^Bearer (\S+)$/i.exec(request.headers.get('Authorization') ?? '')
   if (!match) throw signedOut()
-  const tokenHash = await sha256Hex(match[1])
-  if (path === 'logout') {
-    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run()
-    return { ok: true }
-  }
+  return sha256Hex(match[1])
+}
+
+export async function requireSession(request: Request, db: D1Database, now: number) {
+  const tokenHash = await bearerHash(request)
   const session = await db.prepare(
     `UPDATE sessions SET last_seen = MAX(last_seen, ?),
        expires_at = MAX(expires_at, ? + CASE WHEN remember = 1 THEN ? ELSE ? END)
@@ -79,7 +77,18 @@ export async function sessionRequest(
   if (!session) throw signedOut()
   const user = await db.prepare('SELECT * FROM users WHERE id = ?').bind(session.user_id).first<User>()
   if (!user) throw signedOut()
-  if (path === 'me') return profile(user, !!session.remember)
+  return { user, tokenHash, remember: !!session.remember }
+}
+
+export async function sessionRequest(
+  request: Request, db: D1Database, path: string, input: Input, ip: string, now: number,
+) {
+  if (path === 'logout') {
+    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await bearerHash(request)).run()
+    return { ok: true }
+  }
+  const { user, tokenHash, remember } = await requireSession(request, db, now)
+  if (path === 'me') return profile(user, remember)
 
   const next = password(input.new_password)
   await limit(db, 'pwd:ip:' + ip, 60, 15, now)
@@ -94,5 +103,5 @@ export async function sessionRequest(
        AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = users.id AND expires_at > ?)`,
   ).bind(hash, salt, now, user.id, user.password_hash, tokenHash, now).run()
   if (!result.meta.changes) throw signedOut()
-  return { ...profile(user, !!session.remember), has_password: true }
+  return { ...profile(user, remember), has_password: true }
 }

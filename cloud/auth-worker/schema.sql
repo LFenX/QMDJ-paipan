@@ -41,3 +41,48 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 );
 
 CREATE INDEX IF NOT EXISTS idx_limits_expiry ON rate_limits (window_end);
+
+CREATE TABLE IF NOT EXISTS license_keys (
+  id           TEXT PRIMARY KEY NOT NULL,
+  key_hash     TEXT NOT NULL UNIQUE,
+  tail         TEXT NOT NULL,
+  label        TEXT NOT NULL,
+  days         INTEGER NOT NULL CHECK (days >= 0),
+  max_devices  INTEGER NOT NULL CHECK (max_devices IN (0, 1, 2, 3, 5, 10)),
+  user_id      TEXT REFERENCES users(id),
+  created_at   INTEGER NOT NULL,
+  activated_at INTEGER NOT NULL DEFAULT 0,
+  expires_at   INTEGER NOT NULL DEFAULT 0,
+  revoked_at   INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_license_keys_user ON license_keys (user_id);
+
+-- 绑定记录随密钥保留；同一账号在同一台设备上只认最后一次成功的激活。
+CREATE TABLE IF NOT EXISTS license_devices (
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_id  TEXT NOT NULL,
+  key_id     TEXT REFERENCES license_keys(id),
+  pending    INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1)),
+  name       TEXT NOT NULL,
+  os         TEXT NOT NULL CHECK (os IN ('windows', 'android')),
+  version    TEXT NOT NULL,
+  first_seen INTEGER NOT NULL,
+  last_seen  INTEGER NOT NULL,
+  PRIMARY KEY (user_id, device_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_license_devices_key ON license_devices (key_id, pending);
+
+-- 换码和移除设备不能清掉已经上报的统计，也不能因换码重复累计。
+CREATE TABLE IF NOT EXISTS license_usage (
+  user_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_id TEXT NOT NULL,
+  day       TEXT NOT NULL,
+  seconds   INTEGER NOT NULL CHECK (seconds BETWEEN 0 AND 86400),
+  charts    INTEGER NOT NULL CHECK (charts >= 0),
+  api_calls INTEGER NOT NULL CHECK (api_calls >= 0),
+  PRIMARY KEY (user_id, device_id, day)
+);
+
+CREATE INDEX IF NOT EXISTS idx_license_usage_day ON license_usage (day);

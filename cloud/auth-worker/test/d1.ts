@@ -25,8 +25,17 @@ class Statement {
   }
 
   execute() {
-    const result = this.db.prepare(this.sql).run(...this.args)
-    return { success: true, meta: { changes: Number(result.changes) } }
+    const stmt = this.db.prepare(this.sql)
+    if (stmt.columns().length) {
+      const results = stmt.all(...this.args)
+      const changes = this.db.prepare('SELECT changes() AS n').get()!.n
+      return { success: true, results, meta: { changes: Number(changes) } }
+    }
+    return { success: true, results: [], meta: { changes: Number(stmt.run(...this.args).changes) } }
+  }
+
+  async all() {
+    return this.execute()
   }
 
   async run() {

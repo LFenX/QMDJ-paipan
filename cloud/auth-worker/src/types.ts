@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database
   DEV_MODE?: string
+  OWNER_EMAIL?: string
+  LICENSE_SIGNING_KEY?: string
   MAIL_FROM?: string
   RESEND_API_KEY?: string
 }
