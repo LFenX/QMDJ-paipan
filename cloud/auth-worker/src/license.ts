@@ -74,7 +74,7 @@ async function activate(env: Env, uid: string, device: Device, raw: unknown, now
   if (record.user_id !== uid) throw new RequestError(409, 'key_bound', '激活码已绑定其他账号')
   if (state(record, now) === 'expired') throw new RequestError(403, 'key_expired', '激活码已过期')
   if (!admission.meta.changes) throw new RequestError(409, 'key_device_limit', '激活码的设备数已满')
-  return issueLicense(signer, uid, dev, now, id, record.label, record.expires_at)
+  return issueLicense(signer, uid, dev, now, id, record.label, record.expires_at, key.slice(-5))
 }
 
 async function check(env: Env, uid: string, owner: boolean, device: Device, rows: Usage[], now: number) {
@@ -93,11 +93,11 @@ async function check(env: Env, uid: string, owner: boolean, device: Device, rows
       ).bind(uid, dev, name, os, version, now, now),
       ...save, ...cleanup(db, now),
     ])
-    return issueLicense(signer, uid, dev, now, 'owner', '终极管理员', 0)
+    return issueLicense(signer, uid, dev, now, 'owner', '终极管理员', 0, '')
   }
 
   // 核对只能更新已有设备，不能让已移除的设备通过心跳重新注册。
-  const [, result] = await db.batch<Key & { pending: number }>([
+  const [, result] = await db.batch<Key & { pending: number; tail: string }>([
     db.prepare(
       `UPDATE license_devices SET pending = 0, first_seen = ?, name = ?, os = ?, version = ?, last_seen = MAX(last_seen, ?)
        WHERE user_id = ? AND device_id = ? AND pending = 1 AND EXISTS (
@@ -107,7 +107,7 @@ async function check(env: Env, uid: string, owner: boolean, device: Device, rows
        )`,
     ).bind(now, name, os, version, now, uid, dev, now),
     db.prepare(
-      `SELECT k.id, label, activated_at, expires_at, revoked_at, d.pending FROM license_devices d
+      `SELECT k.id, k.tail, label, activated_at, expires_at, revoked_at, d.pending FROM license_devices d
        JOIN license_keys k ON k.id = d.key_id AND k.user_id = d.user_id
        WHERE d.user_id = ? AND d.device_id = ?`,
     ).bind(uid, dev),
@@ -120,9 +120,9 @@ async function check(env: Env, uid: string, owner: boolean, device: Device, rows
   ])
   const record = result.results[0]
   const status = record ? state(record, now) : 'missing'
-  if (!record || status !== 'active') return { state: status, token: '', owner: false }
-  if (record.pending) return { state: 'missing', token: '', owner: false, problem: '激活码的设备数已满' }
-  return issueLicense(await signingKey(env.LICENSE_SIGNING_KEY), uid, dev, now, record.id, record.label, record.expires_at)
+  if (!record || status !== 'active') return { state: status, token: '', owner: false, tail: '' }
+  if (record.pending) return { state: 'missing', token: '', owner: false, tail: '', problem: '激活码的设备数已满' }
+  return issueLicense(await signingKey(env.LICENSE_SIGNING_KEY), uid, dev, now, record.id, record.label, record.expires_at, record.tail)
 }
 
 export async function licenseRequest(

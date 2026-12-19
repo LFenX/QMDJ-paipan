@@ -42,7 +42,24 @@ type Service struct {
 	message                    string
 	authorized, paused, closed bool
 	requests                   atomic.Int64
+	record                     func()
 	slots                      chan struct{}
+}
+
+func (s *Service) OnSuccess(record func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.record = record
+}
+
+func (s *Service) success() {
+	s.requests.Add(1)
+	s.mu.Lock()
+	record := s.record
+	s.mu.Unlock()
+	if record != nil {
+		record()
+	}
 }
 
 func New(version, path string, access func() string, open func(string) error) *Service {
@@ -158,7 +175,7 @@ func (s *Service) start(port int) *paipan.InputError {
 	s.cancel = cancel
 	server := &http.Server{
 		Addr: address, Handler: &handler{version: s.version, port: number, access: s.access,
-			success: func() { s.requests.Add(1) }, now: time.Now, slots: s.slots},
+			success: s.success, now: time.Now, slots: s.slots},
 		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 45 * time.Second,
 		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
 		ErrorLog:    log.New(io.Discard, "", 0),

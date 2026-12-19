@@ -33,7 +33,7 @@ export async function checkPassword(
 }
 
 function profile(user: User, remember: boolean) {
-  return { email: user.email, has_password: !!user.password_hash, remember }
+  return { uid: user.id, email: user.email, has_password: !!user.password_hash, remember }
 }
 
 export async function issue(db: D1Database, user: User, remember: boolean, now: number) {

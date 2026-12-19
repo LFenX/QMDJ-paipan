@@ -1,0 +1,271 @@
+// Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor
+
+package license
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/LFenX/QMDJ-paipan/client/internal/account"
+)
+
+type Status struct {
+	State   string `json:"state"`
+	Owner   bool   `json:"owner"`
+	Label   string `json:"label"`
+	Expires int64  `json:"expires_at"`
+	Tail    string `json:"tail"`
+	Problem string `json:"problem"`
+	Usage   Usage  `json:"usage"`
+}
+
+type device struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	OS      string `json:"os"`
+	Version string `json:"version"`
+}
+
+type record struct {
+	Token   string `json:"token,omitempty"`
+	Tail    string `json:"tail,omitempty"`
+	State   string `json:"state"`
+	Problem string `json:"problem,omitempty"`
+	Checked int64  `json:"checked"`
+	Latest  int64  `json:"latest"`
+	Usage   ledger `json:"usage"`
+}
+
+type Config struct {
+	Mode, PublicKey, OS, Version string
+	Store                        func(name string) account.Store
+	Now                          func() time.Time
+}
+
+type Accounts interface {
+	SignedIn() bool
+	UID() string
+	Status(context.Context) account.State
+	Authorized(context.Context, string, string, string, any) (json.RawMessage, error)
+}
+
+type Manager struct {
+	accounts Accounts
+	config   Config
+	key      ed25519.PublicKey
+	device   device
+	now      func() time.Time
+	wake     chan struct{}
+	// 网络请求单独排队，断网时不阻塞排盘、退出和前台计时。
+	exchange    sync.Mutex
+	mu          sync.Mutex
+	uid         string
+	signedIn    bool
+	store       account.Store
+	saved       record
+	claims      claims
+	timer       timer
+	retryAt     time.Time
+	writeFailed bool
+}
+
+var deviceFormat = regexp.MustCompile(`^dev-[\w-]{1,96}$`)
+
+func New(accounts Accounts, cfg Config) (*Manager, error) {
+	m := &Manager{accounts: accounts, config: cfg, now: time.Now, wake: make(chan struct{}, 1)}
+	if cfg.Now != nil {
+		m.now = cfg.Now
+	}
+	if cfg.Mode == "" || cfg.Mode == "off" {
+		return m, nil
+	}
+	if cfg.Mode != "enforce" || cfg.Store == nil {
+		return nil, errors.New("激活配置无效")
+	}
+	key, err := publicKey(cfg.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	m.key = key
+	name := map[string]string{"windows": "Windows 电脑", "android": "安卓手机"}[cfg.OS]
+	if name == "" {
+		return nil, errors.New("不支持此设备")
+	}
+	file := cfg.Store("device.dat")
+	data, err := file.Load()
+	if err != nil {
+		return nil, errors.New("无法读取本机设备编号")
+	}
+	if len(data) == 0 {
+		data = []byte("dev-" + rand.Text())
+		if file.Save(data) != nil {
+			return nil, errors.New("无法保存本机设备编号")
+		}
+	}
+	if !deviceFormat.Match(data) {
+		return nil, errors.New("本机设备编号无效")
+	}
+	m.device = device{ID: string(data), OS: cfg.OS, Version: cfg.Version, Name: name}
+	m.Sync()
+	return m, nil
+}
+
+func ValidPublicKey(text string) bool {
+	_, err := publicKey(text)
+	return err == nil
+}
+
+func (m *Manager) Sync() {
+	if m.key == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.syncLocked()
+}
+
+func (m *Manager) syncLocked() {
+	uid, signedIn := m.accounts.UID(), m.accounts.SignedIn()
+	if uid == m.uid && signedIn == m.signedIn {
+		return
+	}
+	_ = m.flushLocked()
+	m.uid, m.signedIn = uid, signedIn
+	m.timer, m.claims, m.retryAt = timer{}, claims{}, time.Time{}
+	m.saved, m.store, m.writeFailed = record{State: "missing"}, nil, false
+	if uid == "" || !signedIn {
+		return
+	}
+	m.store = m.config.Store(fmt.Sprintf("%x.dat", sha256.Sum256([]byte(uid))))
+	data, err := m.store.Load()
+	defer clear(data)
+	if err != nil || len(data) == 0 {
+		return
+	}
+	var r record
+	if json.Unmarshal(data, &r) != nil {
+		return
+	}
+	m.saved = r
+	if r.Token != "" {
+		c, err := verify(r.Token, uid, m.device.ID, m.key)
+		if err == nil && r.Checked > 0 {
+			m.claims = c
+			return
+		}
+		m.saved.Token, m.saved.Tail, m.saved.Checked = "", "", 0
+		m.saved.State = "missing"
+	}
+	if m.saved.State != "revoked" && m.saved.State != "expired" && m.saved.State != "missing" {
+		m.saved.State, m.saved.Checked = "missing", 0
+	}
+}
+
+func (m *Manager) flushLocked() error {
+	if m.store == nil {
+		return nil
+	}
+	m.saved.Latest = max(m.saved.Latest, m.now().UnixMilli())
+	data, err := json.Marshal(m.saved)
+	defer clear(data)
+	if err == nil {
+		err = m.store.Save(data)
+	}
+	m.writeFailed = err != nil
+	if err != nil {
+		return errors.New("无法保存本机许可和使用时长")
+	}
+	return nil
+}
+
+func (m *Manager) Flush() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.flushLocked()
+}
+
+func (m *Manager) statusLocked(now time.Time) Status {
+	if m.key == nil {
+		return Status{State: "off"}
+	}
+	r := &m.saved
+	stamp := now.UnixMilli()
+	r.Latest = max(r.Latest, stamp)
+	st := Status{State: r.State, Problem: r.Problem, Usage: r.Usage.summary(now)}
+	if st.State == "" {
+		st.State = "missing"
+	}
+	if c := m.claims; c.Key != "" {
+		// 联网核对校正慢钟。其后再回拨时，仍需与最近见过的本机时间比较。
+		offset := max(int64(0), c.Issued-r.Checked)
+		st.State = c.state(stamp+offset, r.Latest+offset)
+		st.Expires, st.Label = c.Expires, c.Label
+		if st.State == "active" {
+			st.Owner = c.Key == "owner"
+			st.Tail = r.Tail
+		}
+	}
+	if !m.retryAt.IsZero() || m.uid == "" {
+		st.Problem = "暂时连不上激活服务"
+	}
+	if st.State == "stale" {
+		st.Problem = "请联网核对许可后继续使用"
+	}
+	if m.writeFailed {
+		st.Problem = "无法保存本机许可和使用时长"
+	}
+	return st
+}
+
+func (m *Manager) Status() Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.key != nil {
+		m.syncLocked()
+	}
+	return m.statusLocked(m.now())
+}
+
+func (m *Manager) Access() string {
+	if !m.accounts.SignedIn() {
+		return "sign_in_required"
+	}
+	if m.key != nil && m.Status().State != "active" {
+		return "license_required"
+	}
+	return ""
+}
+
+func (m *Manager) Observe(a Activity) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.store != nil && m.uid == m.accounts.UID() {
+		now := m.now()
+		m.saved.Latest = max(m.saved.Latest, now.UnixMilli())
+		m.timer.observe(&m.saved.Usage, now, a)
+	}
+}
+
+func (m *Manager) count(api bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.store == nil || m.uid != m.accounts.UID() {
+		return
+	}
+	row := m.saved.Usage.row(m.now())
+	if api {
+		row.Calls = min(maxCount, row.Calls+1)
+	} else {
+		row.Charts = min(maxCount, row.Charts+1)
+	}
+}
+func (m *Manager) RecordChart() { m.count(false) }
+func (m *Manager) RecordAPI()   { m.count(true) }

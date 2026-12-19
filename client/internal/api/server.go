@@ -17,6 +17,7 @@ import (
 
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
 	"github.com/LFenX/QMDJ-paipan/client/internal/chartapi"
+	"github.com/LFenX/QMDJ-paipan/client/internal/license"
 	"github.com/LFenX/QMDJ-paipan/client/internal/paipan"
 	"github.com/LFenX/QMDJ-paipan/client/internal/update"
 )
@@ -29,6 +30,7 @@ type Server struct {
 	accounts *account.Client
 	updates  *update.Manager
 	service  *chartapi.Service
+	license  *license.Manager
 	assets   http.Handler
 	now      func() time.Time
 }
@@ -37,6 +39,19 @@ type Option func(*Server)
 
 func WithService(service *chartapi.Service) Option {
 	return func(s *Server) { s.service = service }
+}
+
+func WithLicense(m *license.Manager) Option {
+	return func(s *Server) { s.license = m }
+}
+
+func (s *Server) syncSession() {
+	if s.license != nil {
+		s.license.Sync()
+	}
+	if s.service != nil {
+		s.service.Sync()
+	}
 }
 
 func Start(version string, accounts *account.Client, assets http.Handler, updates *update.Manager, options ...Option) (*Server, error) {
@@ -53,9 +68,7 @@ func Start(version string, accounts *account.Client, assets http.Handler, update
 	for _, option := range options {
 		option(s)
 	}
-	if s.service != nil {
-		s.service.Sync()
-	}
+	s.syncSession()
 	s.server = &http.Server{
 		Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
@@ -114,6 +127,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := s.route(w, r)
 	if err == nil {
+		if _, chart := chartFields[r.URL.Path]; chart && s.license != nil {
+			s.license.RecordChart()
+		}
 		write(w, 200, result)
 		return
 	}
@@ -133,6 +149,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
+	if r.URL.Path == "/api/license" || r.URL.Path == "/api/license/activate" || strings.HasPrefix(r.URL.Path, "/api/admin/") {
+		defer s.syncSession()
+		return s.licenseRoute(w, r)
+	}
 	switch r.Method + " " + r.URL.Path {
 	case "GET /api/service", "POST /api/service/start", "POST /api/service/stop", "POST /api/service/open":
 		if s.service == nil {
@@ -163,9 +183,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 	case "GET /api/app":
 		return map[string]any{"version": s.version, "account_service_configured": s.accounts.Configured()}, nil
 	case "GET /api/account":
-		if s.service != nil {
-			defer s.service.Sync()
-		}
+		defer s.syncSession()
 		return s.accounts.Status(r.Context()), nil
 	case "POST /api/account/avatar":
 		if !s.accounts.SignedIn() {
@@ -194,14 +212,15 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 			if err := decode(w, r, &form, fields); err != nil {
 				return nil, err
 			}
-			if s.service != nil {
-				defer s.service.Sync()
-			}
+			defer s.syncSession()
 			return s.accounts.Submit(r.Context(), strings.TrimPrefix(r.URL.Path, "/api/account/"), form)
 		}
 		if fields, ok := chartFields[r.URL.Path]; ok {
 			if !s.accounts.SignedIn() {
 				return nil, &account.Error{Status: 403, Code: "sign_in_required", Message: "请先登录"}
+			}
+			if s.license != nil && s.license.Access() != "" {
+				return nil, &account.Error{Status: 403, Code: "license_required", Message: "请先激活客户端"}
 			}
 			switch r.URL.Path {
 			case "/api/paipan/solar":
