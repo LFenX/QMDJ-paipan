@@ -130,10 +130,15 @@ internal class Engine(
                 "verifyPackage" -> updates.verifyPackage(value)
                 "install" -> updates.install(value)
                 "notes" -> updates.notes(value)
-                "openService" -> {
-                    val port = value.toInt()
-                    require(port in 1024..65535)
-                    val page = Uri.parse("http://127.0.0.1:$port/")
+                "openService", "openOfficial" -> {
+                    val page = if (request.getString("op") == "openOfficial") {
+                        require(value.isEmpty())
+                        Uri.parse("https://qmdj.lfen.ink")
+                    } else {
+                        val port = value.toInt()
+                        require(port in 1024..65535)
+                        Uri.parse("http://127.0.0.1:$port/")
+                    }
                     app.startActivity(Intent(Intent.ACTION_VIEW, page)
                         .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }

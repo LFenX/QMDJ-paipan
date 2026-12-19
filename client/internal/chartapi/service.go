@@ -23,6 +23,16 @@ import (
 //go:embed index.html
 var page []byte
 
+const OfficialURL = "https://qmdj.lfen.ink"
+
+func (s *Service) OpenOfficial() error {
+	// 官方说明页不依赖本机监听器，也不能由窗口指定任意网址。
+	if s == nil || s.open == nil || s.open(OfficialURL) != nil {
+		return problem("open_failed", "无法打开浏览器，请复制服务地址访问")
+	}
+	return nil
+}
+
 type Status struct {
 	Running  bool   `json:"running"`
 	Port     int    `json:"port"`

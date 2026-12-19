@@ -10,10 +10,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/LFenX/QMDJ-paipan/client/internal/chartapi"
 	"github.com/LFenX/QMDJ-paipan/client/internal/license"
 )
 
 func (b *bridge) openService(address string) error {
+	if address == chartapi.OfficialURL {
+		_, err := b.call(context.Background(), message{Op: "openOfficial"})
+		return err
+	}
 	// 说明页只需要端口，外壳不接受任意网址或本机引擎的启动参数。
 	port, ok := strings.CutPrefix(address, "http://127.0.0.1:")
 	n, err := strconv.Atoi(port)

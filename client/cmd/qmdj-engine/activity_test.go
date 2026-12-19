@@ -98,6 +98,27 @@ func TestOpenService(t *testing.T) {
 	}
 }
 
+func TestOpenOfficial(t *testing.T) {
+	b, req, res, _, _ := pair(t)
+	const official = "https://qmdj.lfen.ink"
+	for _, suffix := range []string{"/", ".example.com", ":443", "?query", "#fragment", "@example.com"} {
+		if b.openService(official+suffix) == nil {
+			t.Fatal("官方地址必须完全相等")
+		}
+	}
+	for _, failed := range []bool{false, true} {
+		done := make(chan error, 1)
+		go func() { done <- b.openService(official) }()
+		var m message
+		if req.Decode(&m) != nil || m.Op != "openOfficial" || m.Value != "" {
+			t.Fatal("官方说明页不能传入外部地址")
+		}
+		if res.Encode(message{ID: m.ID, Failed: failed}) != nil || (<-done != nil) != failed {
+			t.Fatal("未反映系统浏览器的启动结果")
+		}
+	}
+}
+
 func TestUpdateBridge(t *testing.T) {
 	b, req, res, _, _ := pair(t)
 	const name = "qmdj-android-1.2.3-42.apk"
