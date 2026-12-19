@@ -197,6 +197,13 @@ export function createDevMockPlugin(): Plugin {
       process.once('exit', cleanup)
 
       server.middlewares.use(async (req, res, next) => {
+        // Mirror img-src / font-src restrictions from client/internal/api/server.go in dev so
+        // blob: URLs or external image/font loads fail immediately during local development.
+        res.setHeader(
+          'Content-Security-Policy',
+          "img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        )
+
         const rawUrl = req.url || '/'
         if (!rawUrl.startsWith('/api/')) {
           next()
