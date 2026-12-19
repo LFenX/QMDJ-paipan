@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/LFenX/QMDJ-paipan/client/internal/localconfig"
 	"github.com/LFenX/QMDJ-paipan/client/internal/paipan"
 )
 
@@ -65,7 +66,7 @@ func (s *Service) success() {
 func New(version, path string, access func() string, open func(string) error) *Service {
 	s := &Service{version: version, path: path, access: access, open: open, slots: make(chan struct{}, 4)}
 	var saved settings
-	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &saved) == nil && validPort(saved.Port) {
+	if localconfig.Read(path, &saved) && validPort(saved.Port) {
 		s.config = saved
 	} else {
 		s.config.Port = 8765

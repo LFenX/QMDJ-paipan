@@ -3,6 +3,7 @@ package webwindow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -28,11 +29,13 @@ func TestBounds(t *testing.T) {
 			t.Fatal("无效位置覆盖了有效配置")
 		}
 	}
-	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if readBounds(path).valid() {
-		t.Fatal("损坏的配置应恢复默认位置")
+	for _, data := range []string{"{", `{"Rect":{"Right":748,"Bottom":970}}` + strings.Repeat(" ", 8192)} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if readBounds(path).valid() {
+			t.Fatal("损坏或过大的配置应恢复默认位置")
+		}
 	}
 }
 
