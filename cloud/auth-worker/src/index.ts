@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
 import { hashPassword, isValidEmail, normalizeEmail, randomHex } from './crypto.ts'
+import { download } from './download.ts'
 import type { Mail } from './mail.ts'
 import { consumeCode, limit, requestCode } from './otp.ts'
 import { checkPassword, issue, password, resetPassword, sessionRequest } from './session.ts'
@@ -110,6 +111,7 @@ async function route(request: Request, env: Env, deps: Dependencies) {
 
 export async function handleRequest(request: Request, env: Env, deps: Dependencies = {}): Promise<Response> {
   try {
+    if (new URL(request.url).pathname.startsWith('/download/')) return await download(request)
     return json(await route(request, env, deps))
   } catch (err) {
     if (err instanceof RequestError) {
