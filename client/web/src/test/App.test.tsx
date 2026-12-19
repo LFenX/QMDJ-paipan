@@ -40,6 +40,13 @@ function createMockClient(options?: {
         last_email: 'demo@example.com',
       })
     }
+    if (url === '/api/calendar/now') {
+      return jsonResponse({
+        solar: { year: 2025, month: 8, day: 1, hour: 10, minute: 15 },
+        lunar: { year: 2025, month: 6, day: 8, is_leap_month: true, hour: 10, minute: 15 },
+        ganzhi: { year: '乙巳', month: '癸未', day: '壬寅', hour: '乙巳', jieqi: '大暑' },
+      })
+    }
     if (url === '/api/account/login/code' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { email: string; remember: boolean }
       return jsonResponse({
@@ -68,7 +75,7 @@ describe('App shell & auth integration', () => {
     render(<App token="dev-token" client={client} />)
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: STRINGS.paipanPlaceholderTitle })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: STRINGS.paipanPageTitle })).toBeInTheDocument()
     })
     expect(screen.getByText('demo@example.com')).toBeInTheDocument()
     expect(screen.getByText('v0.1.0')).toBeInTheDocument()
@@ -95,7 +102,6 @@ describe('App shell & auth integration', () => {
       expect(screen.getByRole('heading', { name: STRINGS.authPageTitle })).toBeInTheDocument()
     })
 
-    // last_email is prefilled and remember is checked by default
     expect(screen.getByLabelText(STRINGS.authEmailLabel)).toHaveValue('demo@example.com')
     expect(screen.getByRole('checkbox')).toBeChecked()
 
@@ -104,7 +110,7 @@ describe('App shell & auth integration', () => {
     await user.click(within(main).getByRole('button', { name: STRINGS.authSubmitLogin }))
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: STRINGS.paipanPlaceholderTitle })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: STRINGS.paipanPageTitle })).toBeInTheDocument()
     })
     expect(screen.getByText(STRINGS.authRememberNotSaved)).toBeInTheDocument()
 
@@ -118,7 +124,7 @@ describe('App shell & auth integration', () => {
     render(<App token="dev-token" client={client} />)
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: STRINGS.paipanPlaceholderTitle })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: STRINGS.paipanPageTitle })).toBeInTheDocument()
     })
 
     await expect(

@@ -3,6 +3,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
+import type { GanzhiInput, PaipanChart, SolarInput } from '../src/api/types.ts'
 import { CalendarMockError, getCalendarNow, getLunarYear } from './calendar.ts'
 import { MockAccountService } from './mockAccount.ts'
 import type { DevConfigPatch } from './mockAccount.ts'
@@ -133,6 +134,29 @@ class PythonPaipanProxy {
     }
   }
 
+  async computeGanzhiNow(solar: SolarInput): Promise<GanzhiInput | undefined> {
+    try {
+      const origin = await this.ensureOrigin()
+      const res = await fetch(`${origin}/api/paipan/solar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(solar),
+      })
+      if (!res.ok) return undefined
+      const chart = (await res.json()) as PaipanChart
+      if (!chart?.pillars || !chart?.jieqi) return undefined
+      return {
+        year: chart.pillars.year,
+        month: chart.pillars.month,
+        day: chart.pillars.day,
+        hour: chart.pillars.hour,
+        jieqi: chart.jieqi,
+      }
+    } catch {
+      return undefined
+    }
+  }
+
   stop(): void {
     if (this.child && !this.child.killed) {
       this.child.kill()
@@ -150,6 +174,7 @@ export function createDevMockPlugin(): Plugin {
     offline: process.env.QMDJ_MOCK_OFFLINE === '1',
   })
   const paipanProxy = new PythonPaipanProxy()
+  let includeGanzhiNow = process.env.QMDJ_MOCK_NO_GANZHI !== '1'
 
   return {
     name: 'qmdj-dev-mock-api',
@@ -177,7 +202,16 @@ export function createDevMockPlugin(): Plugin {
             sendJson(res, 400, { error: { code: 'bad_request', message: parsed.error } })
             return
           }
-          sendJson(res, 200, accountService.applyDevConfig(parsed.value as DevConfigPatch))
+          if (parsed.value.reset === true) {
+            includeGanzhiNow = true
+          }
+          if (typeof parsed.value.include_ganzhi === 'boolean') {
+            includeGanzhiNow = parsed.value.include_ganzhi
+          }
+          sendJson(res, 200, {
+            ...accountService.applyDevConfig(parsed.value as DevConfigPatch),
+            include_ganzhi: includeGanzhiNow,
+          })
           return
         }
 
@@ -263,7 +297,12 @@ export function createDevMockPlugin(): Plugin {
 
         if (pathname === '/api/calendar/now' && method === 'GET') {
           try {
-            sendJson(res, 200, getCalendarNow())
+            const now = getCalendarNow()
+            if (includeGanzhiNow) {
+              const ganzhi = await paipanProxy.computeGanzhiNow(now.solar)
+              if (ganzhi) now.ganzhi = ganzhi
+            }
+            sendJson(res, 200, now)
           } catch (err) {
             if (err instanceof CalendarMockError) {
               sendJson(res, 400, { error: { code: err.code, message: err.message } })
