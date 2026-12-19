@@ -32,6 +32,27 @@ func (r rect) size() point { return point{r.Right - r.Left, r.Bottom - r.Top} }
 
 func distance(a, b int32) int32 { return max(a-b, b-a) }
 
+// Edge 的窗口在另一个进程，松手后用固定边推断拖动方向。还原和移动按高度处理。
+func changedEdge(start, r rect) uintptr {
+	if start == (rect{}) || start.size() == r.size() {
+		return 0
+	}
+	var side uintptr
+	if start.Left == r.Left && start.Right != r.Right {
+		side = 2
+	}
+	if start.Right == r.Right && start.Left != r.Left {
+		side = 1
+	}
+	if start.Bottom == r.Bottom && start.Top != r.Top {
+		return 3 + side
+	}
+	if start.Top == r.Top && start.Bottom != r.Bottom {
+		return 6 + side
+	}
+	return side
+}
+
 func byWidth(edge uintptr, start, current point) bool {
 	switch edge {
 	case 1, 2:

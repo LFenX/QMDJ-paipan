@@ -179,7 +179,7 @@ func windowRect(handle uintptr) rect {
 	return r
 }
 
-func adjustWindow(handle uintptr, first bool) {
+func adjustWindow(handle uintptr, first bool, start rect) {
 	if !normalWindow(handle) {
 		return
 	}
@@ -193,7 +193,7 @@ func adjustWindow(handle uintptr, first bool) {
 	// Edge 自绘标题栏，实际非客户区与 WebView2 的系统边框不同。
 	inset := point{outer.Right - outer.Left - client.Right, outer.Bottom - outer.Top - client.Bottom}
 	g := geometry{workArea(handle), dpiFor(handle), inset}
-	target := g.resize(outer, 0, rect{})
+	target := g.resize(outer, changedEdge(start, outer), start)
 	if first {
 		target = g.initial()
 	}

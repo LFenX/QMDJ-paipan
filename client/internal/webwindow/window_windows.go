@@ -219,7 +219,7 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 		case wmAdjustSize:
 			if dialog == nil && !adjusting && dragStart == (rect{}) {
 				adjusting = true
-				adjustWindow(handle, false)
+				adjustWindow(handle, false, rect{})
 				adjusting = false
 			}
 			return 0
@@ -318,6 +318,9 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 	}()
 	if dialog != nil || !readBounds(path).restore(handle) {
 		showWindow.Call(handle, showNormal)
+	} else {
+		// 在嵌入网页前迁移旧的横向尺寸，避免先绘制横版再切回竖版。
+		adjustWindow(handle, false, rect{})
 	}
 	if !view.Embed(handle) {
 		return noWebView

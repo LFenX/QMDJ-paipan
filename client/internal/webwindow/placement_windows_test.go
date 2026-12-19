@@ -111,6 +111,9 @@ func TestSizingEdges(t *testing.T) {
 					}
 				}
 				got := g.resize(r, edge, start)
+				if inferred := changedEdge(start, r); inferred != edge {
+					t.Errorf("Edge 推断方向 %d，预期 %d", inferred, edge)
+				}
 				want := delta.Y
 				if edge == 1 || edge == 2 || (edge != 3 && edge != 6 && (delta.X == 90 || delta.X == -105)) {
 					want = delta.X
@@ -158,6 +161,25 @@ func TestPortraitLimits(t *testing.T) {
 	short := rect{20, 20, 596, 739}
 	if got := g.resize(rect{20, 20, 560, 739}, 2, short); got != short {
 		t.Errorf("最小宽度处不应增高 %v", got)
+	}
+}
+
+func TestEdgeWaitsForRelease(t *testing.T) {
+	start := rect{100, 90, 800, 1035}
+	mid := rect{100, 90, 700, 1035}
+	end := rect{100, 90, 640, 1035}
+	e := edgeResize{stable: start}
+	for _, r := range []rect{mid, mid, mid, end, end} {
+		if e.settled(r, true) {
+			t.Fatal("拖动时不应调整 Edge 窗口")
+		}
+	}
+	if e.settled(mid, false) || e.settled(end, false) || !e.settled(end, false) {
+		t.Fatal("应等到松手且尺寸稳定后才校正")
+	}
+	e.stable = end
+	if e.settled(end, false) || e.settled(end, false) {
+		t.Fatal("稳定后不应重复校正")
 	}
 }
 
