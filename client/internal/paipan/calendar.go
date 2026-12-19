@@ -16,6 +16,8 @@ const (
 )
 
 var (
+	// 历表和手动输入均为固定东八区，不随本机时区或历史夏令时变化。
+	beijing    = time.FixedZone("北京时间", 8*60*60)
 	firstSolar = time.Date(firstYear, 2, 1, 0, 0, 0, 0, time.UTC)
 	lastSolar  = time.Date(lastYear, 12, 31, 0, 0, 0, 0, time.UTC)
 	monthNames = [...]string{"正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"}
@@ -31,10 +33,10 @@ var (
 var calendarJSON []byte
 
 type yearTable struct {
-	newYear  time.Time
-	termDays [24]int
-	leap     int
-	months   []int
+	newYear time.Time
+	terms   [24]time.Time
+	leap    int
+	months  []int
 }
 
 var termNames, years = loadCalendar()
@@ -63,11 +65,11 @@ func loadCalendar() ([24]string, [lastYear - firstYear + 1]yearTable) {
 		t := &tables[i]
 		t.newYear, t.leap, t.months = start, lunar.Leap, lunar.Months
 		for j, s := range raw.Terms[y] {
-			date, err := time.Parse("01-02", s)
+			date, err := time.ParseInLocation("2006-01-02 15:04", strconv.Itoa(y)+"-"+s, beijing)
 			if err != nil || int(date.Month()) != j/2+1 {
 				panic(fmt.Sprintf("%d 年节气日期无效", y))
 			}
-			t.termDays[j] = date.Day()
+			t.terms[j] = date
 		}
 	}
 	return raw.Names, tables

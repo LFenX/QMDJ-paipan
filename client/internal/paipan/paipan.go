@@ -68,18 +68,19 @@ func forDate(date time.Time, lunar LunarDate, hour, minute int) (*Chart, error) 
 	}
 
 	y, m, d := date.Date()
-	// 交节日全天取新节气；小寒之前仍用上一年的冬至。
-	days := &years[y-firstYear].termDays
+	moment := time.Date(y, m, d, hour, minute, 0, 0, beijing)
+	terms := &years[y-firstYear].terms
+	// 交节的第一分钟就用新节气，小寒前仍属上年冬至。
 	first := (int(m) - 1) * 2
 	term := first
 	switch {
-	case d < days[first]:
+	case moment.Before(terms[first]):
 		term = (first + 23) % 24
-	case d >= days[first+1]:
+	case !moment.Before(terms[first+1]):
 		term++
 	}
 	pillarYear := y
-	if m == time.January || (m == time.February && d < days[2]) {
+	if moment.Before(terms[2]) {
 		pillarYear--
 	}
 	year := (pillarYear - 4) % 60

@@ -27,7 +27,7 @@ func testServer(t *testing.T, base string, store account.Store) *Server {
 	t.Helper()
 	s := &Server{
 		accounts: account.New(base, store), version: "0.1.0", host: "127.0.0.1:12345", token: rand.Text(),
-		now:    func() time.Time { return time.Date(2025, 8, 1, 10, 27, 0, 0, time.FixedZone("local", 9*3600)) },
+		now:    func() time.Time { return time.Date(2025, 8, 2, 0, 27, 0, 0, time.FixedZone("UTC+9", 9*3600)) },
 		assets: http.NotFoundHandler(),
 	}
 	return s
@@ -170,9 +170,10 @@ func TestCalendar(t *testing.T) {
 	}
 	now := expect(t, send(s, "calendar/now", nil), 200, "")
 	lunar := now["lunar"].(map[string]any)
-	if now["solar"].(map[string]any)["hour"] != 10.0 || lunar["is_leap_month"] != true || lunar["month"] != 6.0 ||
+	solar := now["solar"].(map[string]any)
+	if solar["day"] != 1.0 || solar["hour"] != 23.0 || lunar["hour"] != 23.0 || lunar["is_leap_month"] != true || lunar["month"] != 6.0 ||
 		lunar["day"] != 8.0 || lunar["minute"] != 27.0 {
-		t.Fatal("当前日期未还原闰月或本机时分")
+		t.Fatal("跨时区后未按北京时间还原日期、闰月或时分")
 	}
 	expect(t, send(s, "calendar/lunar-year?year=x", nil), 400, "bad_request")
 	expect(t, send(s, "calendar/lunar-year?year=2101", nil), 400, "out_of_range")
