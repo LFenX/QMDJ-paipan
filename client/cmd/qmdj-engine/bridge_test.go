@@ -24,7 +24,7 @@ func pair(t *testing.T) (*bridge, *json.Decoder, *json.Encoder, net.Conn, <-chan
 
 func TestStore(t *testing.T) {
 	b, req, res, host, _ := pair(t)
-	store := protectedFile{b}
+	store := protectedFile{host: b}
 	data := make([]byte, 48)
 	rand.Read(data)
 	done := make(chan error, 1)

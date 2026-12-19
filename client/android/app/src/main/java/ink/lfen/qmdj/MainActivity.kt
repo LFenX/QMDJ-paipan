@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
@@ -22,7 +24,14 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 
+internal class Interaction {
+    @Volatile var foreground = false
+    @Volatile var lastTouch: Long? = null
+}
+
 class MainActivity : Activity() {
+    private val interaction = Interaction()
+    private var resumed = false
     private lateinit var root: FrameLayout
     private val handler = Handler(Looper.getMainLooper())
     private var notice: AlertDialog? = null
@@ -58,7 +67,7 @@ class MainActivity : Activity() {
     private fun launch() {
         message("正在打开奇门遁甲…", false)
         handler.postDelayed(timeout, 30000)
-        engine = Engine(this, ::open, ::failed).also { it.start() }
+        engine = Engine(this, interaction, ::open, ::failed).also { it.start() }
     }
 
     private fun open(url: String) {
@@ -158,7 +167,29 @@ class MainActivity : Activity() {
         if (requestCode == Browser.PICK) browser?.selected(if (resultCode == RESULT_OK) data?.data else null)
     }
 
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (interaction.foreground && event.actionMasked != MotionEvent.ACTION_CANCEL) {
+            interaction.lastTouch = SystemClock.elapsedRealtime()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun updateForeground(focused: Boolean) {
+        // 分屏中两个窗口可能同时处于 resumed 状态，只有正在操作的窗口计时。
+        val active = resumed && focused
+        if (interaction.foreground == active) return
+        interaction.foreground = active
+        engine?.visibilityChanged()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        updateForeground(hasFocus)
+    }
+
     override fun onPause() {
+        resumed = false
+        updateForeground(false)
         browser?.view?.onPause()
         if (browser != null) CookieManager.getInstance().flush()
         super.onPause()
@@ -166,6 +197,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
+        updateForeground(hasWindowFocus())
         browser?.view?.onResume()
     }
 

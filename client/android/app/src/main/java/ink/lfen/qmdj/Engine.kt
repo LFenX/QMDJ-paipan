@@ -3,11 +3,14 @@
 package ink.lfen.qmdj
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Base64
 import org.json.JSONObject
 import java.io.BufferedWriter
@@ -22,11 +25,11 @@ import java.util.concurrent.TimeUnit
 
 internal class Engine(
     context: Context,
+    private val interaction: Interaction,
     private val onReady: (String) -> Unit,
     private val onExit: () -> Unit
 ) {
     private val app = context.applicationContext
-    private val store = AccountStore(app)
     private val network = app.getSystemService(ConnectivityManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val workers = Executors.newFixedThreadPool(3)
@@ -39,6 +42,13 @@ internal class Engine(
         override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = changed()
         private fun changed() {
             if (!stopped) runCatching { send(JSONObject().put("op", "network")) }
+        }
+    }
+
+    fun visibilityChanged() {
+        // 生命周期回调不能在主线程等待管道。
+        if (!stopped) runCatching {
+            workers.execute { runCatching { send(JSONObject().put("op", "visibility")) } }
         }
     }
 
@@ -100,7 +110,7 @@ internal class Engine(
         try {
             when (request.getString("op")) {
                 "load" -> {
-                    val data = store.load()
+                    val data = AccountStore(app, value).load()
                     try {
                         reply.put("data", Base64.encodeToString(data, Base64.NO_WRAP))
                     } finally {
@@ -109,9 +119,20 @@ internal class Engine(
                 }
                 "save" -> {
                     val data = Base64.decode(request.getString("data"), Base64.NO_WRAP)
-                    try { store.save(data) } finally { data.fill(0) }
+                    try { AccountStore(app, value).save(data) } finally { data.fill(0) }
                 }
-                "clear" -> store.clear()
+                "clear" -> AccountStore(app, value).clear()
+                "activity" -> {
+                    reply.put("foreground", interaction.foreground)
+                    interaction.lastTouch?.let { reply.put("idle_ms", SystemClock.elapsedRealtime() - it) }
+                }
+                "openService" -> {
+                    val port = value.toInt()
+                    require(port in 1024..65535)
+                    val page = Uri.parse("http://127.0.0.1:$port/")
+                    app.startActivity(Intent(Intent.ACTION_VIEW, page)
+                        .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
                 "resolve" -> {
                     val addresses = network.activeNetwork?.getAllByName(value) ?: InetAddress.getAllByName(value)
                     reply.put("value", addresses.joinToString(" ") { it.hostAddress.orEmpty() })
