@@ -103,3 +103,17 @@ export function daysInSolarMonth(year: number, month: number): number {
 export function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }
+
+/* Display-only mapping from 24-hour clock to traditional twelve shichen (23 and 0 are 子时). */
+export function hourToShichen(hour: number | string): string | null {
+  let num: number
+  if (typeof hour === 'string') {
+    const trimmed = hour.trim()
+    if (!/^\d+$/.test(trimmed)) return null
+    num = Number(trimmed)
+  } else {
+    num = hour
+  }
+  if (!Number.isInteger(num) || num < 0 || num > 23) return null
+  return `${BRANCHES[Math.floor(((num + 1) % 24) / 2)]}时`
+}

@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { FocusEvent, KeyboardEvent } from 'react'
+import type { FocusEvent, KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { STRINGS } from '../strings'
 import { Glyph } from './Glyph'
@@ -18,6 +18,8 @@ export interface FilterSelectProps {
   unit: string
   value: string
   options: readonly (string | FilterSelectOption)[]
+  segmentClass?: string
+  mobileArrows?: boolean
   placeholder?: string
   disabled?: boolean
   allowCustomValue?: boolean
@@ -29,27 +31,32 @@ const POPUP_MAX_HEIGHT = 236
 const POPUP_GAP = 6
 const VIEWPORT_EDGE_PAD = 10
 const OPTION_ROW_HEIGHT = 32
-const SHEET_MEDIA_QUERY = '(max-width: 559px), (max-height: 500px) and (orientation: landscape)'
+export const COMPACT_PAIPAN_MEDIA_QUERY =
+  '(max-width: 559px), (max-height: 500px) and (orientation: landscape)'
 
-function useIsBottomSheet(): boolean {
-  const [sheet, setSheet] = useState(() => {
+export function useIsCompactPaipan(): boolean {
+  const [compact, setCompact] = useState(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
-    return window.matchMedia(SHEET_MEDIA_QUERY).matches
+    return window.matchMedia(COMPACT_PAIPAN_MEDIA_QUERY).matches
   })
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia(SHEET_MEDIA_QUERY)
-    const update = () => setSheet(mq.matches)
+    const mq = window.matchMedia(COMPACT_PAIPAN_MEDIA_QUERY)
+    const update = () => setCompact(mq.matches)
     update()
     if (typeof mq.addEventListener === 'function') {
       mq.addEventListener('change', update)
       return () => mq.removeEventListener('change', update)
     }
+    if (typeof mq.addListener === 'function') {
+      mq.addListener(update)
+      return () => mq.removeListener(update)
+    }
     return undefined
   }, [])
 
-  return sheet
+  return compact
 }
 
 function normalizeOption(item: string | FilterSelectOption): FilterSelectOption {
@@ -98,9 +105,10 @@ function filterAndRank(options: readonly FilterSelectOption[], keyword: string):
 }
 
 /*
- * Unified ‹ value › searchable combobox shared across solar, lunar, and ganzhi modes.
- * Renders an anchored popover on desktop and a touch-friendly bottom sheet on phones
- * (never opening native OS pickers) while supporting direct typing and keyboard nav.
+ * Searchable segment combobox shared across solar, lunar, and ganzhi modes.
+ * Uses an invisible same-font sizer behind the input (avoiding field-sizing for old WebViews)
+ * so the unit label hugs typed text tightly; renders anchored popovers on desktop and
+ * touch-friendly bottom sheets on phones (never opening native OS pickers).
  */
 export function FilterSelect({
   id,
@@ -108,6 +116,8 @@ export function FilterSelect({
   unit,
   value,
   options,
+  segmentClass,
+  mobileArrows = false,
   placeholder = STRINGS.paipanSelectPlaceholder,
   disabled = false,
   allowCustomValue = false,
@@ -115,9 +125,9 @@ export function FilterSelect({
 }: FilterSelectProps) {
   const instanceId = useId()
   const listboxId = `${instanceId}-listbox`
-  const isSheet = useIsBottomSheet()
+  const isSheet = useIsCompactPaipan()
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const comboRef = useRef<HTMLDivElement | null>(null)
+  const valRef = useRef<HTMLSpanElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLUListElement | null>(null)
   const lastEmittedRef = useRef(value)
@@ -261,7 +271,7 @@ export function FilterSelect({
   useLayoutEffect(() => {
     if (!open || isSheet) return
     const measure = () => {
-      const anchor = comboRef.current
+      const anchor = valRef.current ?? rootRef.current
       if (!anchor) return
       const rect = anchor.getBoundingClientRect()
       if (rect.height === 0 && rect.top === 0 && rect.bottom === 0) {
@@ -330,11 +340,7 @@ export function FilterSelect({
   const handleStep = (delta: -1 | 1) => {
     if (disabled || normalized.length === 0) return
     const targetIdx =
-      selectedIndex === -1
-        ? delta > 0
-          ? 0
-          : -1
-        : selectedIndex + delta
+      selectedIndex === -1 ? (delta > 0 ? 0 : -1) : selectedIndex + delta
     if (targetIdx < 0 || targetIdx >= normalized.length) return
     commitOption(normalized[targetIdx])
   }
@@ -387,33 +393,62 @@ export function FilterSelect({
     }
   }
 
-  const handleComboBlur = (event: FocusEvent<HTMLDivElement>) => {
+  const handleSegmentBlur = (event: FocusEvent<HTMLDivElement>) => {
     if (isSheet) return
     const nextFocused = event.relatedTarget
-    if (nextFocused instanceof Node && comboRef.current?.contains(nextFocused)) {
+    if (nextFocused instanceof Node && rootRef.current?.contains(nextFocused)) {
       return
     }
     closePopup(true)
   }
 
+  const handleSegmentMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (disabled || isSheet) return
+    const target = event.target instanceof Element ? event.target : null
+    if (!target || target.closest('.qm-seg-steps') || target.closest('.qm-combo-pop')) {
+      return
+    }
+    if (target !== inputRef.current) {
+      event.preventDefault()
+      inputRef.current?.focus()
+      justFocusedRef.current = false
+      openPopup()
+    }
+  }
+
+  const handleSegmentClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (disabled || !isSheet) return
+    const target = event.target instanceof Element ? event.target : null
+    if (target?.closest('.qm-combo-pop') || target?.closest('.qm-sheet-backdrop')) return
+    openPopup()
+  }
+
   const activeOptionId =
     open && filtered.length > 0 ? `${listboxId}-opt-${Math.min(activeIndex, filtered.length - 1)}` : undefined
   const showSheetSearch = normalized.length > 12 || allowCustomValue
+  const isEmpty = !query
+  const segClasses = [
+    'qm-seg',
+    segmentClass || '',
+    open ? 'is-open' : '',
+    isEmpty ? 'is-empty' : '',
+    disabled ? 'is-disabled' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
-  return (
-    <div ref={rootRef} className={open ? 'qm-field is-open' : 'qm-field'}>
-      <button
-        type="button"
-        className="qm-field-step is-prev"
-        tabIndex={-1}
-        disabled={!canStepPrev}
-        aria-label={STRINGS.paipanStepPrev(label)}
-        onClick={() => handleStep(-1)}
-      >
-        ‹
-      </button>
-
-      <div ref={comboRef} className="qm-field-val" onBlur={handleComboBlur}>
+  const segmentEl = (
+    <div
+      ref={rootRef}
+      className={segClasses}
+      onMouseDown={handleSegmentMouseDown}
+      onClick={handleSegmentClick}
+      onBlur={handleSegmentBlur}
+    >
+      <span ref={valRef} className="qm-seg-val">
+        <span className="qm-seg-sizer" aria-hidden="true">
+          {query || placeholder}
+        </span>
         <input
           ref={inputRef}
           id={id}
@@ -442,7 +477,10 @@ export function FilterSelect({
               e.preventDefault()
             }
           }}
-          onClick={() => openPopup()}
+          onClick={(e) => {
+            e.stopPropagation()
+            openPopup()
+          }}
           onChange={(e) => {
             if (isSheet) return
             const next = e.target.value
@@ -461,94 +499,111 @@ export function FilterSelect({
           }}
           onKeyDown={handleKeyDown}
         />
-
-        <button
-          type="button"
-          className="qm-field-chevron"
-          tabIndex={-1}
-          aria-label={STRINGS.paipanToggleOptions(label)}
-          disabled={disabled}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            if (open) {
-              closePopup(true)
-            } else {
-              if (!isSheet) inputRef.current?.focus()
-              openPopup()
-            }
-          }}
-        >
-          <svg
-            width={10}
-            height={10}
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2.2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d={open ? 'M4 13l6-6 6 6' : 'M4 7l6 6 6-6'} />
-          </svg>
-        </button>
-
-        {open && !isSheet && (
-          <ul
-            id={listboxId}
-            ref={listRef}
-            role="listbox"
-            aria-label={label}
-            data-placement={placement}
-            data-presentation="popover"
-            style={{ maxHeight: `${popMaxHeight}px` }}
-            className={placement === 'top' ? 'qm-combo-pop is-above' : 'qm-combo-pop'}
-          >
-            {filtered.length === 0 ? (
-              <li className="qm-combo-empty" role="presentation">
-                {STRINGS.paipanNoMatch}
-              </li>
-            ) : (
-              filtered.map((opt, idx) => (
-                <li
-                  key={opt.value}
-                  id={`${listboxId}-opt-${idx}`}
-                  role="option"
-                  aria-selected={opt.value === value}
-                  data-active={idx === activeIndex ? 'true' : undefined}
-                  className="qm-combo-opt"
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onMouseDown={(e) => {
-                    e.preventDefault()
-                    commitOption(opt)
-                  }}
-                >
-                  {opt.label}
-                </li>
-              ))
-            )}
-          </ul>
-        )}
-      </div>
-
-      <button
-        type="button"
-        className="qm-field-step is-next"
-        tabIndex={-1}
-        disabled={!canStepNext}
-        aria-label={STRINGS.paipanStepNext(label)}
-        onClick={() => handleStep(1)}
-      >
-        ›
-      </button>
+      </span>
 
       <label className="qm-field-unit" htmlFor={id}>
         {unit}
       </label>
 
-      {open &&
-        isSheet &&
-        createPortal(
+      {!isSheet && (
+        <span className="qm-seg-steps">
+          <button
+            type="button"
+            className="qm-seg-step is-up"
+            tabIndex={-1}
+            disabled={!canStepNext}
+            aria-label={STRINGS.paipanStepNext(label)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.stopPropagation()
+              handleStep(1)
+            }}
+          >
+            <svg
+              width={9}
+              height={6}
+              viewBox="0 0 9 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M1.2 4.6 4.5 1.4l3.3 3.2" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="qm-seg-step is-down"
+            tabIndex={-1}
+            disabled={!canStepPrev}
+            aria-label={STRINGS.paipanStepPrev(label)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.stopPropagation()
+              handleStep(-1)
+            }}
+          >
+            <svg
+              width={9}
+              height={6}
+              viewBox="0 0 9 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M1.2 1.4l3.3 3.2 3.3-3.2" />
+            </svg>
+          </button>
+        </span>
+      )}
+
+      {open && !isSheet && (
+        <ul
+          id={listboxId}
+          ref={listRef}
+          role="listbox"
+          aria-label={label}
+          data-placement={placement}
+          data-presentation="popover"
+          style={{ maxHeight: `${popMaxHeight}px` }}
+          className={placement === 'top' ? 'qm-combo-pop is-above' : 'qm-combo-pop'}
+        >
+          {filtered.length === 0 ? (
+            <li className="qm-combo-empty" role="presentation">
+              {STRINGS.paipanNoMatch}
+            </li>
+          ) : (
+            filtered.map((opt, idx) => (
+              <li
+                key={opt.value}
+                id={`${listboxId}-opt-${idx}`}
+                role="option"
+                aria-selected={opt.value === value}
+                data-active={idx === activeIndex ? 'true' : undefined}
+                className="qm-combo-opt"
+                onMouseEnter={() => setActiveIndex(idx)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  commitOption(opt)
+                }}
+              >
+                {opt.label}
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  )
+
+  const sheetPortal =
+    open && isSheet
+      ? createPortal(
           <div
             className="qm-sheet-backdrop"
             onClick={(e) => {
@@ -622,7 +677,9 @@ export function FilterSelect({
                       onClick={() => commitOption(opt)}
                     >
                       <span>{opt.label}</span>
-                      {opt.value === value && <Glyph name="check" size={16} className="qm-sheet-check" />}
+                      {opt.value === value && (
+                        <Glyph name="check" size={16} className="qm-sheet-check" />
+                      )}
                     </li>
                   ))
                 )}
@@ -630,7 +687,66 @@ export function FilterSelect({
             </div>
           </div>,
           document.body,
-        )}
-    </div>
+        )
+      : null
+
+  if (isSheet && mobileArrows) {
+    return (
+      <>
+        <button
+          type="button"
+          className="qm-seg-arr is-prev"
+          tabIndex={-1}
+          disabled={!canStepPrev}
+          aria-label={STRINGS.paipanStepPrev(label)}
+          onClick={() => handleStep(-1)}
+        >
+          <svg
+            width={8}
+            height={12}
+            viewBox="0 0 8 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6.2 1.5 1.8 6l4.4 4.5" />
+          </svg>
+        </button>
+        {segmentEl}
+        <button
+          type="button"
+          className="qm-seg-arr is-next"
+          tabIndex={-1}
+          disabled={!canStepNext}
+          aria-label={STRINGS.paipanStepNext(label)}
+          onClick={() => handleStep(1)}
+        >
+          <svg
+            width={8}
+            height={12}
+            viewBox="0 0 8 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M1.8 1.5 6.2 6l-4.4 4.5" />
+          </svg>
+        </button>
+        {sheetPortal}
+      </>
+    )
+  }
+
+  return (
+    <>
+      {segmentEl}
+      {sheetPortal}
+    </>
   )
 }
