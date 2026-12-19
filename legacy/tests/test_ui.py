@@ -162,6 +162,17 @@ class WidgetTests(unittest.TestCase):
         year.input_text.setText("1900")
         self.assertEqual(month.combo_box.findText("1"), -1)
 
+    def test_unexpected_error_allows_retry(self):
+        fill(self.window, 0, (2024, 2, 29, 16, 19))
+        with (patch.object(self.window.stacked_widget, "chart", side_effect=RuntimeError),
+              patch("widgets.message") as warning):
+            self.window.show_info_button.click()
+        self.assertIn("操作未完成", warning.call_args.args[0])
+        self.assertFalse(self.window.lunar_output1.text())
+        self.window.show_info_button.click()
+        self.assertTrue(self.window.lunar_output1.text())
+        self.assertEqual(self.warnings, [])
+
     def test_rejected_input_keeps_the_previous_chart(self):
         for mode, valid, invalid in (
             (0, (2024, 2, 29, 16, 19), (

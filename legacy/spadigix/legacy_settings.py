@@ -163,6 +163,7 @@ class Settings:
                 return False
             remember = config["RememberPassword"]["status"] == "1"
         except Exception:
+            self.unreadable.add(REMEMBER)
             self.warnings.append("无法读取记住密码选项。")
             return False
         if path.parent != self.folder:
@@ -173,10 +174,15 @@ class Settings:
         return remember
 
     def save_remember(self, remember):
-        config = configparser.ConfigParser()
+        if REMEMBER in self.unreadable:
+            raise SettingsError("原有记住密码选项无法读取，未覆盖原文件。")
+        path = self.folder / REMEMBER
         status = "1" if remember else "0"
-        config["RememberPassword"] = {"status": status}
         try:
-            _write(self.folder / REMEMBER, config, lambda saved: saved["RememberPassword"]["status"] == status)
+            config = _read(path) if path.exists() else configparser.ConfigParser(interpolation=None)
+            if not config.has_section("RememberPassword"):
+                config.add_section("RememberPassword")
+            config["RememberPassword"]["status"] = status
+            _write(path, config, lambda saved: saved["RememberPassword"]["status"] == status)
         except Exception:
             raise SettingsError("无法保存记住密码选项，请检查配置目录的写入权限。") from None

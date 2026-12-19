@@ -1,6 +1,5 @@
 import os
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QBrush, QFont, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,

@@ -102,6 +102,18 @@ class SettingsTests(unittest.TestCase):
             self.store.save_pair(settings.SAVED, new_pair())
         self.assertTrue(path.read_bytes() == b"[Credentials]\ndpapi=!\n")
 
+    def test_remember_preserves_unrelated_or_unreadable_data(self):
+        path = self.store.folder / settings.REMEMBER
+        path.write_bytes(b"[RememberPassword]\nstatus=0\n[Other]\nkeep=1\n")
+        self.store.save_remember(True)
+        self.assertTrue(self.store.read_remember())
+        self.assertEqual(settings._read(path)["Other"]["keep"], "1")
+        path.write_bytes(b"[")
+        self.assertFalse(self.store.read_remember())
+        with self.assertRaises(settings.SettingsError):
+            self.store.save_remember(True)
+        self.assertTrue(path.read_bytes() == b"[")
+
     def test_fallback_and_remember_status(self):
         with patch.object(settings, "_writable", return_value=False):
             store = self.open_store()
