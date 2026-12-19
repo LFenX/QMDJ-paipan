@@ -85,20 +85,27 @@ func TestAndroidUpdate(t *testing.T) {
 				case downloadURL(version) + "SHA256SUMS":
 					return reply(r, hash("exe")+"  "+asset(version)+"\n"+hash("apk")+"  "+filename+"\n", 200), nil
 				case downloadURL(version) + filename:
-					if r.Method == "HEAD" {
+					if r.Method == http.MethodHead {
 						probes.Add(1)
-					}
-					if mode == "windows-only" {
-						return reply(r, "", 404), nil
-					}
-					if mode == "network" {
-						return reply(r, "", 503), nil
-					}
-					if r.Method == "GET" {
-						downloads.Add(1)
-						if mode == "corrupt" {
-							return reply(r, "bad", 200), nil
+						if mode == "windows-only" {
+							return reply(r, "", 404), nil
 						}
+						if mode == "network" {
+							return reply(r, "", 503), nil
+						}
+						return reply(r, "apk", 200), nil
+					}
+					if mode != "corrupt" || downloads.Load() != 1 {
+						t.Error("转发失败前不应直连下载")
+					}
+					fallthrough
+				case "https://qmdj-auth.lfen.ink/download/android/v" + version:
+					if r.Method != http.MethodGet {
+						t.Error("转发只用于下载 APK")
+					}
+					downloads.Add(1)
+					if mode == "corrupt" {
+						return reply(r, "bad", 200), nil
 					}
 					return reply(r, "apk", 200), nil
 				default:
@@ -143,7 +150,7 @@ func TestAndroidUpdate(t *testing.T) {
 				return
 			}
 			if mode == "corrupt" {
-				if validations.Load() != 0 || m.Status().State != "error" || len(androidPackage.candidates(dir, version)) > 0 || starts.Load() != 0 {
+				if downloads.Load() != 2 || validations.Load() != 0 || m.Status().State != "error" || len(androidPackage.candidates(dir, version)) > 0 || starts.Load() != 0 {
 					t.Fatal("接受了损坏的下载")
 				}
 				return

@@ -32,11 +32,7 @@ func (s source) download(ctx context.Context, dir, version, want string, progres
 		return "", errWrite
 	}
 	var err error
-	urls := []string{downloadURL(version) + s.pkg.name(version)}
-	// 现有转发端点只提供 Windows 安装包。
-	if s.pkg == windowsPackage {
-		urls = append([]string{proxy + version}, urls...)
-	}
+	urls := []string{s.pkg.relay + version, downloadURL(version) + s.pkg.name(version)}
 	for _, url := range urls {
 		if ctx.Err() != nil {
 			return "", ctx.Err()

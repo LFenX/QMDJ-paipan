@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -114,6 +115,16 @@ func TestChecksum(t *testing.T) {
 }
 
 func TestTransfer(t *testing.T) {
+	t.Run("windows", func(t *testing.T) {
+		testTransfer(t, windowsPackage, "https://qmdj-auth.lfen.ink/download/v1.2.3", "qmdj-setup-1.2.3.exe")
+	})
+	t.Run("android", func(t *testing.T) {
+		testTransfer(t, androidPackage, "https://qmdj-auth.lfen.ink/download/android/v1.2.3", "qmdj-android-1.2.3.apk")
+	})
+}
+
+func testTransfer(t *testing.T, pkg packageSpec, relay, filename string) {
+	urls := []string{relay, downloadURL("1.2.3") + filename}
 	for _, tc := range []struct {
 		mode  string
 		want  error
@@ -121,14 +132,16 @@ func TestTransfer(t *testing.T) {
 	}{
 		{"missing", errMissing, 2}, {"short", errDownload, 2}, {"bad", errHash, 2},
 		{"corrupt-proxy", nil, 2}, {"fallback", nil, 2}, {"ok", nil, 1},
+		{"old-worker", nil, 2}, {"interrupted", nil, 2},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			dir := t.TempDir()
 			s := newSource()
+			s.pkg = pkg
 			var calls int
 			s.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
 				calls++
-				if calls == 1 && r.URL.String() != proxy+"1.2.3" || calls == 2 && r.URL.String() != downloadURL("1.2.3")+asset("1.2.3") {
+				if r.Method != http.MethodGet || calls > len(urls) || r.URL.String() != urls[calls-1] {
 					t.Fatal("wrong order")
 				}
 				resp := reply(r, "file", 200)
@@ -138,6 +151,14 @@ func TestTransfer(t *testing.T) {
 					}
 				}
 				switch tc.mode {
+				case "old-worker":
+					if calls == 1 {
+						resp.StatusCode = http.StatusNotFound
+					}
+				case "interrupted":
+					if calls == 1 {
+						resp.Body = io.NopCloser(io.MultiReader(strings.NewReader("fi"), iotest.ErrReader(io.ErrUnexpectedEOF)))
+					}
 				case "corrupt-proxy":
 					if calls == 1 {
 						return reply(r, "corrupt", 200), nil
@@ -169,7 +190,7 @@ func TestTransfer(t *testing.T) {
 				if data, err := os.ReadFile(path); err != nil || string(data) != "file" {
 					t.Fatal("only verified bytes may survive", err)
 				}
-				prune(t.Context(), dir, "1.2.3")
+				pkg.prune(t.Context(), dir, "1.2.3")
 			}
 			if files, _ := os.ReadDir(dir); len(files) != 0 {
 				t.Fatal("leftover", files)

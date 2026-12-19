@@ -15,7 +15,7 @@ import (
 )
 
 const releases = "https://github.com/LFenX/QMDJ-paipan/releases"
-const proxy = "https://qmdj-auth.lfen.ink/download/v"
+const proxyRoot = "https://qmdj-auth.lfen.ink/download/"
 const versionPattern = `(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)`
 
 var stable = regexp.MustCompile("^" + versionPattern + "$")
@@ -34,17 +34,17 @@ func newer(a, b string) bool {
 }
 
 type packageSpec struct {
-	prefix, suffix string
-	cache          *regexp.Regexp
+	prefix, suffix, relay string
+	cache                 *regexp.Regexp
 }
 
-func spec(prefix, suffix string) packageSpec {
+func spec(prefix, suffix, relay string) packageSpec {
 	pattern := "^" + regexp.QuoteMeta(prefix) + "(" + versionPattern + ")-[0-9]+(" + regexp.QuoteMeta(suffix) + "|[.]part)$"
-	return packageSpec{prefix: prefix, suffix: suffix, cache: regexp.MustCompile(pattern)}
+	return packageSpec{prefix: prefix, suffix: suffix, relay: relay, cache: regexp.MustCompile(pattern)}
 }
 
-var windowsPackage = spec("qmdj-setup-", ".exe")
-var androidPackage = spec("qmdj-android-", ".apk")
+var windowsPackage = spec("qmdj-setup-", ".exe", proxyRoot+"v")
+var androidPackage = spec("qmdj-android-", ".apk", proxyRoot+"android/v")
 
 func (p packageSpec) name(version string) string { return p.prefix + version + p.suffix }
 func asset(version string) string                { return windowsPackage.name(version) }
