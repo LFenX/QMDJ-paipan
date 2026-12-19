@@ -31,10 +31,12 @@ export async function sendOTP(env: Env, { email, purpose, code }: Mail): Promise
       method: 'POST',
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: env.MAIL_FROM, to: [email], subject, text, html }),
-      redirect: 'error',
+      // Workers 不支持 error。manual 不跟随跳转，3xx 按失败处理，密钥不会发往其他地址。
+      redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
     })
     if (response.ok) return
+    console.error(`Resend HTTP ${response.status}`)
   } catch {
     // 上游异常可能含收件人或请求头，不能回传或记录。
   }
