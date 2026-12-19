@@ -55,6 +55,23 @@ func TestActivity(t *testing.T) {
 	}
 }
 
+func TestDeviceChangeDailyLimit(t *testing.T) {
+	now := time.Date(2026, 12, 20, 23, 59, 58, 0, beijing)
+	old := ledger{Total: 90000}
+	old.row(now).Seconds = 86399
+	current := old.forNewDevice(now)
+	var clk timer
+	clk.observe(&current, now, Activity{true, now})
+	next := now.Add(4 * time.Second)
+	clk.observe(&current, next, Activity{true, next})
+	if current.summary(now).Today != 86400 || current.summary(next) != (Usage{Today: 2, Total: 90003}) {
+		t.Fatal("换编号后本机时长仍应按北京日期封顶")
+	}
+	if !reflect.DeepEqual(current.recent(next), []day{{date(now), 1, 0, 0}, {date(next), 2, 0, 0}}) {
+		t.Fatal("本机保留的旧时长不应混入新设备上报")
+	}
+}
+
 func TestRecentUsage(t *testing.T) {
 	var l ledger
 	today := time.Date(2026, 12, 20, 0, 0, 0, 0, beijing)

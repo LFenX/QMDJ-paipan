@@ -2,8 +2,11 @@ package license
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
+	"time"
 
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
 )
@@ -61,6 +64,7 @@ func TestReplaceUnreadableDevice(t *testing.T) {
 	for _, reason := range []string{"解密失败", "格式损坏"} {
 		t.Run(reason, func(t *testing.T) {
 			b := fixture(t)
+			b.state = "owner"
 			first := b.open()
 			first.Check(t.Context(), false)
 			file := b.deviceFile()
@@ -90,12 +94,17 @@ func TestReplaceUnreadableDevice(t *testing.T) {
 func TestUnsavedDeviceStaysLocal(t *testing.T) {
 	b := fixture(t)
 	first := b.open()
+	first.saved.Usage.row(b.now).Seconds = 4
+	first.saved.Usage.Total = 10
 	first.Check(t.Context(), false)
 	file := b.deviceFile()
 	file.failures, file.readOnly = 2, true
 	m := b.open()
 	if file.saves != 1 || !deviceFormat.MatchString(m.device.ID) || m.device.ID == first.device.ID {
 		t.Fatal("无法保存时仍应有临时编号")
+	}
+	if m.Status().Usage != (Usage{Today: 4, Total: 10}) {
+		t.Fatal("临时编号仍可显示本机时长")
 	}
 	for _, uid := range []string{b.uid, "", "account-b"} {
 		b.uid = uid
@@ -114,5 +123,106 @@ func TestUnsavedDeviceStaysLocal(t *testing.T) {
 	b.uid = "account-a"
 	if restored := b.open(); restored.device.ID != first.device.ID || restored.Status().State != "active" {
 		t.Fatal("临时编号不应覆盖可恢复的旧设备和许可")
+	}
+}
+
+func TestUsageAfterDeviceChange(t *testing.T) {
+	b := fixture(t)
+	ctx := t.Context()
+	for _, uid := range []string{"account-a", "account-b"} {
+		b.uid = uid
+		m := b.open()
+		m.saved.Usage.row(b.now.AddDate(0, 0, -1)).Seconds = 80
+		m.saved.Usage.row(b.now).Seconds = 20
+		m.saved.Usage.Total = 100
+		m.RecordChart()
+		m.RecordAPI()
+		m.Check(ctx, false)
+	}
+	b.files["device.dat"].data = []byte("broken")
+	b.signedIn = false
+	replacement := b.open().device.ID
+	// 新编号已经写好，模拟还没有打开任何账号记录就退出。
+	b.signedIn = true
+	for _, uid := range []string{"account-a", "account-b"} {
+		b.uid = uid
+		m := b.open()
+		st := m.Status()
+		if m.device.ID != replacement || st.State != "missing" || st.Usage != (Usage{Today: 20, Total: 100}) {
+			t.Fatal("新编号应保留本机时长并等待核对")
+		}
+		if m.Check(ctx, true).State != "active" || len(b.usage[len(b.usage)-1]) != 0 {
+			t.Fatal("新编号不能补传旧设备数据")
+		}
+		m.Observe(Activity{true, b.now})
+		b.now = b.now.Add(2 * time.Second)
+		m.Observe(Activity{true, b.now})
+		m.RecordChart()
+		m.RecordAPI()
+		if err := m.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		b.now = b.now.Add(normalCheck)
+		m = b.open()
+		if m.Check(ctx, false).Usage != (Usage{Today: 22, Total: 102}) {
+			t.Fatal("重启后本机时长应接着累计")
+		}
+		want := []day{{date(b.now), 2, 1, 1}}
+		if !reflect.DeepEqual(b.usage[len(b.usage)-1], want) {
+			t.Fatal("只能上传换编号后的增量")
+		}
+	}
+	b.files["device.dat"].data = []byte("broken")
+	m := b.open()
+	if m.Status().Usage != (Usage{Today: 22, Total: 102}) {
+		t.Fatal("一天内多次恢复也应保留本机时长")
+	}
+	b.now = b.now.AddDate(0, 0, 1)
+	if m.Status().Usage != (Usage{Total: 102}) {
+		t.Fatal("跨日后今日时长应归零")
+	}
+}
+
+func TestLegacyUsageBinding(t *testing.T) {
+	for _, tc := range []struct {
+		name, state, replacement string
+		keep                     bool
+	}{
+		{"原编号有许可", "active", "", true},
+		{"原编号无许可", "missing", "", true},
+		{"许可属于另一台旧设备", "active", "dev-other", false},
+		{"无许可且重建编号", "missing", "broken", false},
+		{"有许可且重建编号", "active", "broken", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := fixture(t)
+			b.state = tc.state
+			b.files["device.dat"] = &memory{data: []byte("dev-" + rand.Text())}
+			old := b.open()
+			old.RecordChart()
+			old.Check(t.Context(), false)
+			old.saved.Device = ""
+			data, err := json.Marshal(old.saved)
+			if err != nil || old.store.Save(data) != nil {
+				t.Fatal("无法构造旧版记录")
+			}
+			if tc.replacement != "" {
+				b.files["device.dat"].data = []byte(tc.replacement)
+			}
+			b.open()
+			b.now = b.now.Add(normalCheck)
+			m := b.open()
+			m.Check(t.Context(), true)
+			var want []day
+			if tc.keep {
+				want = []day{{date(b.now), 0, 1, 0}}
+			}
+			if len(b.usage) != 2 || !reflect.DeepEqual(b.usage[1], want) {
+				t.Fatal("旧版用量归属不正确")
+			}
+			if b.open().saved.Device != m.device.ID {
+				t.Fatal("升级后应持久化用量所属的设备")
+			}
+		})
 	}
 }

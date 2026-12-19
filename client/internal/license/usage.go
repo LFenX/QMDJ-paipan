@@ -27,8 +27,10 @@ type day struct {
 }
 
 type ledger struct {
-	Total int64           `json:"total_seconds"`
-	Days  map[string]*day `json:"days"`
+	Total           int64           `json:"total_seconds"`
+	Days            map[string]*day `json:"days"`
+	PreviousDate    string          `json:"previous_date,omitempty"`
+	PreviousSeconds int64           `json:"previous_seconds,omitempty"`
 }
 
 func date(t time.Time) string { return t.In(beijing).Format(time.DateOnly) }
@@ -44,12 +46,24 @@ func (l *ledger) row(t time.Time) *day {
 	return l.Days[key]
 }
 
-func (l *ledger) summary(now time.Time) Usage {
-	u := Usage{Total: l.Total}
-	if d := l.Days[date(now)]; d != nil {
-		u.Today = d.Seconds
+// 服务端按设备对每日累计值去重，旧编号下的记录只能用于本机显示。
+func (l *ledger) forNewDevice(now time.Time) ledger {
+	return ledger{Total: l.Total, PreviousDate: date(now), PreviousSeconds: l.summary(now).Today}
+}
+
+func (l *ledger) seconds(key string) int64 {
+	var n int64
+	if key == l.PreviousDate {
+		n = l.PreviousSeconds
 	}
-	return u
+	if d := l.Days[key]; d != nil {
+		n += d.Seconds
+	}
+	return n
+}
+
+func (l *ledger) summary(now time.Time) Usage {
+	return Usage{Total: l.Total, Today: l.seconds(date(now))}
 }
 
 // 上传累计值，失败后仍用同一份记录，避免把重试次数当成使用次数。
@@ -88,7 +102,7 @@ func (t *timer) observe(l *ledger, now time.Time, a Activity) {
 		// 按秒分配，跨北京时间午夜时两天各记自己的部分。
 		for sec := from; sec < to; sec++ {
 			d := l.row(time.Unix(sec, 0))
-			if d.Seconds < 86400 {
+			if l.seconds(d.Date) < 86400 {
 				d.Seconds++
 				l.Total++
 			}
