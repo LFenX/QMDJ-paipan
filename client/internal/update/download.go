@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -33,7 +32,12 @@ func (s source) download(ctx context.Context, dir, version, want string, progres
 		return "", errWrite
 	}
 	var err error
-	for _, url := range []string{proxy + version, downloadURL(version) + asset(version)} {
+	urls := []string{downloadURL(version) + s.pkg.name(version)}
+	// 现有转发端点只提供 Windows 安装包。
+	if s.pkg == windowsPackage {
+		urls = append([]string{proxy + version}, urls...)
+	}
+	for _, url := range urls {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
@@ -69,7 +73,7 @@ func (s source) transfer(ctx context.Context, url, dir, version, want string, pr
 	if resp.StatusCode != http.StatusOK || resp.ContentLength > maxInstaller {
 		return "", errDownload
 	}
-	f, err := os.CreateTemp(dir, "qmdj-setup-"+version+"-*.part")
+	f, err := os.CreateTemp(dir, s.pkg.prefix+version+"-*.part")
 	if err != nil {
 		return "", errWrite
 	}
@@ -114,20 +118,22 @@ func (s source) transfer(ctx context.Context, url, dir, version, want string, pr
 		return "", errWrite
 	}
 	// 取消后立刻重试时，旧请求的清理不能删掉新请求的文件。
-	path := strings.TrimSuffix(f.Name(), ".part") + ".exe"
+	path := strings.TrimSuffix(f.Name(), ".part") + s.pkg.suffix
 	if os.Rename(f.Name(), path) != nil {
 		return "", errWrite
 	}
 	return path, nil
 }
 
-var managed = regexp.MustCompile(`^qmdj-setup-(` + versionPattern + `)-[0-9]+\.(part|exe)$`)
-
 func prune(ctx context.Context, dir, current string) {
+	windowsPackage.prune(ctx, dir, current)
+}
+
+func (p packageSpec) prune(ctx context.Context, dir, current string) {
 	entries, _ := os.ReadDir(dir)
 	for _, entry := range entries {
-		match := managed.FindStringSubmatch(entry.Name())
-		if !entry.Type().IsRegular() || match == nil || (strings.HasSuffix(entry.Name(), ".exe") && newer(match[1], current)) {
+		match := p.cache.FindStringSubmatch(entry.Name())
+		if !entry.Type().IsRegular() || match == nil || (strings.HasSuffix(entry.Name(), p.suffix) && newer(match[1], current)) {
 			continue
 		}
 		path := filepath.Join(dir, entry.Name())
@@ -150,11 +156,11 @@ type installer struct {
 	size               int64
 }
 
-func candidates(dir, version string) []string {
+func (p packageSpec) candidates(dir, version string) []string {
 	entries, _ := os.ReadDir(dir)
 	var paths []string
 	for _, entry := range entries {
-		if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".exe") && strings.HasPrefix(entry.Name(), "qmdj-setup-"+version+"-") && managed.MatchString(entry.Name()) {
+		if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), p.suffix) && strings.HasPrefix(entry.Name(), p.prefix+version+"-") && p.cache.MatchString(entry.Name()) {
 			paths = append(paths, filepath.Join(dir, entry.Name()))
 		}
 	}

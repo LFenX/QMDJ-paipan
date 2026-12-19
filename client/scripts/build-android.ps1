@@ -4,7 +4,8 @@ param(
     [string]$AccountURL = '',
     [string]$LicensePublicKey = '',
     [string]$Gradle = 'gradle',
-    [switch]$Offline
+    [switch]$Offline,
+    [switch]$UnsignedRelease
 )
 
 Set-StrictMode -Version Latest
@@ -40,6 +41,17 @@ if ($LicensePublicKey) {
     $licenseMode = 'enforce'
 }
 
+$channel = 'debug'
+if ($UnsignedRelease) {
+    if ($Version -cnotmatch '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
+        throw '发布版本号必须是三段数字。'
+    }
+    if ($licenseMode -ne 'enforce' -or $AccountURL -cne 'https://qmdj-auth.lfen.ink') {
+        throw '正式包必须使用正式账号服务并启用许可校验。'
+    }
+    $channel = 'release'
+}
+
 function Invoke-AndroidBuildStep {
     param([string]$Program, [string[]]$Arguments)
     & $Program @Arguments
@@ -56,7 +68,8 @@ try {
     }
     Set-Location -LiteralPath $staging
     $install = @('install', '--frozen-lockfile')
-    $assemble = @('--no-daemon', ':app:assembleDebug', "-PqmdjVersion=$Version")
+    $target = if ($UnsignedRelease) { ':app:assembleRelease' } else { ':app:assembleDebug' }
+    $assemble = @('--no-daemon', $target, "-PqmdjVersion=$Version")
     if ($Offline) { $install += '--offline'; $assemble += '--offline' }
     Invoke-AndroidBuildStep 'pnpm' $install
     Invoke-AndroidBuildStep 'pnpm' @('exec', 'vite', 'build', '--target', 'chrome69', '--outDir', $dist, '--emptyOutDir')
@@ -73,18 +86,20 @@ try {
     $env:CGO_ENABLED = '0'
     $env:GOOS = 'linux'
     $flags = "-s -w -X main.version=$Version -X main.accountURL=$AccountURL"
-    $flags += " -X main.licenseMode=$licenseMode -X main.licensePublicKey=$LicensePublicKey"
+    $flags += " -X main.channel=$channel -X main.licenseMode=$licenseMode -X main.licensePublicKey=$LicensePublicKey"
     foreach ($arch in @('arm64','amd64')) {
         $env:GOARCH = $arch
         $abi = if ($arch -eq 'arm64') { 'arm64-v8a' } else { 'x86_64' }
-        $out = Join-Path $android "app/build/engine/$abi/libqmdj.so"
+        $out = Join-Path $android "app/build/engine/$channel/$abi/libqmdj.so"
         Invoke-AndroidBuildStep 'go' @('build', '-tags', 'qmdj_mobile,webui', '-trimpath', '-ldflags', $flags, '-o', $out, './cmd/qmdj-engine')
     }
 
     Set-Location -LiteralPath $android
     Invoke-AndroidBuildStep $Gradle $assemble
-    $output = Join-Path $android "build/qmdj-android-$Version-debug.apk"
-    Copy-Item -LiteralPath 'app/build/outputs/apk/debug/app-debug.apk' -Destination $output -Force
+    $variant = if ($UnsignedRelease) { 'release-unsigned' } else { 'debug' }
+    $file = "app/build/outputs/apk/$channel/app-$variant.apk"
+    $output = Join-Path $android "build/qmdj-android-$Version-$variant.apk"
+    Copy-Item -LiteralPath $file -Destination $output -Force
     Get-Item -LiteralPath $output
 } finally {
     $env:GOOS, $env:GOARCH, $env:CGO_ENABLED = $previous

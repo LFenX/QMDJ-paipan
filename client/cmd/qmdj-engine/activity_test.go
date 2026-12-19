@@ -97,3 +97,33 @@ func TestOpenService(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateBridge(t *testing.T) {
+	b, req, res, _, _ := pair(t)
+	const name = "qmdj-android-1.2.3-42.apk"
+	for _, failed := range []bool{false, true} {
+		done := make(chan error, 1)
+		go func() { done <- b.verifyAPK("updates/" + name) }()
+		var verify message
+		if req.Decode(&verify) != nil || verify.Op != "verifyPackage" || verify.Value != name {
+			t.Fatal("签名验证只能读取缓存中的指定 APK")
+		}
+		if res.Encode(message{ID: verify.ID, Failed: failed}) != nil || (<-done != nil) != failed {
+			t.Fatal("未反映安卓签名验证结果")
+		}
+		go func() { done <- b.install("updates/" + name) }()
+		var m message
+		if req.Decode(&m) != nil || m.Op != "install" || m.Value != name {
+			t.Fatal("安装管道只应传文件名")
+		}
+		if res.Encode(message{ID: m.ID, Failed: failed}) != nil || (<-done != nil) != failed {
+			t.Fatal("未反映系统安装界面的启动结果")
+		}
+	}
+	const address = "https://github.com/LFenX/QMDJ-paipan/releases/tag/v1.2.3"
+	go b.notes(address)
+	var m message
+	if req.Decode(&m) != nil || m.Op != "notes" || m.Value != address || res.Encode(message{ID: m.ID}) != nil {
+		t.Fatal("未将发布说明交给系统浏览器")
+	}
+}
