@@ -9,6 +9,8 @@ import { MockAccountService } from './mockAccount.ts'
 import type { DevConfigPatch } from './mockAccount.ts'
 import { MockLicenseService } from './mockLicense.ts'
 import type { MockLicenseConfigPatch } from './mockLicense.ts'
+import { MockOfficialApiService } from './mockOfficial.ts'
+import type { MockOfficialConfigPatch } from './mockOfficial.ts'
 import { MockApiService } from './mockService.ts'
 import type { MockServiceConfigPatch } from './mockService.ts'
 
@@ -179,6 +181,7 @@ export function createDevMockPlugin(): Plugin {
   })
   const paipanProxy = new PythonPaipanProxy()
   const mockApiService = new MockApiService()
+  const mockOfficialService = new MockOfficialApiService()
   const mockLicenseService = new MockLicenseService()
   let includeGanzhiNow = process.env.QMDJ_MOCK_NO_GANZHI !== '1'
   const defaultUpdate = (): Update => ({
@@ -230,6 +233,7 @@ export function createDevMockPlugin(): Plugin {
             includeGanzhiNow = true
             mockUpdate = defaultUpdate()
             mockApiService.applyConfig({ reset: true })
+            mockOfficialService.applyConfig({ reset: true })
             mockLicenseService.applyConfig({ reset: true })
           }
           if (typeof parsed.value.include_ganzhi === 'boolean') {
@@ -244,6 +248,9 @@ export function createDevMockPlugin(): Plugin {
           if (typeof parsed.value.service === 'object' && parsed.value.service !== null) {
             mockApiService.applyConfig(parsed.value.service as MockServiceConfigPatch)
           }
+          if (typeof parsed.value.official === 'object' && parsed.value.official !== null) {
+            mockOfficialService.applyConfig(parsed.value.official as MockOfficialConfigPatch)
+          }
           if (typeof parsed.value.license === 'object' && parsed.value.license !== null) {
             mockLicenseService.applyConfig(parsed.value.license as MockLicenseConfigPatch)
           }
@@ -252,6 +259,7 @@ export function createDevMockPlugin(): Plugin {
             include_ganzhi: includeGanzhiNow,
             update: mockUpdate,
             service: mockApiService.getStatus(),
+            official: mockOfficialService.snapshot(),
             license: mockLicenseService.getLicense(),
           })
           return
@@ -313,6 +321,94 @@ export function createDevMockPlugin(): Plugin {
             sendJson(res, out.status, out.body)
             return
           }
+        }
+
+        if (pathname === '/api/official' && method === 'GET') {
+          if (mockOfficialService.getForcedError()) {
+            const out = mockOfficialService.list()
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录账号' } })
+            return
+          }
+          if (mockLicenseService.isBlocked()) {
+            sendJson(res, 403, { error: { code: 'license_required', message: '当前账号尚未激活有效激活码' } })
+            return
+          }
+          if (accountService.getAccount().offline) {
+            sendJson(res, 502, {
+              error: { code: 'network_error', message: '无法连接官方账号服务，请检查网络后重试' },
+            })
+            return
+          }
+          const out = mockOfficialService.list()
+          sendJson(res, out.status, out.body)
+          return
+        }
+
+        if (pathname === '/api/official/keys' && method === 'POST') {
+          if (mockOfficialService.getForcedError()) {
+            const out = mockOfficialService.create({})
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录账号' } })
+            return
+          }
+          if (mockLicenseService.isBlocked()) {
+            sendJson(res, 403, { error: { code: 'license_required', message: '当前账号尚未激活有效激活码' } })
+            return
+          }
+          if (accountService.getAccount().offline) {
+            sendJson(res, 502, {
+              error: { code: 'network_error', message: '无法连接官方账号服务，请检查网络后重试' },
+            })
+            return
+          }
+          const parsed = parseJsonObject(await readBody(req))
+          if (parsed.error || !parsed.value) {
+            sendJson(res, 400, { error: { code: 'bad_request', message: parsed.error } })
+            return
+          }
+          const out = mockOfficialService.create(parsed.value)
+          sendJson(res, out.status, out.body)
+          return
+        }
+
+        const deleteOfficialMatch =
+          method === 'POST' ? pathname.match(/^\/api\/official\/keys\/([^/]+)\/delete$/) : null
+        if (deleteOfficialMatch) {
+          if (mockOfficialService.getForcedError()) {
+            const out = mockOfficialService.delete(decodeURIComponent(deleteOfficialMatch[1]))
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录账号' } })
+            return
+          }
+          if (mockLicenseService.isBlocked()) {
+            sendJson(res, 403, { error: { code: 'license_required', message: '当前账号尚未激活有效激活码' } })
+            return
+          }
+          if (accountService.getAccount().offline) {
+            sendJson(res, 502, {
+              error: { code: 'network_error', message: '无法连接官方账号服务，请检查网络后重试' },
+            })
+            return
+          }
+          const out = mockOfficialService.delete(decodeURIComponent(deleteOfficialMatch[1]))
+          sendJson(res, out.status, out.body)
+          return
+        }
+
+        if (pathname === '/api/official/open' && method === 'POST') {
+          const out = mockOfficialService.open()
+          sendJson(res, out.status, out.body)
+          return
         }
 
         if (pathname === '/api/license' && method === 'GET') {

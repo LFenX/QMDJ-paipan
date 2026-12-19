@@ -425,7 +425,12 @@ export function App({ token, client: injectedClient }: AppProps) {
             ) : (
               /* Keep PaipanPage mounted while activated so visiting Settings/Admin preserves the active chart. */
               <div className="qm-paipan-host" hidden={activePage !== 'paipan'}>
-                <PaipanPage api={api} active={activePage === 'paipan'} />
+                <PaipanPage
+                  api={api}
+                  active={activePage === 'paipan'}
+                  onOpenSettings={() => handleNavigate('settings')}
+                  onRequireSignIn={() => handleSignInRequired()}
+                />
               </div>
             )}
 
