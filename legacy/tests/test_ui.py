@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from samples import boxes, info, rows
 from ui_helpers import client, fill, inputs
+from spadigix_core import build_chart_from_solar
 
 
 def read_boxes(window):
@@ -54,13 +55,54 @@ class WidgetTests(unittest.TestCase):
             fill(self.window, 2, [row["lunar"][0], *cases[tuple(solar)], *solar[3:]])
             self.check_display(key, header, info(row))
 
+    def clock(self, solar):
+        # 模拟与东八区不同的机器；不指定时区取时就会得到错误的日期或时分。
+        instant = datetime.datetime(*solar, tzinfo=datetime.timezone(datetime.timedelta(hours=8)))
+        local = instant.astimezone(datetime.timezone(datetime.timedelta(hours=-5)))
+        fixed = SimpleNamespace(now=lambda tz=None: local.astimezone(tz) if tz else local)
+        return patch.object(self.ui, "datetime", SimpleNamespace(datetime=fixed))
+
+    def test_ganzhi_now_on_both_sides_of_every_sampled_transition(self):
+        fields = inputs(self.window, 1)
+        # 生成器在原有输入后按相邻两行附加交节前一分钟、交节当分钟。
+        transitions = list(rows("solar.jsonl"))[-428:]
+        for before, after in zip(transitions[::2], transitions[1::2]):
+            difference = datetime.datetime(*after["solar"]) - datetime.datetime(*before["solar"])
+            self.assertEqual(difference, datetime.timedelta(minutes=1))
+            self.assertNotEqual(before["header"].split("\t")[4], after["header"].split("\t")[4])
+            for row in (before, after):
+                with self.subTest(solar=row["solar"]):
+                    with self.clock(row["solar"]):
+                        self.window.current_time_lunar_button.click()
+                    values = [entry.input_text.text() for entry in fields]
+                    self.assertEqual([entry.combo_box.currentText() for entry in fields], values)
+                    header = row["header"].strip().split("\t")
+                    self.assertEqual(values, [s[:2] for s in header[:4]] + [header[4]])
+                    header[0] = values[0] + "年"
+                    self.check_display(row["board"], " " + "\t".join(header),
+                                       "你输入的时间是：" + "".join(header[:5]))
+                    solar = build_chart_from_solar(*row["solar"])
+                    self.assertEqual(read_boxes(self.window), solar.output_boxes)
+
+    def test_beijing_clock_across_midnight(self):
+        row = next(r for r in rows("solar.jsonl") if r["solar"] == [2024, 2, 4, 2, 58])
+        with self.clock(row["solar"]):
+            solar = inputs(self.window, 0)
+            self.window.current_time_button.click()
+            self.window.update_time()
+            self.assertTrue(self.window.time_label.text().endswith("2024-02-04 02:58:00"))
+            self.assertEqual([f.input_text.text() for f in solar], list(map(str, row["solar"])))
+            self.check_display(row["board"], row["header"], info(row))
+            lunar = inputs(self.window, 2)
+            self.window.current_time_lunar_button_nongli.click()
+            self.assertEqual([f.input_text.text() for f in lunar], ["2023", "十二", "廿五", "2", "58"])
+            self.check_display(row["board"], row["header"], info(row))
+
     def test_lunar_now(self):
         fields = inputs(self.window, 2)
         for row in rows("leap_months.jsonl"):
             with self.subTest(lunar=row["lunar"]):
-                now = datetime.datetime(*row["solar"])
-                fixed = SimpleNamespace(now=lambda: now)
-                with patch.object(self.ui, "datetime", SimpleNamespace(datetime=fixed)):
+                with self.clock(row["solar"]):
                     self.window.current_time_lunar_button_nongli.click()
                 values = [entry.input_text.text() for entry in fields]
                 self.assertEqual([entry.combo_box.currentText() for entry in fields], values)

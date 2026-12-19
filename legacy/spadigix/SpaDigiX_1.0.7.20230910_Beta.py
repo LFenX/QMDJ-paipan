@@ -17,19 +17,19 @@ from spadigix_core import (
     build_chart_from_ganzhi,
     build_chart_from_lunar_date,
     build_chart_from_solar,
-    fields_for_lunar_input_button,
 )
-from qmdj_paipan import PaipanError, leap_month, lunar_month_days, solar_to_lunar
+from qmdj_paipan import PaipanError, leap_month, lunar_month_days, paipan_now, solar_to_lunar
 from PyQt6.QtWidgets import QTextBrowser, QApplication, QDialog, QMainWindow, QWidget, QVBoxLayout, QLabel, QHBoxLayout, \
     QLineEdit, QGridLayout, QPushButton, QFrame, QMessageBox,QStackedWidget,QCheckBox
 from PyQt6.QtGui import QFont
-from PyQt6.QtCore import Qt, QTimer, QDateTime, QSignalBlocker
+from PyQt6.QtCore import Qt, QTimer, QSignalBlocker
 from PyQt6.QtGui import QPixmap, QBrush, QIcon,QPainter,QColor
 from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import QComboBox, QScrollArea, QGraphicsDropShadowEffect, QInputDialog, QSizePolicy, QSpacerItem, \
     QSplashScreen
 
 
+BEIJING = datetime.timezone(datetime.timedelta(hours=8))
 LUNAR_MONTHS = tuple(LUNAR_MONTH_TEXT_TO_NUMBER)
 LUNAR_DAYS = tuple(LUNAR_DAY_TEXT_TO_NUMBER)
 LAST_LUNAR = solar_to_lunar(datetime.date(2100, 12, 31))
@@ -187,7 +187,7 @@ class TimeInfoApp(QMainWindow):
         self.show()
 
     def set_current_time(self):
-        current_time = datetime.datetime.now()
+        current_time = datetime.datetime.now(BEIJING)
         self.time_entry1.input_text.setText(str(current_time.year))
         self.time_entry2.input_text.setText(str(current_time.month))
         self.time_entry3.input_text.setText(str(current_time.day))
@@ -195,7 +195,7 @@ class TimeInfoApp(QMainWindow):
         self.time_entry5.input_text.setText(str(current_time.minute))
 
     def set_current_time_nongli(self):
-        now = datetime.datetime.now()
+        now = datetime.datetime.now(BEIJING)
         try:
             lunar = solar_to_lunar(now.date())
         except PaipanError as error:
@@ -246,15 +246,18 @@ class TimeInfoApp(QMainWindow):
         self.lunar_fields[2].set_options(LUNAR_DAYS[:days])
 
     def set_current_time_lunar(self):
-        now = datetime.datetime.now()
-        f_year, f_month, f_day, f_hour, f_jq = fields_for_lunar_input_button(
-            now.year, now.month, now.day, now.hour
-        )
-        self.NIANSHUCHUKUANG_shuru.input_text.setText(f_year)
-        self.YUESHUCHUKUANG_shuru.input_text.setText(f_month)
-        self.RISHUCHUKUANG_shuru.input_text.setText(f_day)
-        self.SHISHUCHUKUANG_shuru.input_text.setText(f_hour)
-        self.JIEQIYDSHUCHU_shuru.input_text.setText(f_jq)
+        now = datetime.datetime.now(BEIJING)
+        try:
+            chart = paipan_now(now)
+        except PaipanError as error:
+            self._show_warning(error.message)
+            return
+        pillars = chart["pillars"]
+        self.NIANSHUCHUKUANG_shuru.input_text.setText(pillars["year"])
+        self.YUESHUCHUKUANG_shuru.input_text.setText(pillars["month"])
+        self.RISHUCHUKUANG_shuru.input_text.setText(pillars["day"])
+        self.SHISHUCHUKUANG_shuru.input_text.setText(pillars["hour"])
+        self.JIEQIYDSHUCHU_shuru.input_text.setText(chart["jieqi"])
 
     def __init__(self):
         super().__init__()
@@ -882,7 +885,11 @@ class TimeInfoApp(QMainWindow):
             self.NIANSHUCHUKUANGNONGLI_shuru, self.YUESHUCHUKUANGNONGLI_shuru,
             self.RISHUCHUKUANGNONGLI_shuru, self.SHISHUCHUKUANGNONGLI_shuru, self.JIEQIYDSHUCHUNONGLI_shuru,
         )
-        for entry in (self.time_entry1, self.time_entry2, self.time_entry3, *self.lunar_fields):
+        for entry in (
+            self.time_entry1, self.time_entry2, self.time_entry3, self.time_entry4, self.time_entry5,
+            self.NIANSHUCHUKUANG_shuru, self.YUESHUCHUKUANG_shuru, self.RISHUCHUKUANG_shuru,
+            self.SHISHUCHUKUANG_shuru, self.JIEQIYDSHUCHU_shuru, *self.lunar_fields,
+        ):
             entry.input_text.textChanged.connect(entry.sync_selection)
             # 选中第一项时索引可能没变，仍需要填入输入框。
             entry.combo_box.textActivated.connect(entry.set_input_text)
@@ -1541,7 +1548,7 @@ class TimeInfoApp(QMainWindow):
 
     def update_time(self):
         # 获取当前时间
-        current_time = QDateTime.currentDateTime().toString("yyyy-MM-dd hh:mm:ss")
+        current_time = datetime.datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M:%S")
         # 更新时间显示
         self.time_label.setText(f"温氏奇门当前时间: {current_time}")
 
