@@ -17,7 +17,7 @@ var favicon []byte
 var touchIcon []byte
 
 func icon(contentType string, data []byte) http.HandlerFunc {
-	tag := document("", data).ETag
+	tag := contentTag(data)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		w.Header().Set("Content-Type", contentType)

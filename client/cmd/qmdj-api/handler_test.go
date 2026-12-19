@@ -134,7 +134,7 @@ func TestDocumentationRevalidation(t *testing.T) {
 		checkStatus(t, w, 200, "")
 		tag := w.Header().Get("ETag")
 		if tag == "" || tag != document("", content).ETag || tag == document("", []byte("变更")).ETag || !bytes.Equal(w.Body.Bytes(), content) ||
-			w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Header().Get("Content-Security-Policy") != chartapi.PagePolicy+"; img-src data:" || w.Header().Get("Cache-Control") != "no-cache" {
+			w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Header().Get("Content-Security-Policy") != chartapi.PagePolicy+"; img-src 'self' data:" || w.Header().Get("Cache-Control") != "no-cache" {
 			t.Fatal("说明页内容或缓存策略有误")
 		}
 		for _, method := range []string{"GET", "HEAD"} {

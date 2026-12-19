@@ -201,15 +201,19 @@ func (w *response) Write(data []byte) (int, error) {
 	return w.ResponseWriter.Write(data)
 }
 
+func contentTag(content []byte) string {
+	return fmt.Sprintf(`"%x"`, sha256.Sum256(content))
+}
+
 func document(title string, content []byte) chartapi.Page {
-	return chartapi.Page{Content: content, Summary: title, ETag: fmt.Sprintf(`"%x"`, sha256.Sum256(content))}
+	return chartapi.Page{Content: content, Summary: title, ETag: contentTag(content)}
 }
 
 func apiHandler(c config, keys *keyring, out io.Writer) http.Handler {
 	base, _ := url.Parse(c.origin)
 	download := &latestDownload{account: c.account, now: time.Now}
 	handler := chartapi.NewHandler(chartapi.Options{
-		Version: version, Origin: c.origin, Policy: chartapi.PagePolicy + "; img-src data:", Bearer: true,
+		Version: version, Origin: c.origin, Policy: chartapi.PagePolicy + "; img-src 'self' data:", Bearer: true,
 		PublicGET: map[string]http.HandlerFunc{
 			"/download":             download.redirect,
 			"/favicon.ico":          icon("image/x-icon", favicon),
