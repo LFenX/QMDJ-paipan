@@ -34,7 +34,9 @@
 
 ## 程序与账号
 
-`GET /api/app` → `{"version": "0.1.0", "account_service_configured": true}`
+`GET /api/app` → `{"version": "0.1.0", "account_service_configured": true, "platform": "windows"}`
+
+`platform` 为 `windows` 或 `android`，前端据此选择更新和安装的文字。没有这个字段时按 `windows` 处理。
 
 `GET /api/account` → 账号状态，下面记作 `Account`：
 
