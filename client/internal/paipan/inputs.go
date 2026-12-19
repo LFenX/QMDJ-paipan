@@ -34,17 +34,21 @@ func LunarYear(year int) (YearOptions, error) {
 }
 
 type Inputs struct {
-	Solar  SolarInput   `json:"solar"`
-	Lunar  LunarInput   `json:"lunar"`
-	Ganzhi *GanzhiInput `json:"ganzhi,omitempty"`
+	Solar  SolarInput  `json:"solar"`
+	Lunar  LunarInput  `json:"lunar"`
+	Ganzhi GanzhiInput `json:"ganzhi"`
 }
 
 func InputsAt(now time.Time) (Inputs, error) {
+	now = now.In(beijing)
 	s := SolarInput{Year: now.Year(), Month: int(now.Month()), Day: now.Day(), Hour: now.Hour(), Minute: now.Minute()}
-	date, err := solarDate(s)
+	chart, err := Solar(s)
 	if err != nil {
 		return Inputs{}, err
 	}
-	// 交节时刻表尚未接入，不能用整日节气代填当前干支。
-	return Inputs{Solar: s, Lunar: LunarInput{LunarDate: solarToLunar(date), Hour: s.Hour, Minute: s.Minute}}, nil
+	return Inputs{
+		Solar:  s,
+		Lunar:  LunarInput{LunarDate: chart.Lunar.LunarDate, Hour: s.Hour, Minute: s.Minute},
+		Ganzhi: GanzhiInput{Pillars: chart.Pillars, Jieqi: chart.Jieqi},
+	}, nil
 }
