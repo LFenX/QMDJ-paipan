@@ -1,6 +1,12 @@
 # 奇门遁甲排盘账号服务
 
-独立的 Cloudflare Worker，只处理邮箱注册、登录、密码和会话。使用单独的 D1 数据库，排盘输入和结果留在客户端。登录代码改编自 [lg-monitor 的 sync-worker](https://github.com/LFenX/lg-monitor/tree/main/cloud/sync-worker)，复用部分保留原版权头。
+独立的 Cloudflare Worker，处理邮箱注册、登录、密码、会话和安装包转发。账号使用单独的 D1 数据库，排盘输入和结果留在客户端。登录代码改编自 [lg-monitor 的 sync-worker](https://github.com/LFenX/lg-monitor/tree/main/cloud/sync-worker)，复用部分保留原版权头。
+
+## 安装包转发
+
+`GET /download/vX.Y.Z` 无需登录，按正式版号从本仓库 GitHub Release 流式转发 `qmdj-setup-X.Y.Z.exe`，不读取账号和数据库。非法版本、附加参数和缺失文件返回 404，转发失败返回 502。客户端直接向 GitHub 获取校验清单。
+
+在此目录用 `wrangler dev --local --config wrangler.toml` 验证。没有对应 Release 时，有效版本也应返回 404。测试不需要真实的 D1 或邮件配置。
 
 ## 本地验证
 

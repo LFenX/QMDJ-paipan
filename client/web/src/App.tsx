@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiClient, ApiError } from './api/client'
 import type { Account, AppInfo } from './api/types'
 import { TopBar } from './components/TopBar'
+import { UpdateCard, useUpdates } from './components/Update'
 import type { PageView } from './components/TopBar'
 import { LoginPage } from './pages/LoginPage'
 import { PaipanPage } from './pages/PaipanPage'
@@ -99,6 +100,8 @@ export function App({ token, client: injectedClient }: AppProps) {
     return () => controller.abort()
   }, [api, reloadSeq])
 
+  const updates = useUpdates(api, !loading && !bootError && !tokenError)
+
   if (tokenError !== null) {
     return <TokenErrorView message={tokenError} onRetry={() => setReloadSeq((n) => n + 1)} />
   }
@@ -122,6 +125,9 @@ export function App({ token, client: injectedClient }: AppProps) {
       />
 
       <main id="main-content" className="qm-main" tabIndex={-1}>
+        {!loading && !bootError && activePage !== 'settings' && (
+          <UpdateCard updates={updates} narrow={showLogin} />
+        )}
         {loading ? (
           <section className="qm-page is-narrow" aria-busy="true">
             <div className="qm-card qm-placeholder-card" role="status">
@@ -173,6 +179,7 @@ export function App({ token, client: injectedClient }: AppProps) {
             {activePage === 'settings' && account && (
               <SettingsPage
                 api={api}
+                updates={updates}
                 appInfo={appInfo}
                 account={account}
                 theme={theme}

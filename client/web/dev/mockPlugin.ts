@@ -228,6 +228,19 @@ export function createDevMockPlugin(): Plugin {
           return
         }
 
+        if (pathname === '/api/update' && method === 'GET') {
+          sendJson(res, 200, {
+            state: 'dev',
+            current: accountService.getApp().version,
+            version: '',
+            during: '',
+            message: '',
+            done: 0,
+            size: 0,
+          })
+          return
+        }
+
         if (pathname === '/api/account' && method === 'GET') {
           sendJson(res, 200, accountService.getAccount())
           return

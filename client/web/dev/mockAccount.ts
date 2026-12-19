@@ -44,7 +44,7 @@ function apiErr(status: number, code: string, message: string, retryAfterSeconds
 export class MockAccountService {
   private users = new Map<string, StoredUser>()
   private codes = new Map<string, IssuedCode>()
-  private version = '0.1.0-dev'
+  private version = '0.2.0-dev'
   private accountServiceConfigured = true
   private signedInEmail: string | null = DEFAULT_DEMO_EMAIL
   private lastEmail = DEFAULT_DEMO_EMAIL
