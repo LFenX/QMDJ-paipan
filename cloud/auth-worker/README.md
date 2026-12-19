@@ -1,6 +1,6 @@
 # 奇门遁甲排盘账号服务
 
-独立的 Cloudflare Worker，处理邮箱注册、登录、密码、会话和安装包转发。账号使用单独的 D1 数据库，排盘输入和结果留在客户端。登录代码改编自 [lg-monitor 的 sync-worker](https://github.com/LFenX/lg-monitor/tree/main/cloud/sync-worker)，复用部分保留原版权头。
+独立的 Cloudflare Worker，处理邮箱注册、登录、密码、会话、许可、使用统计和安装包转发。账号使用单独的 D1 数据库，排盘输入和结果留在客户端。登录代码改编自 [lg-monitor 的 sync-worker](https://github.com/LFenX/lg-monitor/tree/main/cloud/sync-worker)，复用部分保留原版权头。
 
 ## 安装包转发
 
@@ -47,30 +47,53 @@ npm test
 - 密码为 8 至 128 个字符，使用 PBKDF2-SHA256 和独立随机盐迭代 10 万次。每个邮箱每 15 分钟可校验密码 10 次。每个 IP 每 15 分钟可提交 60 次密码请求和 60 次验证码验证请求。
 - 验证码仅保存加盐哈希，会话仅保存令牌的 SHA-256 哈希。保持登录时会话从最后使用算起有效 90 天，否则为 7 天。重设密码和清除旧会话在同一笔 [D1 批量事务](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch) 中完成。
 
+## 激活、管理和使用统计
+
+七个接口共用账号服务的会话和数据库，路径与字段见[接口约定](../../docs/license.md#云端接口)。管理员权限每次按会话对应的邮箱和 `OWNER_EMAIL` 判断。未配置时没有管理员。本机联调服务使用 `owner@example.com` 作为测试管理员，启动时在内存中生成临时密钥，只显示公钥。重启后需要重新注册，并更换客户端联调公钥。
+
+- 激活每 15 分钟每个账号最多 10 次，每个 IP 最多 60 次。明文激活码只有创建成功时返回一次，库里只存 SHA-256 和末五位。首次激活、绑定账号和检查名额在同一笔事务中完成。
+- 换码后，已登记的其他设备在下次核对时自动转入新码。名额不足时收到 `state = "missing"`、空令牌和 `problem = "激活码的设备数已满"`。被管理员移除的设备不能通过核对重新登记。
+- 延长未激活的码只增加天数，已激活的从原到期时刻延长，过期的从当前时刻延长。永久码不能延长。
+- 许可使用 [Web Crypto 的 Ed25519](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/) 签名。先把 UTF-8 JSON 编成不带填充的 base64url，再签这一段的原文字节。签名也用不带填充的 base64url，两段用一个点连接。客户端公钥是 32 字节原始公钥的标准 base64。时间为 UTC 毫秒，最晚核对时间取签发后七天与到期时刻中较早者。
+- 核对可补传最近 31 个北京日期的累计值。同一账号、设备、日期各项取最大值，多设备合计每天最多 86400 秒。三项中任意一项大于零就算活跃。注册人数包括未激活账号。管理员仅在用户明细中显示。查询和清理都按含今天的 400 天计算。
+
+用 Node.js 22.19 或更高版本执行以下命令，可在本地 Wrangler 和临时 D1 中复验旧库升级、登录和七个接口。先按上文完成 `npm ci`。验收脚本只使用随机生成的测试数据和内存密钥，无需登录 Cloudflare。
+
+```powershell
+npm install --no-save --package-lock=false wrangler@4.176.0
+npm run test:wrangler
+```
+
 ## 仓库主人决定上线后再执行
 
-以下操作会变更云端资源。只在确认数据库、域名、部署和真实发信安排后由仓库主人执行。
+以下命令会变更云端资源。由仓库主人逐项确认数据库、域名、部署、发信和密钥安排后再执行。在本目录安装上文指定的 Wrangler，登录并确认目标账号及 Worker。
 
-1. 将 `wrangler.toml` 复制为已忽略提交的 `wrangler.local.toml`，保持 `DEV_MODE = "false"`。使用 Wrangler 4 登录 Cloudflare，并参照 [D1 初始化指南](https://developers.cloudflare.com/d1/get-started/) 新建独立数据库。
+1. **升级已有服务**时保留原来的 `wrangler.local.toml` 和 D1 绑定，直接进入第 2 步。**首次部署**时才复制模板，并按 [D1 初始化指南](https://developers.cloudflare.com/d1/get-started/) 新建独立数据库。
 
    ```powershell
    Copy-Item -LiteralPath wrangler.toml -Destination wrangler.local.toml
-   npx wrangler@4 login
-   npx wrangler@4 d1 create qmdj-auth --config wrangler.local.toml
+   npx wrangler login
+   npx wrangler d1 create qmdj-auth --config wrangler.local.toml
    ```
 
-2. 在本地配置中确认只有一条对应的 `[[d1_databases]]` 绑定，名称 `binding = "DB"`，库名 `database_name = "qmdj-auth"`，`database_id` 使用刚创建的库 ID。如果 Wrangler 已自动添加绑定，直接检查该条即可。确认库名无误后初始化空库。
+2. 核对本地配置中只有一条目标 `[[d1_databases]]` 绑定，`binding = "DB"`、`database_name = "qmdj-auth"`，并核实库 ID。**先升级表结构，再部署代码**。下列脚本使用 `IF NOT EXISTS`，在原账号库上补建许可、设备、用量表及索引，可重复执行，保留已有账号、会话和验证码。
 
    ```powershell
-   npx wrangler@4 d1 execute qmdj-auth --remote --file=./schema.sql --config wrangler.local.toml
+   npx wrangler d1 execute qmdj-auth --remote --file=./schema.sql --config wrangler.local.toml
    ```
 
-3. 在 Resend 添加自有发信域名，按[域名验证说明](https://resend.com/docs/dashboard/domains/introduction)设置 DNS 并等待验证通过。在本地配置的 `[vars]` 下填写该域名的 `MAIL_FROM`。真实发件地址、D1 ID 和本地配置均不提交。
-4. 确认发布后部署 Worker，再由仓库主人通过交互提示输入密钥。按 [Cloudflare 密钥说明](https://developers.cloudflare.com/workers/configuration/secrets/)，`wrangler secret put` 会立即发布新版本。密钥只在终端提示时输入，不写入配置文件、命令参数、PR 或聊天。
+3. 在已忽略的 `wrangler.local.toml` 的 `[vars]` 下保留 `DEV_MODE = "false"`，设置 `OWNER_EMAIL` 和 `MAIL_FROM`。真实地址只放在这份本地配置和 Cloudflare 配置里。首次启用发信时先在 Resend 添加自有域名并按[域名验证说明](https://resend.com/docs/dashboard/domains/introduction)完成验证。
+4. 确认发布后部署 Worker。首次配置发信密钥时由仓库主人通过交互提示输入，已有密钥无需重设。[Cloudflare 的密钥说明](https://developers.cloudflare.com/workers/configuration/secrets/)指出 `wrangler secret put` 会立即发布新版本。
 
    ```powershell
-   npx wrangler@4 deploy --config wrangler.local.toml
-   npx wrangler@4 secret put RESEND_API_KEY --config wrangler.local.toml
+   npx wrangler deploy --config wrangler.local.toml
+   npx wrangler secret put RESEND_API_KEY --config wrangler.local.toml
    ```
 
-5. 将 Worker 的 HTTPS 根地址用于 Go 客户端的构建参数。如需单独的账号服务域名，在 Cloudflare 为此 Worker 配置自定义域并确认 HTTPS 可用。
+5. **首次启用许可签名时只执行一次**下列命令。它生成 Ed25519 密钥对，将 PKCS#8 私钥的标准 base64 直接送入 `wrangler secret put LICENSE_SIGNING_KEY` 的标准输入，成功后仅打印公钥。此操作也会立即发布。再次执行会更换签名密钥，旧客户端无法验证新许可。轮换前须协调客户端公钥更新。
+
+   ```powershell
+   npm run --silent license:keygen
+   ```
+
+6. 将输出的公钥和 Worker HTTPS 根地址用于客户端构建。如需独立域名，在 Cloudflare 配置并确认 HTTPS 可用。不要把本地配置、数据库 ID、令牌、激活码或密钥放进提交、日志或聊天。

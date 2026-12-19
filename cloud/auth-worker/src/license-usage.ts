@@ -16,18 +16,16 @@ export function readUsage(value: unknown, now: number): Usage[] {
   if (value === undefined) return []
   const invalid = () => new RequestError(400, 'bad_request', '请按北京日期提交最近 31 天的累计使用数据')
   if (!Array.isArray(value) || value.length > 31) throw invalid()
-  const seen = new Set<string>()
   const from = beijingDay(now, 30)
   const to = beijingDay(now)
   return value.map(row => {
     if (!row || typeof row !== 'object') throw invalid()
     const { day, seconds, charts, api_calls } = row
     if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || day < from || day > to ||
-        !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day || seen.has(day) ||
+        !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day ||
         !validCount(seconds, 86400) || !validCount(charts, 2_147_483_647) || !validCount(api_calls, 2_147_483_647)) {
       throw invalid()
     }
-    seen.add(day)
     return { day, seconds, charts, api_calls }
   })
 }

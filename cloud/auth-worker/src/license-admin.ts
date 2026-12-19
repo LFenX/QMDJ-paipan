@@ -83,8 +83,8 @@ async function changeKey(db: D1Database, id: string, input: Input, now: number) 
     await db.prepare('UPDATE license_keys SET revoked_at = 0 WHERE id = ?').bind(id).run()
   } else if (input.action === 'extend') {
     const days = input.days
-    if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 365) {
-      throw invalid('请填写 1 至 365 天的延长期限')
+    if (typeof days !== 'number' || !Number.isSafeInteger(days * DAY) || days < 1 || !Number.isInteger(days)) {
+      throw invalid('延长期限须为正整数天')
     }
     // 未使用的码只累计天数，已过期的码从延长当天重新起算。
     const result = await db.prepare(

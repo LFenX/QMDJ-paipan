@@ -61,7 +61,7 @@ async function setup(t: TestContext) {
 
   async function decode(data: { state: string; token: string }) {
     assert.equal(data.state, 'active')
-    assert.match(typeof data.token, /^string$/)
+    assert.equal(typeof data.token, 'string')
     const [body, sig, extra] = data.token.split('.')
     assert.ok(!extra && body && sig && !data.token.includes('='))
     assert.ok(await crypto.subtle.verify('Ed25519', verifier, Buffer.from(sig, 'base64url'), Buffer.from(body)))
@@ -303,7 +303,8 @@ test('31 天补传、北京零点、非法日历和计数、400 天保留边界'
   const row = { day: beijingDay(start), seconds: 1, charts: 0, api_calls: 0 }
   const period = Array.from({ length: 31 }, (_, i) => ({ ...row, day: beijingDay(start, i) }))
   assert.equal((await check(device, user, period)).status, 200)
-  for (const usage of [null, {}, [row, row], [...period, row], [{ ...row, seconds: -1 }],
+  assert.equal((await check(device, user, [row, row])).status, 200)
+  for (const usage of [null, {}, [...period, row], [{ ...row, seconds: -1 }],
     [{ ...row, day: beijingDay(start, 31) }], [{ ...row, day: beijingDay(start, -1) }],
     [{ ...row, day: '2026-11-31' }], [{ ...row, seconds: 86401 }], [{ ...row, charts: 1.5 }],
     [{ ...row, api_calls: '1' }]]) {
@@ -315,8 +316,8 @@ test('31 天补传、北京零点、非法日历和计数、400 天保留边界'
   assert.equal((await call(owner, get, 'admin/usage')).data.total.seconds, 30)
   const count = () => db.raw.prepare('SELECT COUNT(*) AS n FROM license_usage').get()!.n
   assert.equal(count(), 31)
-  await db.batch(cleanup(db, start + 399 * DAY) as never)
+  await db.batch(cleanup(db, start + 399 * DAY))
   assert.equal(count(), 1)
-  await db.batch(cleanup(db, start + 400 * DAY) as never)
+  await db.batch(cleanup(db, start + 400 * DAY))
   assert.equal(count(), 0)
 })

@@ -1,7 +1,7 @@
 import { DAY } from './license-token.ts'
 
 export function beijingDay(now: number, daysAgo = 0) {
-  return new Date(now + 8 * 3600_000 - daysAgo * DAY).toISOString().slice(0, 10)
+  return new Date(now + 8 * 3_600_000 - daysAgo * DAY).toISOString().slice(0, 10)
 }
 
 export function cleanup(db: D1Database, now: number) {
