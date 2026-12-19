@@ -5,6 +5,7 @@ import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
 import type { LunarMonthOption, LunarYearResponse, PaipanChart } from '../api/types'
+import { ApiServiceControl } from '../components/ApiServiceControl'
 import { FilterSelect } from '../components/FilterSelect'
 import type { FilterSelectOption } from '../components/FilterSelect'
 import { PaipanBoard } from '../components/PaipanBoard'
@@ -89,9 +90,10 @@ function parseMonthKey(key: string): { month: number; isLeapMonth: boolean } | n
 
 export interface PaipanPageProps {
   api: ApiClient
+  active?: boolean
 }
 
-export function PaipanPage({ api }: PaipanPageProps) {
+export function PaipanPage({ api, active = true }: PaipanPageProps) {
   const [mode, setMode] = useState<InputMode>('solar')
   const [solar, setSolar] = useState<SolarFormState>(EMPTY_SOLAR)
   const [lunar, setLunar] = useState<LunarFormState>(EMPTY_LUNAR)
@@ -783,6 +785,7 @@ export function PaipanPage({ api }: PaipanPageProps) {
         onRefreshStale={() => void runPaipan()}
         onDismissError={() => setError('')}
         onDismissLunarNotice={() => setLunarNotice('')}
+        footerEnd={<ApiServiceControl api={api} active={active} />}
       />
     </section>
   )

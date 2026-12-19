@@ -10,9 +10,18 @@ export type Update = {
   checked_at?: number
 }
 
+export interface ApiServiceStatus {
+  running: boolean
+  port: number
+  url: string
+  requests: number
+  error: string
+}
+
 export type ApiErrorCode =
   | 'bad_token'
   | 'sign_in_required'
+  | 'license_required'
   | 'account_not_found'
   | 'account_exists'
   | 'invalid_email'
@@ -27,6 +36,10 @@ export type ApiErrorCode =
   | 'network_error'
   | 'invalid_avatar'
   | 'storage_error'
+  | 'port_in_use'
+  | 'invalid_port'
+  | 'open_failed'
+  | 'busy'
   | 'service_not_configured'
   | 'invalid_date'
   | 'out_of_range'
