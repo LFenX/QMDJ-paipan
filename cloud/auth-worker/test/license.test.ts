@@ -7,6 +7,7 @@ import { beijingDay, cleanup } from '../src/cleanup.ts'
 import { randomHex, sha256Hex } from '../src/crypto.ts'
 import { handleRequest } from '../src/index.ts'
 import { DAY, generateCode } from '../src/license-token.ts'
+import { saveUsage } from '../src/license-usage.ts'
 import type { Env } from '../src/types.ts'
 import { openLocalD1 } from './d1.ts'
 
@@ -320,4 +321,52 @@ test('31 天补传、北京零点、非法日历和计数、400 天保留边界'
   assert.equal(count(), 1)
   await db.batch(cleanup(db, start + 400 * DAY))
   assert.equal(count(), 0)
+})
+
+test('重复或回退的累计值不写入，只更新有增长的日期', async t => {
+  const { db, env, ids, activate, create, check } = await setup(t)
+  await activate((await create()).key)
+  const rows = Array.from({ length: 31 }, (_, i) => ({
+    day: beijingDay(start, i), seconds: 2, charts: 1, api_calls: 3,
+  }))
+  const changes = async () => {
+    const results = await env.DB.batch(saveUsage(env.DB, ids.get(user)!, device.id, rows, false))
+    return results.reduce((sum, result) => sum + result.meta.changes, 0)
+  }
+  assert.equal(await changes(), 31)
+  assert.equal(await changes(), 0)
+  rows[0].seconds--
+  assert.equal(await changes(), 0)
+  rows[0].api_calls++
+  rows[1].charts++
+  rows[2].seconds++
+  assert.equal(await changes(), 3)
+  const count = () => db.raw.prepare('SELECT total_changes() AS n').get()!.n
+  const before = count()
+  assert.equal((await check(device, user, rows)).status, 200)
+  assert.equal(count(), before)
+  assert.equal((await check(phone, owner, rows)).status, 200)
+  const after = count()
+  assert.equal((await check(phone, owner, rows)).status, 200)
+  assert.equal(count(), after)
+})
+
+test('每半小时核对一次，全天只写会话、设备和有增长的日期', async t => {
+  const { db, check, activate, create, setTime } = await setup(t)
+  await activate((await create()).key)
+  const morning = start + DAY
+  const usage = Array.from({ length: 31 }, (_, i) => ({
+    day: beijingDay(morning, i), seconds: 1, charts: 0, api_calls: 0,
+  }))
+  // 先完成首批同步并清理激活限流记录，再计算稳定运行时的写入行数。
+  setTime(morning)
+  assert.equal((await check(device, user, usage)).status, 200)
+  const count = () => Number(db.raw.prepare('SELECT total_changes() AS n').get()!.n)
+  const before = count()
+  for (let i = 0; i < 48; i++) {
+    setTime(morning + 1000 + i * 30 * 60 * 1000)
+    if (i % 2) usage[0].seconds++
+    assert.equal((await check(device, user, usage)).status, 200)
+  }
+  assert.equal(count() - before, 48 * 2 + 24)
 })

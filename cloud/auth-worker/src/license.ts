@@ -88,7 +88,8 @@ async function check(env: Env, uid: string, owner: boolean, device: Device, rows
         `INSERT INTO license_devices (user_id, device_id, name, os, version, first_seen, last_seen)
          VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id, device_id) DO UPDATE SET name = excluded.name, os = excluded.os,
-           version = excluded.version, last_seen = MAX(last_seen, excluded.last_seen)`,
+           version = excluded.version, last_seen = MAX(last_seen, excluded.last_seen)
+         WHERE last_seen < excluded.last_seen OR name <> excluded.name OR os <> excluded.os OR version <> excluded.version`,
       ).bind(uid, dev, name, os, version, now, now),
       ...save, ...cleanup(db, now),
     ])
@@ -98,13 +99,13 @@ async function check(env: Env, uid: string, owner: boolean, device: Device, rows
   // 核对只能更新已有设备，不能让已移除的设备通过心跳重新注册。
   const [, result] = await db.batch<Key & { pending: number }>([
     db.prepare(
-      `UPDATE license_devices SET pending = 0, first_seen = ?
+      `UPDATE license_devices SET pending = 0, first_seen = ?, name = ?, os = ?, version = ?, last_seen = MAX(last_seen, ?)
        WHERE user_id = ? AND device_id = ? AND pending = 1 AND EXISTS (
          SELECT 1 FROM license_keys k WHERE k.id = license_devices.key_id AND k.user_id = license_devices.user_id
            AND revoked_at = 0 AND (expires_at = 0 OR expires_at > ?)
            AND (max_devices = 0 OR (SELECT COUNT(*) FROM license_devices WHERE key_id = k.id AND pending = 0) < max_devices)
        )`,
-    ).bind(now, uid, dev, now),
+    ).bind(now, name, os, version, now, uid, dev, now),
     db.prepare(
       `SELECT k.id, label, activated_at, expires_at, revoked_at, d.pending FROM license_devices d
        JOIN license_keys k ON k.id = d.key_id AND k.user_id = d.user_id
@@ -112,8 +113,9 @@ async function check(env: Env, uid: string, owner: boolean, device: Device, rows
     ).bind(uid, dev),
     db.prepare(
       `UPDATE license_devices SET name = ?, os = ?, version = ?, last_seen = MAX(last_seen, ?)
-       WHERE user_id = ? AND device_id = ? AND key_id IS NOT NULL AND pending = 0`,
-    ).bind(name, os, version, now, uid, dev),
+       WHERE user_id = ? AND device_id = ? AND key_id IS NOT NULL AND pending = 0
+         AND (last_seen < ? OR name <> ? OR os <> ? OR version <> ?)`,
+    ).bind(name, os, version, now, uid, dev, now, name, os, version),
     ...save, ...cleanup(db, now),
   ])
   const record = result.results[0]

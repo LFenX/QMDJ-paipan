@@ -39,7 +39,8 @@ export function saveUsage(db: D1Database, uid: string, dev: string, rows: Usage[
      ON CONFLICT(user_id, device_id, day) DO UPDATE SET
        seconds = MAX(seconds, excluded.seconds),
        charts = MAX(charts, excluded.charts),
-       api_calls = MAX(api_calls, excluded.api_calls)`,
+       api_calls = MAX(api_calls, excluded.api_calls)
+     WHERE excluded.seconds > seconds OR excluded.charts > charts OR excluded.api_calls > api_calls`,
   ).bind(r.day, r.seconds, r.charts, r.api_calls, uid, dev, Number(owner)))
 }
 

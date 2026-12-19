@@ -69,15 +69,22 @@ async function bearerHash(request: Request) {
 
 export async function requireSession(request: Request, db: D1Database, now: number) {
   const tokenHash = await bearerHash(request)
-  const session = await db.prepare(
-    `UPDATE sessions SET last_seen = MAX(last_seen, ?),
-       expires_at = MAX(expires_at, ? + CASE WHEN remember = 1 THEN ? ELSE ? END)
-     WHERE token_hash = ? AND expires_at > ? RETURNING user_id, remember`,
-  ).bind(now, now, REMEMBER_TTL, SESSION_TTL, tokenHash, now).first<{ user_id: string; remember: number }>()
-  if (!session) throw signedOut()
-  const user = await db.prepare('SELECT * FROM users WHERE id = ?').bind(session.user_id).first<User>()
+  // 续期和读取账号使用同一快照，重复请求不能把最近使用时间倒退或写回原值。
+  const [, result] = await db.batch<User & { remember: number }>([
+    db.prepare(
+      `UPDATE sessions SET last_seen = ?,
+         expires_at = MAX(expires_at, ? + CASE WHEN remember = 1 THEN ? ELSE ? END)
+       WHERE token_hash = ? AND expires_at > ? AND last_seen < ?`,
+    ).bind(now, now, REMEMBER_TTL, SESSION_TTL, tokenHash, now, now),
+    db.prepare(
+      `SELECT u.id, u.email, u.password_hash, u.password_salt, s.remember
+       FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ? AND s.expires_at > ?`,
+    ).bind(tokenHash, now),
+  ])
+  const user = result.results[0]
   if (!user) throw signedOut()
-  return { user, tokenHash, remember: !!session.remember }
+  return { user, tokenHash, remember: !!user.remember }
 }
 
 export async function sessionRequest(
