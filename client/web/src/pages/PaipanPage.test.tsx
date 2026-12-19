@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { getLunarYear } from '../../dev/calendar'
@@ -47,8 +47,87 @@ const SAMPLE_CHART: PaipanChart = {
   ],
 }
 
+const EXPECTED_EMPTY_PALACE_TEXT = [
+  '巽四',
+  '离九',
+  '坤二',
+  '震三',
+  '寄二中宫',
+  '兑七',
+  '艮八',
+  '坎一',
+  '乾六',
+]
+
 describe('PaipanPage interactions', () => {
-  it('limits solar days by year/month, sends exact minutes, marks edits stale, and clears cleanly', async () => {
+  it('renders an empty nine-palace board with only palace names before paipan, uses zero native selects, and displays Chinese Ju name after paipan', async () => {
+    const user = userEvent.setup()
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input)
+      if (url === '/api/calendar/now') {
+        return jsonResponse({
+          solar: { year: 2023, month: 11, day: 4, hour: 15, minute: 30 },
+          lunar: { year: 2023, month: 9, day: 21, is_leap_month: false, hour: 15, minute: 30 },
+          ganzhi: { year: '癸卯', month: '壬戌', day: '丙寅', hour: '丙申', jieqi: '霜降' },
+        })
+      }
+      if (url.startsWith('/api/calendar/lunar-year?year=')) {
+        const year = Number(new URL(url, 'http://127.0.0.1').searchParams.get('year'))
+        return jsonResponse(getLunarYear(year))
+      }
+      if (url === '/api/paipan/solar') {
+        return jsonResponse(SAMPLE_CHART)
+      }
+      return jsonResponse({ error: { code: 'not_found', message: '未找到' } }, 404)
+    })
+
+    const api = new ApiClient({ token: 'tok', fetcher })
+    const { container } = render(<PaipanPage api={api} />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })).toHaveValue('2023')
+    })
+
+    // Zero native <select> elements in all three input modes
+    expect(container.querySelectorAll('select')).toHaveLength(0)
+    await user.click(screen.getByRole('tab', { name: STRINGS.paipanModeLunar }))
+    expect(container.querySelectorAll('select')).toHaveLength(0)
+    await user.click(screen.getByRole('tab', { name: STRINGS.paipanModeGanzhi }))
+    expect(container.querySelectorAll('select')).toHaveLength(0)
+    await user.click(screen.getByRole('tab', { name: STRINGS.paipanModeSolar }))
+
+    // Empty board shows only 9 palace labels (with 寄二 + 中宫 in center) and nothing else
+    const emptyCells = Array.from(container.querySelectorAll<HTMLElement>('.qm-palace'))
+    expect(emptyCells).toHaveLength(9)
+    expect(emptyCells.map((el) => el.textContent?.trim())).toEqual(EXPECTED_EMPTY_PALACE_TEXT)
+    expect(container.querySelectorAll('[data-field="god"], [data-field="star"], [data-field="door"], [data-field="heaven"], [data-field="earth"], .qm-stem-plus')).toHaveLength(0)
+    expect(screen.getByText(STRINGS.paipanEmptyPrompt)).toBeInTheDocument()
+    expect(container.querySelector('.qm-pillar.is-now')).toBeNull()
+
+    // Legend is visible even before paipan
+    const legend = screen.getByLabelText(STRINGS.paipanLegendAria)
+    expect(legend).toHaveTextContent('八神九星天盘地盘八门')
+
+    // Run paipan and verify Chinese Ju name, tooltips, bottom echo, and absence of raw header/board_key
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
+    await waitFor(() => {
+      expect(container.querySelector('[data-field="ju-name"]')).toHaveTextContent('阴遁中五局')
+    })
+    expect(screen.queryByText('阴遁5局-丙申')).not.toBeInTheDocument()
+    expect(screen.queryByText(SAMPLE_CHART.header)).not.toBeInTheDocument()
+    expect(container.querySelector('.qm-pillar.is-now')).toHaveTextContent('时丙申')
+    expect(screen.getByText('2023年11月4日 15时30分')).toBeInTheDocument()
+    expect(screen.getByText('二〇二三年九月廿一')).toBeInTheDocument()
+    expect(screen.getByText('属兔，平年')).toBeInTheDocument()
+
+    // Verify descriptive tooltips on board items
+    const duiCell = container.querySelector<HTMLElement>('.qm-palace[data-palace="兑七"]')!
+    expect(duiCell.querySelector('[data-field="star"]')).toHaveAttribute('title', '九星：天芮（值符星）')
+    const liCell = container.querySelector<HTMLElement>('.qm-palace[data-palace="离九"]')!
+    expect(liCell.querySelector('[data-field="door"]')).toHaveAttribute('title', '八门：死门（值使门）')
+  })
+
+  it('supports ‹ › stepping with edge disabling, direct typing, day clamping, exact minutes, stale overlay, and clear', async () => {
     const user = userEvent.setup()
     let submittedPayload: unknown = null
 
@@ -56,8 +135,8 @@ describe('PaipanPage interactions', () => {
       const url = String(input)
       if (url === '/api/calendar/now') {
         return jsonResponse({
-          solar: { year: 2024, month: 2, day: 29, hour: 15, minute: 47 },
-          lunar: { year: 2024, month: 1, day: 20, is_leap_month: false, hour: 15, minute: 47 },
+          solar: { year: 2024, month: 2, day: 29, hour: 0, minute: 47 },
+          lunar: { year: 2024, month: 1, day: 20, is_leap_month: false, hour: 0, minute: 47 },
         })
       }
       if (url === '/api/paipan/solar') {
@@ -68,44 +147,86 @@ describe('PaipanPage interactions', () => {
     })
 
     const api = new ApiClient({ token: 'tok', fetcher })
-    render(<PaipanPage api={api} />)
+    const { container } = render(<PaipanPage api={api} />)
+
+    const yearCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })
+    const dayCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldDay })
+    const hourCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldHour })
+    const minuteCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldMinute })
 
     await waitFor(() => {
-      expect(screen.getByLabelText(STRINGS.paipanFieldYear)).toHaveValue('2024')
+      expect(yearCombo).toHaveValue('2024')
     })
 
-    // Feb 2024 is a leap year (29 days + 1 placeholder = 30 options)
-    const daySelect = screen.getByLabelText(STRINGS.paipanFieldDay) as HTMLSelectElement
-    expect(daySelect.options).toHaveLength(30)
-    expect(daySelect).toHaveValue('29')
+    // Hour is at 0 -> prev button is disabled; next button steps to 1
+    const hourPrev = screen.getByRole('button', { name: STRINGS.paipanStepPrev(STRINGS.paipanFieldHour) })
+    const hourNext = screen.getByRole('button', { name: STRINGS.paipanStepNext(STRINGS.paipanFieldHour) })
+    expect(hourPrev).toBeDisabled()
+    await user.click(hourNext)
+    expect(hourCombo).toHaveValue('1')
+    expect(hourPrev).toBeEnabled()
 
-    // Switching year to 2025 clamps Feb 29 -> 28 and reduces options to 28 + placeholder
-    await user.selectOptions(screen.getByLabelText(STRINGS.paipanFieldYear), '2025')
-    expect(daySelect.options).toHaveLength(29)
-    expect(daySelect).toHaveValue('28')
+    // Feb 2024 is a leap year -> 29 day options
+    await user.click(dayCombo)
+    expect(within(screen.getByRole('listbox', { name: STRINGS.paipanFieldDay })).getAllByRole('option')).toHaveLength(29)
+    expect(dayCombo).toHaveValue('29')
 
-    // Submit preserves exact minute (47)
+    // Stepping year with › from 2024 -> 2025 clamps Feb 29 -> 28 and updates options to 28
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanStepNext(STRINGS.paipanFieldYear) }))
+    expect(yearCombo).toHaveValue('2025')
+    expect(dayCombo).toHaveValue('28')
+    await user.click(dayCombo)
+    expect(within(screen.getByRole('listbox', { name: STRINGS.paipanFieldDay })).getAllByRole('option')).toHaveLength(28)
+    await user.keyboard('{Escape}')
+
+    // Typing year directly ("2026" + Enter) works and updates value
+    await user.click(yearCombo)
+    await user.clear(yearCombo)
+    await user.type(yearCombo, '2026')
+    await user.keyboard('{Enter}')
+    expect(yearCombo).toHaveValue('2026')
+
+    // Boundary check: typing 1900 disables ‹, typing 2100 disables ›
+    await user.click(yearCombo)
+    await user.clear(yearCombo)
+    await user.type(yearCombo, '1900')
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: STRINGS.paipanStepPrev(STRINGS.paipanFieldYear) })).toBeDisabled()
+
+    await user.click(yearCombo)
+    await user.clear(yearCombo)
+    await user.type(yearCombo, '2100')
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: STRINGS.paipanStepNext(STRINGS.paipanFieldYear) })).toBeDisabled()
+
+    // Set back to 2025 via typing + blur (without Enter) and submit exact minute (47)
+    await user.click(yearCombo)
+    await user.clear(yearCombo)
+    await user.type(yearCombo, '2025')
     await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
+
     await waitFor(() => {
-      expect(screen.getByText('阴遁5局-丙申')).toBeInTheDocument()
+      expect(container.querySelector('[data-field="ju-name"]')).toHaveTextContent('阴遁中五局')
     })
     expect(submittedPayload).toEqual({
       year: 2025,
       month: 2,
       day: 28,
-      hour: 15,
+      hour: 1,
       minute: 47,
     })
 
-    // Editing minute immediately marks the displayed chart stale so old output cannot look fresh
-    await user.selectOptions(screen.getByLabelText(STRINGS.paipanFieldMinute), '52')
+    // Stepping minute marks the displayed chart stale with non-shifting overlay notice
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanStepNext(STRINGS.paipanFieldMinute) }))
+    expect(minuteCombo).toHaveValue('48')
     expect(screen.getByText(STRINGS.paipanStaleNotice)).toBeInTheDocument()
-    expect(screen.getByText(STRINGS.paipanStaleTag)).toBeInTheDocument()
 
-    // Clicking clear empties inputs and removes the old board
+    // Clicking clear empties inputs and returns to the empty nine-palace board
     await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnClear }))
-    expect(screen.queryByText('阴遁5局-丙申')).not.toBeInTheDocument()
-    expect(screen.getByLabelText(STRINGS.paipanFieldYear)).toHaveValue('')
+    expect(screen.getByText(STRINGS.paipanEmptyPrompt)).toBeInTheDocument()
+    expect(yearCombo).toHaveValue('')
+    const clearedCells = Array.from(container.querySelectorAll<HTMLElement>('.qm-palace'))
+    expect(clearedCells.map((el) => el.textContent?.trim())).toEqual(EXPECTED_EMPTY_PALACE_TEXT)
   })
 
   it('lists lunar leap months from lunar-year API, falls back with notice when switching years, and caps 2100-12 to 1 day', async () => {
@@ -135,14 +256,22 @@ describe('PaipanPage interactions', () => {
     render(<PaipanPage api={api} />)
 
     await waitFor(() => {
-      expect(screen.getByLabelText(STRINGS.paipanFieldYear)).toHaveValue('2025')
+      expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })).toHaveValue('2025')
     })
 
     await user.click(screen.getByRole('tab', { name: STRINGS.paipanModeLunar }))
+    const lunarMonthCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldMonth })
+    const lunarDayCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldDay })
+
     await waitFor(() => {
-      expect(screen.getByLabelText(STRINGS.paipanFieldMonth)).toHaveValue('6:1')
+      expect(lunarMonthCombo).toHaveValue('闰六月')
     })
+    expect(lunarDayCombo).toHaveValue('初八')
+
+    // Open lunar month listbox and confirm 闰六月 is present
+    await user.click(lunarMonthCombo)
     expect(screen.getByRole('option', { name: '闰六月' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
 
     // Submit lunar leap month with exact minute
     await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
@@ -157,22 +286,27 @@ describe('PaipanPage interactions', () => {
       })
     })
 
-    // Switching year from 2025 (leap 6) to 2024 (no leap month) falls back to normal 六月 with notice
-    await user.selectOptions(screen.getByLabelText(STRINGS.paipanFieldYear), '2024')
+    // Stepping year from 2025 (leap 6) to 2024 (no leap month) falls back to normal 六月 with notice
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanStepPrev(STRINGS.paipanFieldYear) }))
     await waitFor(() => {
-      expect(screen.getByLabelText(STRINGS.paipanFieldMonth)).toHaveValue('6:0')
+      expect(lunarMonthCombo).toHaveValue('六月')
     })
     expect(screen.getByText('2024年没有闰六月，已改选六月')).toBeInTheDocument()
 
-    // Switching to 2100 十二月 restricts days strictly to 初一 (1 day + placeholder = 2 options)
-    await user.selectOptions(screen.getByLabelText(STRINGS.paipanFieldYear), '2100')
+    // Switching to 2100 十二月 restricts days strictly to 初一 (1 option)
+    const lunarYearCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })
+    await user.click(lunarYearCombo)
+    await user.clear(lunarYearCombo)
+    await user.type(lunarYearCombo, '2100')
+    await user.keyboard('{Enter}')
     await waitFor(() => {
-      expect(screen.getByRole('option', { name: '十二月' })).toBeInTheDocument()
+      expect(lunarMonthCombo).toBeEnabled()
     })
-    await user.selectOptions(screen.getByLabelText(STRINGS.paipanFieldMonth), '12:0')
-    const lunarDaySelect = screen.getByLabelText(STRINGS.paipanFieldDay) as HTMLSelectElement
-    expect(lunarDaySelect.options).toHaveLength(2)
-    expect(lunarDaySelect).toHaveValue('1')
+    await user.click(lunarMonthCombo)
+    await user.click(screen.getByRole('option', { name: '十二月' }))
+    expect(lunarDayCombo).toHaveValue('初一')
+    await user.click(lunarDayCombo)
+    expect(within(screen.getByRole('listbox', { name: STRINGS.paipanFieldDay })).getAllByRole('option')).toHaveLength(1)
   })
 
   it('filters 60 Jiazi & 24 solar terms in ganzhi mode, disables now button when ganzhi is absent, and displays server errors', async () => {
@@ -196,15 +330,24 @@ describe('PaipanPage interactions', () => {
         if ((submittedGanzhi as { jieqi: string }).jieqi === '不存在') {
           return jsonResponse({ error: { code: 'invalid_jieqi', message: '节气名称无效' } }, 400)
         }
-        return jsonResponse({ ...SAMPLE_CHART, solar: null, lunar: null })
+        return jsonResponse({
+          ...SAMPLE_CHART,
+          header: '癸卯年 壬戌月 丙寅日 丙申时 霜降 阴遁 上元日',
+          solar: null,
+          lunar: null,
+        })
       }
       return jsonResponse({ error: { code: 'not_found', message: '未找到' } }, 404)
     })
 
     const api = new ApiClient({ token: 'tok', fetcher })
-    render(<PaipanPage api={api} />)
+    const { container } = render(<PaipanPage api={api} />)
 
     await user.click(screen.getByRole('tab', { name: STRINGS.paipanModeGanzhi }))
+
+    // Verify units on right are 年 月 日 时 节
+    const units = Array.from(container.querySelectorAll('.qm-field-unit')).map((el) => el.textContent)
+    expect(units).toEqual(['年', '月', '日', '时', '节'])
 
     // Without ganzhi key in /api/calendar/now, the current-time button is disabled
     await waitFor(() => {
@@ -242,9 +385,12 @@ describe('PaipanPage interactions', () => {
         jieqi: '霜降',
       })
     })
-    expect(screen.getByText('阴遁5局-丙申')).toBeInTheDocument()
+    expect(container.querySelector('[data-field="ju-name"]')).toHaveTextContent('阴遁中五局')
+    // Ganzhi mode omits solar/lunar/zodiac echo while keeping legend visible
+    expect(container.querySelector('.qm-echo')?.textContent).toBe('')
+    expect(screen.getByLabelText(STRINGS.paipanLegendAria)).toBeInTheDocument()
 
-    // Server 400 error displays verbatim inside input area
+    // Server 400 error displays verbatim inside overlay alert
     await user.clear(jieqiCombo)
     await user.type(jieqiCombo, '不存在')
     await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
@@ -266,7 +412,7 @@ describe('PaipanPage interactions', () => {
     })
   })
 
-  it('closes previous FilterSelect dropdown on Tab and Shift+Tab so only one listbox stays open', async () => {
+  it('closes previous FilterSelect dropdown on Tab/Shift+Tab and flips upward when space below is insufficient', async () => {
     const user = userEvent.setup()
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       if (String(input) === '/api/calendar/now') {
@@ -305,8 +451,26 @@ describe('PaipanPage interactions', () => {
     expect(monthCombo).toHaveAttribute('aria-expanded', 'false')
     expect(yearCombo).toHaveAttribute('aria-expanded', 'true')
 
-    // Tab away completely (Shift+Tab to submit button) -> zero listboxes remain open
-    await user.tab({ shift: true })
+    // Clicking outside closes the dropdown
+    fireEvent.mouseDown(document.body)
     expect(screen.queryAllByRole('listbox')).toHaveLength(0)
+
+    // Mock anchor near bottom of viewport -> popup flips upward
+    const anchor = yearCombo.parentElement!
+    const spy = vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue({
+      x: 100,
+      y: 650,
+      top: 650,
+      bottom: 686,
+      left: 100,
+      right: 220,
+      width: 120,
+      height: 36,
+      toJSON: () => ({}),
+    })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 720 })
+    await user.click(yearCombo)
+    expect(screen.getByRole('listbox')).toHaveAttribute('data-placement', 'top')
+    spy.mockRestore()
   })
 })

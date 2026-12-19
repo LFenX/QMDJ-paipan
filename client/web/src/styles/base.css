@@ -250,6 +250,57 @@ select.qm-input {
   cursor: pointer;
 }
 
+/* ---------- Custom Checkboxes (adapted from lgmon controls.css) ---------- */
+input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--line-2);
+  border-radius: 5px;
+  background-color: var(--card);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px 11px;
+  vertical-align: middle;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.1s ease;
+}
+
+input[type='checkbox']:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: var(--check-svg);
+}
+
+input[type='checkbox']:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+input[type='checkbox']:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 .qm-card {
   border: 1px solid var(--line);
   border-radius: var(--radius);

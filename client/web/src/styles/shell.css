@@ -223,7 +223,7 @@ button.qm-account-pill:hover {
 /* ---------- Main Canvas & Pages ---------- */
 .qm-main {
   min-width: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .qm-page {
