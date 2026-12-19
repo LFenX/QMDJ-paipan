@@ -120,7 +120,10 @@ func runEdge(target, profile, path string, focus func()) error {
 		return errors.New("无法识别 Edge 窗口")
 	}
 	setProp.Call(handle, uintptr(unsafe.Pointer(edgeMark)), 1)
-	readBounds(path).restore(handle)
+	if !readBounds(path).restore(handle) {
+		// Edge 可能沿用浏览器自己记住的位置。首次打开时以客户端工作区为准。
+		adjustWindow(handle, true)
+	}
 	// 浏览器关闭应用窗口后可能仍驻留，接口的生存期应跟随窗口。
 	var last bounds
 	var active bool
@@ -135,10 +138,12 @@ func runEdge(target, profile, path string, focus func()) error {
 			focus()
 		}
 		active = foreground == handle
+		// Edge 在独立进程中处理拖动，主程序收不到它的 WM_SIZING。
+		adjustWindow(handle, false)
 		if b := snapshot(handle); b.valid() {
 			last = b
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 	}
 	last.save(path)
 	return nil

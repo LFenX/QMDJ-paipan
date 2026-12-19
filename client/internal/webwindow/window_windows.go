@@ -21,6 +21,7 @@ const (
 	wmActivate      = 0x0006
 	wmSetFocus      = 0x0007
 	wmGetMinMaxInfo = 0x0024
+	wmSizing        = 0x0214
 	wmDPIChanged    = 0x02e0
 	wmClose         = 0x0010
 	wmDestroy       = 0x0002
@@ -177,6 +178,7 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 		}
 	}()
 	ready := false
+	adjusting := false
 	proc := windows.NewCallback(func(handle, msg, wParam, lParam uintptr) uintptr {
 		switch msg {
 		case wmActivate:
@@ -211,6 +213,12 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 				return 0
 			}
 		case wmSize:
+			// 贴靠、还原和跨屏缩放可能跳过 WM_SIZING。SetWindowPos 会同步触发 WM_SIZE。
+			if dialog == nil && wParam == 0 && !adjusting {
+				adjusting = true
+				adjustWindow(handle, false)
+				adjusting = false
+			}
 			if ready {
 				if wParam == 1 {
 					_ = view.Hide()
@@ -233,13 +241,22 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 				break
 			}
 			limits := *(**minMaxInfo)(unsafe.Pointer(&lParam))
-			size := frame(minWidth, minHeight, dpiFor(handle))
+			size := windowGeometry(handle).fit(point{})
 			limits.MinTrackSize = point{min(size.X, limits.MaxTrackSize.X), min(size.Y, limits.MaxTrackSize.Y)}
 			return 0
+		case wmSizing:
+			if dialog != nil {
+				break
+			}
+			if maximized, _, _ := isZoomed.Call(handle); maximized != 0 {
+				break
+			}
+			proposed := *(**rect)(unsafe.Pointer(&lParam))
+			*proposed = windowGeometry(handle).resize(*proposed, wParam)
+			return 1
 		case wmDPIChanged:
 			suggested := *(**rect)(unsafe.Pointer(&lParam))
-			setWindowPos.Call(handle, 0, uintptr(suggested.Left), uintptr(suggested.Top),
-				uintptr(suggested.Right-suggested.Left), uintptr(suggested.Bottom-suggested.Top), 0x0014)
+			position(handle, *suggested)
 			return 0
 		case wmClose:
 			if !ready || (dialog != nil && dialog.Busy()) {
