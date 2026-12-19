@@ -131,6 +131,11 @@ describe('PaipanBoard golden/boards.json cell-by-cell verification', () => {
     expect(expectedPalaces).toBeDefined()
 
     const { container } = render(<PaipanBoard chart={chart} stale={false} />)
+    expect(container.querySelector('[data-field="ju-name"]')?.textContent).toBe(
+      `${chart.dun}${chart.ju.palace}局`,
+    )
+    expect(container.textContent).not.toContain(chart.board_key)
+    expect(container.textContent).not.toContain(chart.header)
     const cells = Array.from(container.querySelectorAll<HTMLElement>('.qm-palace'))
     expect(cells).toHaveLength(9)
     expect(cells.map((el) => el.dataset.palace)).toEqual(EXPECTED_GRID_ORDER)

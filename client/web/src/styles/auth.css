@@ -247,12 +247,7 @@
 }
 
 .qm-auth-remember input {
-  width: 16px;
-  height: 16px;
-  margin: 3px 0 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-  flex: none;
+  margin-top: 2px;
 }
 
 .qm-auth-remember span {

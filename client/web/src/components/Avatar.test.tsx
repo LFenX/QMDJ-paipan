@@ -80,14 +80,13 @@ describe('Avatar helpers and rendering', () => {
     }
   })
 
-  it('shows the avatar before the email in TopBar when signed in', () => {
+  it('shows the avatar with email tooltip in TopBar when signed in without rendering email text', () => {
     const { container } = render(
       <TopBar
         page="paipan"
         onNavigate={vi.fn()}
         theme="light"
         onToggleTheme={vi.fn()}
-        appInfo={{ version: '0.2.0', account_service_configured: true }}
         account={{
           signed_in: true,
           email: 'demo@example.com',
@@ -99,12 +98,12 @@ describe('Avatar helpers and rendering', () => {
         }}
       />,
     )
-    const pill = screen.getByRole('button', { name: STRINGS.accountPillAria('demo@example.com') })
-    const avatarImg = pill.querySelector('img.qm-avatar')
+    const avatarBtn = screen.getByRole('button', { name: STRINGS.accountPillAria('demo@example.com') })
+    const avatarImg = avatarBtn.querySelector('img.qm-avatar')
     expect(avatarImg).not.toBeNull()
     expect(avatarImg?.getAttribute('src')).toBe(avatarSrc('lorelei-3', 'demo@example.com'))
-    expect(pill.firstElementChild).toBe(avatarImg)
-    expect(container.querySelector('.qm-account-email')?.textContent).toBe('demo@example.com')
+    expect(avatarBtn).toHaveAttribute('title', 'demo@example.com')
+    expect(container.textContent).not.toContain('demo@example.com')
   })
 
   it('rejects unsupported file types in shrinkAvatar', async () => {
