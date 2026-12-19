@@ -156,11 +156,14 @@ describe('共享剪贴板复制（ui-015）', () => {
       value: { writeText },
     })
 
+    window.localStorage.clear()
     render(<ApiServiceControl api={api} />)
     const trigger = await screen.findByRole('button', { name: STRINGS.apiServiceBtnAria('running') })
     fireEvent.click(trigger)
 
     const panel = screen.getByRole('dialog', { name: STRINGS.apiServiceTitle })
+    // Switch to Local API tab to verify local address synchronous copy
+    fireEvent.click(within(panel).getByRole('tab', { name: STRINGS.apiTabLocal }))
     const copyBtn = within(panel).getByRole('button', { name: STRINGS.apiServiceCopy })
     copyBtn.focus()
     expect(document.activeElement).toBe(copyBtn)

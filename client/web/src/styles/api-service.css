@@ -62,10 +62,14 @@
   right: 0;
   bottom: calc(100% + 8px);
   z-index: 50;
-  width: 348px;
+  width: 392px;
   max-width: calc(100vw - 2 * var(--gap));
+  max-height: min(600px, calc(100vh - 88px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px;
   display: grid;
+  align-content: start;
   gap: 12px;
   border: 1px solid var(--line-2);
   border-radius: 14px;
@@ -74,6 +78,53 @@
   font-size: 13px;
   color: var(--text);
   animation: qm-api-pop 0.15s ease-out;
+}
+
+.qm-api-tabs {
+  display: flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+
+.qm-api-tabs button {
+  flex: 1 1 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: 550 13px / 1 var(--sans);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.qm-api-tabs button:hover {
+  color: var(--text);
+}
+
+.qm-api-tabs button[aria-selected='true'] {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 650;
+  box-shadow: var(--shadow);
+}
+
+:root[data-theme='dark'] .qm-api-tabs button[aria-selected='true'] {
+  background: var(--raised);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 32%);
+}
+
+.qm-api-pane {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
 
 @keyframes qm-api-pop {
@@ -343,6 +394,390 @@
   cursor: not-allowed;
 }
 
+/* ---------- Official API tab (ui-017) ---------- */
+.qm-api-official-endpoint {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.qm-api-official-docs-row {
+  font-size: 12px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.qm-api-official-docs-row .qm-api-link {
+  margin-left: auto;
+}
+
+.qm-api-keys-sec {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qm-api-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.qm-api-sec-count {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.qm-api-loading,
+.qm-api-empty {
+  margin: 0;
+  padding: 14px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--line-2);
+  background: var(--surface-2);
+  color: var(--muted);
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.qm-api-key-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+  max-height: 232px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.qm-api-key-item {
+  display: grid;
+  gap: 5px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.qm-api-key-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qm-api-key-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.qm-api-key-del {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--down-ink);
+  font: 550 12px / 1 var(--sans);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.qm-api-key-del:hover:not(:disabled) {
+  background: var(--down-soft);
+  border-color: color-mix(in srgb, var(--down) 35%, transparent);
+}
+
+.qm-api-key-del:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.qm-api-key-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-api-key-mask {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--card);
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+}
+
+.qm-api-confirm-del {
+  margin-top: 4px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--down) 40%, transparent);
+  background: var(--down-soft);
+  display: grid;
+  gap: 8px;
+}
+
+.qm-api-confirm-del p {
+  margin: 0;
+  color: var(--down-ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.qm-api-create-area {
+  display: grid;
+  gap: 6px;
+}
+
+.qm-api-create-btn {
+  width: 100%;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #ffffff;
+  font: 600 13px / 1 var(--sans);
+  transition: opacity 0.14s ease;
+}
+
+:root[data-theme='dark'] .qm-api-create-btn,
+:root[data-theme='dark'] .qm-api-primary-btn {
+  color: #1c1c1a;
+}
+
+.qm-api-create-btn:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.qm-api-create-btn:disabled {
+  background: var(--fill-2);
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.qm-api-limit-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-align: center;
+}
+
+.qm-api-create-form {
+  display: grid;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+}
+
+.qm-api-create-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.qm-api-name-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: 500 13px / 1 var(--sans);
+  transition:
+    border-color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.qm-api-name-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.qm-api-name-input.is-invalid {
+  border-color: var(--down);
+}
+
+.qm-api-name-input.is-invalid:focus {
+  box-shadow: 0 0 0 3px var(--down-soft);
+}
+
+.qm-api-fresh {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-2));
+  background: var(--accent-soft);
+}
+
+.qm-api-fresh-head {
+  display: grid;
+  gap: 2px;
+}
+
+.qm-api-fresh-head strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+
+.qm-api-fresh-head span {
+  font-size: 12px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.qm-api-fresh-box {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--card);
+}
+
+.qm-api-fresh-secret {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+  word-break: break-all;
+  user-select: all;
+}
+
+.qm-api-fresh-acts,
+.qm-api-inline-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.qm-api-fresh-acts .qm-api-primary-btn {
+  flex: 1 1 auto;
+}
+
+.qm-api-discard-confirm {
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--down) 40%, transparent);
+  background: var(--down-soft);
+  display: grid;
+  gap: 8px;
+}
+
+.qm-api-discard-confirm p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--down-ink);
+}
+
+.qm-api-state {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+}
+
+.qm-api-state strong {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.qm-api-state p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.qm-api-primary-btn,
+.qm-api-secondary-btn,
+.qm-api-danger-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: 550 12.5px / 1 var(--sans);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    opacity 0.14s ease;
+}
+
+.qm-api-primary-btn {
+  border: 0;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.qm-api-primary-btn:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.qm-api-secondary-btn {
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  color: var(--text);
+}
+
+.qm-api-secondary-btn:hover:not(:disabled) {
+  background: var(--fill);
+}
+
+.qm-api-danger-btn {
+  border: 0;
+  background: var(--down);
+  color: #ffffff;
+}
+
+.qm-api-danger-btn:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.qm-api-primary-btn:disabled,
+.qm-api-secondary-btn:disabled,
+.qm-api-danger-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ---------- Mobile Portrait (320px–559px) ---------- */
 @media (max-width: 559px) {
   .qm-api {
@@ -424,6 +859,39 @@
     margin-right: -8px;
     display: inline-flex;
     align-items: center;
+    font-size: 13.5px;
+  }
+
+  .qm-api-tabs button {
+    height: 38px;
+    font-size: 14px;
+  }
+
+  .qm-api-key-list {
+    max-height: none;
+  }
+
+  .qm-api-key-del {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  .qm-api-create-btn {
+    height: 42px;
+    font-size: 14px;
+  }
+
+  .qm-api-name-input {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .qm-api-primary-btn,
+  .qm-api-secondary-btn,
+  .qm-api-danger-btn {
+    min-height: 40px;
+    padding: 0 14px;
     font-size: 13.5px;
   }
 }
