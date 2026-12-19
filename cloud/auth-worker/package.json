@@ -5,6 +5,7 @@
   "type": "module",
   "engines": { "node": ">=22.18" },
   "scripts": {
+    "dev:local": "node dev/server.ts",
     "test": "node --test test/auth.test.ts",
     "typecheck": "tsc --noEmit"
   },

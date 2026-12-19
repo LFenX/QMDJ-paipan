@@ -14,6 +14,12 @@ npm test
 
 单元测试使用 `node:sqlite` 内存库、可控时钟和模拟邮件，结束后关闭内存库。测试无需 Cloudflare 账号、发件地址或密钥。没有配置发信且 `DEV_MODE` 为 `"false"` 时，申请验证码返回 `mail_failed` 和“邮件服务尚未配置”。仅限本地调试时在无密钥环境设置 `DEV_MODE = "true"`，此时只在控制台显示验证码，请勿留存或分享日志。
 
+## 本机联调
+
+在 `cloud/auth-worker/` 运行 `npm run dev:local`，或在仓库根目录运行 `node .\cloud\auth-worker\dev\server.ts`。默认只监听 `127.0.0.1:8787`，端口冲突时可用 `npm run dev:local -- 8788`，并同步更改[客户端构建参数](../../client/README.md#本机联调)。
+
+使用 `example.com` 测试邮箱。只在启动服务的终端读取验证码，不要重定向、截图或分享输出。注册、登录、密码、冷却和限流均使用正式处理逻辑。服务不读取发信配置，不发送邮件，按 Ctrl+C 退出即丢弃内存库。Node 入口依赖本机 HTTP 和 SQLite，独立于 Wrangler 的 `src/index.ts` 入口。
+
 ## Go 客户端调用
 
 以下路径统一加前缀 `/v1/auth/`。POST 使用 UTF-8 JSON 对象。需要会话的请求由 Go 附带 `Authorization: Bearer <会话令牌>`。注册和两种登录成功时返回 `token`、`email`、`has_password`、`remember`。Go 保管令牌，前端仅接收[本机接口约定](../../docs/client-api.md)中的账号状态。
