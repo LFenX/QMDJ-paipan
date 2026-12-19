@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
+import { cleanup } from './cleanup.ts'
 import { constantTimeEqual, randomHex, randomOTP, sha256Hex } from './crypto.ts'
 import { sendOTP } from './mail.ts'
 import type { Mail } from './mail.ts'
@@ -38,7 +39,7 @@ export async function requestCode(
   const salt = randomHex(16)
   const hash = await sha256Hex(salt + ':' + code)
   // 冷却和小时配额要与新码一起写入，两个并发请求才能只发一封。
-  const result = await env.DB.prepare(
+  const reserve = env.DB.prepare(
     `INSERT INTO otp_codes (email, purpose, code_hash, salt, expires_at, created_at, sent_count, window_end)
      VALUES (?, ?, ?, ?, ?, ?, 1, ?)
      ON CONFLICT(email) DO UPDATE SET
@@ -47,7 +48,8 @@ export async function requestCode(
        sent_count = CASE WHEN window_end <= excluded.created_at THEN 1 ELSE sent_count + 1 END,
        window_end = CASE WHEN window_end <= excluded.created_at THEN excluded.window_end ELSE window_end END
      WHERE created_at <= ? AND (window_end <= excluded.created_at OR sent_count < ?)`,
-  ).bind(email, purpose, hash, salt, now + OTP_TTL, now, now + 60 * MINUTE, now - COOLDOWN, SEND_LIMIT).run()
+  ).bind(email, purpose, hash, salt, now + OTP_TTL, now, now + 60 * MINUTE, now - COOLDOWN, SEND_LIMIT)
+  const [result] = await env.DB.batch([reserve, ...cleanup(env.DB, now)])
 
   if (result.meta.changes !== 1) {
     const row = await env.DB.prepare('SELECT created_at, sent_count, window_end FROM otp_codes WHERE email = ?')
