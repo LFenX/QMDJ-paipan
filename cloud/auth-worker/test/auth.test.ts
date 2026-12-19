@@ -316,3 +316,40 @@ test('撤销会话失败时不单独提交新密码', async t => {
   assert.equal((await f.call('me', {}, { token })).status, 200)
   assert.equal((await f.call('login', { email, password })).status, 200)
 })
+
+test('发码只清理已到期的会话和限流记录，保留活动会话', async t => {
+  const f = setup(t)
+  const token = await f.register()
+  const password = randomHex(12)
+  const changed = await f.call('password', { new_password: password }, { token })
+  assert.equal(changed.status, 200)
+  const short = await f.call('login', { email, password, remember: false })
+  assert.equal(short.status, 200)
+  f.tick(7 * day)
+  await f.code('login')
+  const sessions = f.db.prepare('SELECT remember FROM sessions').all()
+  assert.deepEqual(sessions.map(row => row.remember), [1])
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM rate_limits').get()!.n, 1)
+  assert.equal((await f.call('me', {}, { token })).status, 200)
+  fails(await f.call('me', {}, { token: short.data.token }), 401, 'unauthorized')
+})
+
+test('签发会话时分批清理，每张表一次至多 100 行', async t => {
+  const f = setup(t)
+  const password = randomHex(12)
+  await f.register(password)
+  const { user_id, last_seen } = f.db.prepare('SELECT user_id, last_seen FROM sessions').get()!
+  const session = f.db.prepare('INSERT INTO sessions VALUES (?, ?, 0, ?, ?)')
+  const bucket = f.db.prepare('INSERT INTO rate_limits VALUES (?, 1, ?)')
+  for (let i = 0; i < 101; i++) {
+    session.run(randomHex(32), user_id, last_seen, last_seen)
+    bucket.run(randomHex(32), last_seen)
+  }
+  for (const left of [1, 0]) {
+    assert.equal((await f.call('login', { email, password })).status, 200)
+    assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE expires_at <= ?').get(last_seen)!.n, left)
+    assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM rate_limits WHERE window_end <= ?').get(last_seen)!.n, left)
+  }
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM sessions').get()!.n, 3)
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM rate_limits WHERE count = 2').get()!.n, 2)
+})
