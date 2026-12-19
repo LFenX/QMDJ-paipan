@@ -147,16 +147,16 @@ internal class Browser(private val owner: MainActivity, private val start: Strin
         private const val backScript = """
             (function(){
                 if(!window.dispatchEvent(new CustomEvent('qmdj:back',{cancelable:true}))) return true;
-                var combo = document.querySelector('[role=combobox][aria-expanded=true]');
-                if(combo){
-                    combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-                    return true;
-                }
                 var dialog = document.querySelector('[role=dialog],dialog[open], [aria-modal=true]');
                 if(dialog){
                     var close = dialog.querySelector('[aria-label*=关闭]');
                     if(close) close.click();
                     else window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+                    return true;
+                }
+                var combo = document.querySelector('[role=combobox][aria-expanded=true]');
+                if(combo){
+                    combo.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
                     return true;
                 }
                 var expanded = document.querySelector('button[aria-expanded=true]');

@@ -43,7 +43,8 @@ class MainActivity : Activity() {
                 val types = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
                 val padding = insets.getInsets(types)
                 view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
-                insets
+                // 安全区已在原生容器内扣除，避免页面再为同一处系统栏留白。
+                WindowInsets.CONSUMED
             }
             root.requestApplyInsets()
         }

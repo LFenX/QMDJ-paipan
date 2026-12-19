@@ -37,7 +37,7 @@ func main() {
 	}
 	accounts := account.NewWithAvatars(accountURL, protectedFile{host}, "avatars")
 	// 安卓更新在后续任务中接入，不能让手机尝试下载桌面安装包。
-	updates := update.New("dev", "updates", func() {})
+	updates := update.New(version+"-debug", "updates", func() {})
 	defer updates.Close()
 	server, err := api.Start(version, accounts, http.FileServerFS(assets), updates)
 	if err != nil {

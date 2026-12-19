@@ -6,8 +6,12 @@
 }
 
 @supports not (width: 1cqw) {
-  .qm-overlay, .qm-code-control { top: 0; left: 0; right: 0; bottom: 0; }
+  .qm-overlay, .qm-sheet-backdrop, .qm-code-control { top: 0; left: 0; right: 0; bottom: 0; }
   .qm-code { grid-gap: 6px; }
+  .qm-overlay { padding: 12px 0 0; }
+  .qm-dialog { width: 100%; max-width: 760px; max-height: calc(var(--vvh, 100vh) - 12px); }
+  .qm-sheet-backdrop { width: 100vw; height: var(--vvh, 100vh); top: var(--vv-top, 0px); }
+  .qm-sheet { max-height: 74%; padding-bottom: 10px; }
   .qm-brand > * + *, .qm-btn > svg + *, .qm-account-pill > * + * { margin-left: 5px; }
   .qm-paipan-form, .qm-info { margin-bottom: 9px; }
   .qm-tools, .qm-board-stage { margin-bottom: 9px; }
@@ -21,4 +25,11 @@
   .qm-role-badge { font-size: 10px; }
   .qm-stem-col, .qm-stem-plus, .qm-palace-door, .qm-palace-name { font-size: 14px; }
   .qm-echo-solar, .qm-echo-zodiac { display: none; }
+  @media (max-width: 559px) {
+    .qm-topbar { flex-wrap: wrap; height: auto; }
+    .qm-tb-offline { margin: 4px 0; }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    .qm-paipan-page { --land-edge: var(--legacy-land-edge); --edge: var(--legacy-land-edge); padding: 8px 12px; }
+  }
 }

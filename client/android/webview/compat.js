@@ -37,7 +37,10 @@ if (!Array.prototype.flatMap) {
       var style = getComputedStyle(root)
       var gap = parseFloat(style.getPropertyValue('--gap')) || 24
       var chrome = parseFloat(style.getPropertyValue('--chrome')) || 270
-      var edge = Math.min(window.innerWidth - 2 * gap, window.innerHeight - chrome)
+      var edge = window.innerWidth - 2 * gap
+      if (window.innerWidth >= 560) edge = Math.min(edge, window.innerHeight - chrome)
+      var landscape = Math.min(window.innerWidth / 2 - 20, window.innerHeight - 56)
+      root.style.setProperty('--legacy-land-edge', Math.max(1, landscape) + 'px')
       root.style.setProperty('--edge', Math.max(edge, 1) + 'px')
       root.style.setProperty('--col', Math.max(edge + 2 * gap, Math.min(window.innerWidth, 560)) + 'px')
     }
