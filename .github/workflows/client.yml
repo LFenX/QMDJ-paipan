@@ -20,6 +20,15 @@ jobs:
         working-directory: client
     steps:
       - uses: actions/checkout@v4
+      - name: 检查 PowerShell 脚本的 UTF-8 BOM
+        run: |
+          # Windows PowerShell 5.1 会按本机代码页读取没有 BOM 的脚本。
+          foreach ($script in Get-ChildItem -LiteralPath scripts -Filter '*.ps1' -File -Force) {
+            $bytes = [IO.File]::ReadAllBytes($script.FullName)
+            if ($bytes.Length -lt 3 -or [BitConverter]::ToString($bytes, 0, 3) -ne 'EF-BB-BF') {
+              throw "client/scripts/$($script.Name) 必须以 UTF-8 BOM 开头。"
+            }
+          }
       - name: 核对版本号
         id: version
         env:
