@@ -22,12 +22,10 @@ HTTP 服务（默认只监听本机）：
 """
 from __future__ import annotations
 
-import argparse
 import datetime as _dt
 import json
 import sys
 from functools import lru_cache
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlsplit
 
 __version__ = "1.0.0"
@@ -506,36 +504,43 @@ def handle_request(method: str, target: str, body: bytes = b"") -> tuple[int, di
         return 400, {"error": {"code": error.code, "message": error.message}}
 
 
-class _Handler(BaseHTTPRequestHandler):
-    server_version = f"qmdj-paipan/{__version__}"
-    protocol_version = "HTTP/1.1"
-    timeout = 30
+def make_server(host: str = "127.0.0.1", port: int = 8765):
+    """创建 HTTP 服务但不启动。"""
+    # Imported here because it takes most of the load time, which the desktop client would pay at every start.
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    def _reply(self, status: int, payload: dict) -> None:
-        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+    class Handler(BaseHTTPRequestHandler):
+        server_version = f"qmdj-paipan/{__version__}"
+        protocol_version = "HTTP/1.1"
+        timeout = 30
 
-    def do_GET(self) -> None:
-        self._reply(*handle_request("GET", self.path))
+        def _reply(self, status: int, payload: dict) -> None:
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
 
-    def do_POST(self) -> None:
-        length = self.headers.get("Content-Length", "")
-        if not length.isdecimal() or int(length) > _MAX_BODY:
-            self.close_connection = True  # the unread body would be taken for the next request
-            self._reply(400, {"error": {"code": "bad_request", "message": "请求体缺少长度或超过 16 KB"}})
-            return
-        self._reply(*handle_request("POST", self.path, self.rfile.read(int(length))))
+        def do_GET(self) -> None:
+            self._reply(*handle_request("GET", self.path))
 
-    def log_message(self, format: str, *args) -> None:
-        pass  # request lines carry birth dates
+        def do_POST(self) -> None:
+            length = self.headers.get("Content-Length", "")
+            if not length.isdecimal() or int(length) > _MAX_BODY:
+                self.close_connection = True  # the unread body would be taken for the next request
+                self._reply(400, {"error": {"code": "bad_request", "message": "请求体缺少长度或超过 16 KB"}})
+                return
+            self._reply(*handle_request("POST", self.path, self.rfile.read(int(length))))
+
+        def log_message(self, format: str, *args) -> None:
+            pass  # request lines carry birth dates
+
+    return ThreadingHTTPServer((host, port), Handler)
 
 
 def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
-    with ThreadingHTTPServer((host, port), _Handler) as server:
+    with make_server(host, port) as server:
         print(f"排盘接口已启动：http://{host}:{server.server_address[1]}（Ctrl+C 停止）", flush=True)
         try:
             server.serve_forever()
@@ -544,6 +549,8 @@ def serve(host: str = "127.0.0.1", port: int = 8765) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    import argparse
+
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
