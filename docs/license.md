@@ -43,7 +43,7 @@ base64url(JSON).base64url(Ed25519 签名)
 - 设备编号首次运行时随机生成，不读硬件序列号。
 - 签名私钥是 Worker 的机密 `LICENSE_SIGNING_KEY`。仓库里只有公钥。测试用临时生成的密钥对。
 
-状态：`off`（开发版，不限制）、`active`、`missing`（没激活）、`expired`、`revoked`、`stale`（太久没核对）。是否限制由构建参数决定，正式安装包限制，开发和测试默认不限制，做法同 lgmon 的 `mode`。
+状态：`off`（开发版，不限制）、`active`、`missing`（没激活）、`expired`、`revoked`、`stale`（太久没核对）。用户换了新码而设备数已满时，其他设备是 `missing`，`problem` 为“激活码的设备数已满”。是否限制由构建参数决定，正式安装包限制，开发和测试默认不限制，做法同 lgmon 的 `mode`。
 
 **未激活时**：登录、设置、头像、检查更新、激活都能用；排盘和 API 服务返回 403 `license_required`。
 
