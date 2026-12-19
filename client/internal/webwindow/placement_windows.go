@@ -101,18 +101,19 @@ func dpiFor(handle uintptr) int32 {
 	return int32(dpi)
 }
 
-func frame(w, h, dpi int32) point {
+func frame(w, h, dpi int32) point { return frameFor(w, h, dpi, styleResizable) }
+func frameFor(w, h, dpi int32, style uintptr) point {
 	r := rect{Right: w * dpi / 96, Bottom: h * dpi / 96}
 	if adjustForDPI.Find() == nil {
-		adjustForDPI.Call(uintptr(unsafe.Pointer(&r)), styleResizable, 0, 0, uintptr(dpi))
+		adjustForDPI.Call(uintptr(unsafe.Pointer(&r)), style, 0, 0, uintptr(dpi))
 	}
 	return point{r.Right - r.Left, r.Bottom - r.Top}
 }
 
-func initialRect() rect {
+func initialRect(width, height int32, style uintptr) rect {
 	var area rect
 	systemParametersInfo.Call(0x30, 0, uintptr(unsafe.Pointer(&area)), 0)
-	size := frame(width, height, dpiFor(0))
+	size := frameFor(width, height, dpiFor(0), style)
 	if area.Right <= area.Left || area.Bottom <= area.Top {
 		return rect{Right: size.X, Bottom: size.Y}
 	}

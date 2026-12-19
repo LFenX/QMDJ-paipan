@@ -5,6 +5,7 @@ package webwindow
 import (
 	"errors"
 	"path/filepath"
+	"runtime"
 	"time"
 	"unsafe"
 
@@ -69,7 +70,11 @@ type minMaxInfo struct {
 }
 
 func SingleInstance(run func() error) error {
-	name, _ := windows.UTF16PtrFromString(`Local\` + className)
+	return SingleWindow(className, "", run)
+}
+
+func SingleWindow(class, wizardTitle string, run func() error) error {
+	name, _ := windows.UTF16PtrFromString(`Local\` + class)
 	mutex, err := windows.CreateMutex(nil, false, name)
 	if mutex == 0 {
 		return errors.New("无法检查已有窗口")
@@ -80,7 +85,7 @@ func SingleInstance(run func() error) error {
 	}
 	// 另一个进程可能刚拿到互斥锁，还没来得及创建窗口。
 	for range 160 {
-		if focusExisting() {
+		if focusExisting(class, wizardTitle) {
 			return nil
 		}
 		time.Sleep(50 * time.Millisecond)
@@ -88,11 +93,21 @@ func SingleInstance(run func() error) error {
 	return errors.New("已有窗口暂时没有响应，请稍后再试")
 }
 
-func focusExisting() bool {
-	name, _ := windows.UTF16PtrFromString(className)
+func existingWindow(class string) uintptr {
+	name, _ := windows.UTF16PtrFromString(class)
 	handle, _, _ := findWindow.Call(uintptr(unsafe.Pointer(name)), 0)
-	if handle == 0 {
-		handle = edgeWindow(0)
+	if handle == 0 && class == className {
+		return edgeWindow(0)
+	}
+	return handle
+}
+
+func focusExisting(class, wizardTitle string) bool {
+	handle := existingWindow(class)
+	if handle == 0 && wizardTitle != "" {
+		name, _ := windows.UTF16PtrFromString("TWizardForm")
+		title, _ := windows.UTF16PtrFromString(wizardTitle)
+		handle, _, _ = findWindow.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(title)))
 	}
 	if handle == 0 {
 		return false
@@ -112,7 +127,7 @@ func Run(title, target, dir string) error {
 	}
 	path := filepath.Join(dir, "window.json")
 	if version, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString(""); err == nil && version != "" {
-		if err := nativeWindow(title, target, filepath.Join(dir, "WebView2"), path); !errors.Is(err, noWebView) {
+		if err := nativeWindow(title, target, filepath.Join(dir, "WebView2"), path, nil); !errors.Is(err, noWebView) {
 			return err
 		}
 	}
@@ -126,7 +141,17 @@ func appIcon(module windows.Handle, metric uintptr) uintptr {
 	return icon
 }
 
-func nativeWindow(title, target, profile, path string) (err error) {
+func nativeWindow(title, target, profile, path string, dialog *Dialog) (err error) {
+	// 创建窗口、WebView2 的 COM 调用与消息泵需要留在同一个线程。
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	class, w, h, style := className, width, height, uintptr(styleResizable)
+	if dialog != nil {
+		class, w, h, style = dialog.Class, dialog.Width, dialog.Height, 0x00ca0000
+	}
+	var failed bool
+	var commands = make(chan string, 16)
+	loaded := dialog == nil
 	var module windows.Handle
 	if windows.GetModuleHandleEx(windows.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, nil, &module) != nil {
 		return errors.New("无法加载窗口模块")
@@ -147,6 +172,33 @@ func nativeWindow(title, target, profile, path string) (err error) {
 	ready := false
 	proc := windows.NewCallback(func(handle, msg, wParam, lParam uintptr) uintptr {
 		switch msg {
+		case wmDialogMessage:
+			if dialog != nil && ready {
+				select {
+				case command := <-commands:
+					response, close := dialog.Message(handle, command)
+					if response != "" {
+						loaded = true
+						view.Eval("window.render(" + response + ")")
+					}
+					if close {
+						postWindowMessage(handle, wmClose)
+					}
+				default:
+				}
+			}
+			return 0
+		case wmDialogTimeout:
+			if loaded {
+				return 0
+			}
+			fallthrough
+		case wmDialogFailure:
+			if dialog != nil {
+				failed = true
+				postQuitMessage.Call(0)
+				return 0
+			}
 		case wmSize:
 			if ready {
 				if wParam == 1 {
@@ -166,6 +218,9 @@ func nativeWindow(title, target, profile, path string) (err error) {
 				view.Focus()
 			}
 		case wmGetMinMaxInfo:
+			if dialog != nil {
+				break
+			}
 			limits := *(**minMaxInfo)(unsafe.Pointer(&lParam))
 			size := frame(minWidth, minHeight, dpiFor(handle))
 			limits.MinTrackSize = point{min(size.X, limits.MaxTrackSize.X), min(size.Y, limits.MaxTrackSize.Y)}
@@ -176,10 +231,12 @@ func nativeWindow(title, target, profile, path string) (err error) {
 				uintptr(suggested.Right-suggested.Left), uintptr(suggested.Bottom-suggested.Top), 0x0014)
 			return 0
 		case wmClose:
-			if !ready {
+			if !ready || (dialog != nil && dialog.Busy()) {
 				return 0
 			}
-			snapshot(handle).save(path)
+			if dialog == nil {
+				snapshot(handle).save(path)
+			}
 		case wmDestroy:
 			ready = false
 			view.ShuttingDown()
@@ -190,7 +247,7 @@ func nativeWindow(title, target, profile, path string) (err error) {
 		return result
 	})
 	cursor, _, _ := loadCursor.Call(0, 32512)
-	name, _ := windows.UTF16PtrFromString(className)
+	name, _ := windows.UTF16PtrFromString(class)
 	wc := windowClass{Procedure: proc, Instance: uintptr(module), Cursor: cursor, Background: 6, ClassName: name,
 		Icon: appIcon(module, 11), SmallIcon: appIcon(module, 49)}
 	wc.Size = uint32(unsafe.Sizeof(wc))
@@ -199,9 +256,9 @@ func nativeWindow(title, target, profile, path string) (err error) {
 	}
 	defer unregisterClass.Call(uintptr(unsafe.Pointer(name)), uintptr(module))
 
-	bounds := initialRect()
+	bounds := initialRect(int32(w), int32(h), style)
 	caption, _ := windows.UTF16PtrFromString(title)
-	handle, _, _ := createWindow.Call(0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(caption)), styleResizable,
+	handle, _, _ := createWindow.Call(0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(caption)), style,
 		uintptr(bounds.Left), uintptr(bounds.Top), uintptr(bounds.Right-bounds.Left), uintptr(bounds.Bottom-bounds.Top),
 		0, 0, uintptr(module), 0)
 	if handle == 0 {
@@ -212,7 +269,7 @@ func nativeWindow(title, target, profile, path string) (err error) {
 			destroyWindow.Call(handle)
 		}
 	}()
-	if !readBounds(path).restore(handle) {
+	if dialog != nil || !readBounds(path).restore(handle) {
 		showWindow.Call(handle, showNormal)
 	}
 	if !view.Embed(handle) {
@@ -228,11 +285,35 @@ func nativeWindow(title, target, profile, path string) (err error) {
 	ready = true
 	_ = view.Show()
 	view.Resize()
-	view.Navigate(target)
+	if dialog == nil {
+		view.Navigate(target)
+	} else {
+		view.ProcessFailedCallback = func(_ *edge.ICoreWebView2, _ *edge.ICoreWebView2ProcessFailedEventArgs) {
+			postWindowMessage(handle, wmDialogFailure)
+		}
+		view.MessageCallback = func(message string, _ *edge.ICoreWebView2, args *edge.ICoreWebView2WebMessageReceivedEventArgs) {
+			source, err := args.GetSource()
+			if err != nil || source != "about:blank" || len(message) > 128 {
+				return
+			}
+			// 系统选目录对话框必须离开 WebView2 回调后再打开，避免嵌套消息循环。
+			select {
+			case commands <- message:
+				postWindowMessage(handle, wmDialogMessage)
+			default:
+			}
+		}
+		timer := time.AfterFunc(20*time.Second, func() { postWindowMessage(handle, wmDialogTimeout) })
+		defer timer.Stop()
+		view.NavigateToString(dialog.HTML)
+	}
 	var next message
 	for {
 		got, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&next)), 0, 0, 0)
 		if int32(got) <= 0 {
+			if failed {
+				return noWebView
+			}
 			return nil
 		}
 		translateMessage.Call(uintptr(unsafe.Pointer(&next)))

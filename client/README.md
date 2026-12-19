@@ -35,18 +35,23 @@ node .\cloud\auth-worker\dev\server.ts
 .\client\scripts\build-installer.ps1
 ```
 
-这条命令会重新构建程序，支持同样的 `-Version` 和 `-AccountURL` 参数。若编译器没有加入 PATH 且不在默认安装目录，用 `-CompilerPath` 指定 `ISCC.exe`。产物在 `client\build\qmdj-<版本>-windows-amd64-setup.exe`。不传服务地址时生成的版本仍无法首次登录。构建脚本不会签名、发布或上传文件。
+这条命令会重新构建程序，支持同样的 `-Version` 和 `-AccountURL` 参数。若编译器没有加入 PATH 且不在默认安装目录，用 `-CompilerPath` 指定 `ISCC.exe`。产物在 `client\build\qmdj-setup-<版本>.exe`。不传服务地址时生成的版本仍无法首次登录。构建脚本不会签名、发布或上传文件。
 
-简体中文安装向导面向 Windows 10/11 x64。安装前请先关闭排盘程序。向导只为当前用户创建开始菜单快捷方式和卸载登记，不要求管理员权限。
+安装程序面向 Windows 10/11 x64，只为当前用户创建开始菜单快捷方式和卸载登记，无需管理员权限。首次安装可自定义位置，选择非空目录或盘符根目录时会追加一层 `QMDJ-paipan`。更新沿用原位置。同一版本可打开或重新安装，已装较新版本时只提供打开。
+
+安装窗口跟随系统深浅色，进度取自内置的 Inno Setup 安装日志。点“安装”或“更新”后会请求正在运行的客户端正常关闭，最多等 10 秒。退出超时可手动关闭客户端后重试。WebView2 不可用时改用简体中文 Inno 向导。可用 `--silent` 无窗口安装，用 `--update` 直接更新并在成功后打开客户端。两者可以组合使用。
 
 | 用途 | 路径 |
 | --- | --- |
 | 程序及卸载工具 | `%LOCALAPPDATA%\Programs\QMDJ-paipan` |
 | 登录状态、窗口设置和网页缓存 | `%LOCALAPPDATA%\QMDJ-paipan` |
+| 安装日志（保留最近 5 份） | `%LOCALAPPDATA%\QMDJ-paipan\setup` |
 
 可从 Windows 的“设置”→“应用”卸载。卸载保留用户数据。若不想保留登录状态，请先在应用内退出登录。
 
-打包完成后运行 `.\client\scripts\test-installer.ps1`，可用 `-CompilerPath` 指定编译器。测试以 `client\build\` 下独立目录替代程序目录和开始菜单，不创建卸载登记。它检查首次安装、覆盖安装、程序文件哈希、快捷方式及卸载后保留的模拟设置。
+打包完成后运行 `.\client\scripts\test-installer.ps1`，可用 `-CompilerPath` 指定编译器。测试在 `client\build\setup-test-<编号>\` 下使用独立的安装目录、开始菜单、应用标识和互斥量，不创建卸载登记。它经过同一套安装窗口程序，检查首次安装、覆盖、从 0.1.0 升级、自动打开测试程序、拒绝降级、中文及空格目录、失败重试、日志和卸载后保留的模拟登录与窗口设置。
+
+[安装窗口截图](screenshots/client-006/)覆盖全部八个画面，每个画面都有 100% 和 150% 缩放下的深浅两种配色。截图用模拟路径与版本展示更新前后的状态。
 
 简体中文翻译取自 [lg-monitor](https://github.com/LFenX/lg-monitor/blob/main/scripts/ChineseSimplified.isl)，按本机编译器的消息表调整并保留作者署名。体积、启动和内存对比见[实测记录](BENCHMARK.md)。
 
