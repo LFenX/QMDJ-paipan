@@ -66,11 +66,12 @@ test('each step in words ends where the chart does', () => {
   }
 })
 
-test('every page says itself in one sentence and every link leads to a page', () => {
-  const ids = pages.map((page) => page.id)
+test('every part says itself in one sentence and every link leads somewhere', () => {
+  const parts = pages.flatMap((page) => [page, ...(page.parts ?? [])])
+  const ids = parts.map((part) => part.id)
   assert.equal(new Set(ids).size, ids.length)
-  assert.equal(pages.filter((page) => page.n).length, STEPS.length)
-  for (const page of pages) assert.equal(page.one.match(/。/g).length <= 2 && page.one.endsWith('。'), true, page.id)
+  assert.equal(parts.filter((part) => part.n).length, STEPS.length)
+  for (const part of parts) assert.ok(part.one.endsWith('。') && part.one.match(/。/g).length <= 2, part.id)
   for (const [, id] of render().matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(id), id)
 })
 

@@ -1,22 +1,36 @@
-// One page at a time. Without scripts, and on paper, all pages follow one another.
+// One page at a time, with a table of contents that follows the reading position.
+// Without scripts, and on paper, all pages follow one another.
 {
+  const html = document.documentElement
   const pages = [...document.querySelectorAll('.page')]
   const menu = document.getElementById('menu')
-  const toggle = menu.querySelector('button')
+  const toggle = document.getElementById('toggle')
+  const links = [...menu.querySelectorAll('a')]
+  let page = pages[0]
   const open = (on) => { menu.classList.toggle('open', on); toggle.setAttribute('aria-expanded', on) }
-  const show = (id, focus) => {
-    const page = pages.find((p) => p.id === id) ?? pages[0]
-    pages.forEach((p) => p.classList.toggle('on', p === page))
-    menu.querySelectorAll('a').forEach((a) => {
-      if (a.hash === `#${page.id}`) a.setAttribute('aria-current', 'page')
-      else a.removeAttribute('aria-current')
+  const mark = () => {
+    const part = [...page.querySelectorAll('.part')].filter((p) => p.getBoundingClientRect().top < 140).at(-1)
+    const atEnd = scrollY > 0 && scrollY + innerHeight >= html.scrollHeight - 2
+    const id = ((atEnd && [...page.querySelectorAll('.part')].at(-1)) || part || page).id
+    links.forEach((a) => {
+      const now = a.hash === `#${id}`
+      if (now && !a.hasAttribute('aria-current')) a.scrollIntoView({ block: 'nearest' })
+      a.toggleAttribute('aria-current', now)
+      a.classList.toggle('within', !now && a.hash === `#${page.id}`)
     })
-    toggle.textContent = `目录，现在是：${page.dataset.title}`
+  }
+  const show = (id, focus) => {
+    const target = document.getElementById(id)?.closest('.page, .part') ?? pages[0]
+    page = target.closest('.page')
+    pages.forEach((p) => p.classList.toggle('on', p === page))
     open(false)
-    scrollTo(0, 0)
-    if (focus) page.querySelector('h1, h2').focus({ preventScroll: true })
+    if (target === page) scrollTo(0, 0)
+    else target.scrollIntoView()
+    if (focus) target.querySelector('h1, h2').focus({ preventScroll: true })
+    mark()
   }
   toggle.addEventListener('click', () => open(!menu.classList.contains('open')))
+  addEventListener('scroll', mark, { passive: true })
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a[href^="#"]')
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -25,6 +39,15 @@
     show(link.hash.slice(1), true)
   })
   addEventListener('popstate', () => show(location.hash.slice(1), true))
+
+  const theme = document.getElementById('theme')
+  const name = () => { theme.textContent = html.dataset.theme === 'dark' ? '浅色' : '深色'; theme.title = `切换到${theme.textContent}` }
+  theme.addEventListener('click', () => {
+    html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark'
+    try { localStorage.setItem('qmdj-guide-theme', html.dataset.theme) } catch { /* storage may be off */ }
+    name()
+  })
+  name()
   show(location.hash.slice(1))
 }
 

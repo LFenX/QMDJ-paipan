@@ -130,24 +130,24 @@ const stepPage = (n) => {
   ${LOOKUP[n]?.() ?? ''}`
 }
 
-/** Every page opens with one sentence that says the whole of it. */
-const PAGES = [
-  { id: 'home', group: '开始', title: '奇门遁甲排盘规则图解', nav: '从这里开始',
+/** Every part opens with one sentence that says the whole of it. */
+const PARTS = [
+  { id: 'home', title: '奇门遁甲排盘规则图解', nav: '从这里开始',
     one: '给一个时间，按九步依次做，就能手工排出和程序完全相同的盘。',
     body: () => `
   <div class="cols">
     <div>
       <p>从头到尾用同一个例子：<b>2025 年 7 月 27 日 12:00</b>，排出来就是这张盘，<b>阴遁 7 局丙午时</b>。谢维老师手写的示例也是这一局，可以直接对照。</p>
-      <p>第一次看，请先看“看懂一张盘”和“分清飞和转”，再从第 1 步往下做。每页底部有“下一页”。</p>
-      <p class="go"><a href="#read">先看懂一张盘</a><a href="#s1">直接看第 1 步</a></p>
+      <p>第一次看，请先看“先认识”那一页，再看“排盘九步”。左边的目录可以直接跳到任何一步。</p>
+      <p class="go"><a href="#know">先认识</a><a href="#steps">排盘九步</a></p>
     </div>
     ${figure(D.stage(sample, 10), '例子的完整结果。')}
   </div>
   <h3>九步一览</h3>
-  <p>前两步定出是几局，后七步把内容放进九宫。点步骤名进入那一页。</p>
+  <p>前两步定出是几局，后七步把内容放进九宫。点步骤名，直接跳到那一步。</p>
   ${table(['步骤', '一句话', '例子做完得到'], STEPS.map((s, i) => [`<a href="#s${i + 1}">${i + 1} ${s.name}</a>`, s.one, s.got(sample)]), 'overview')}` },
 
-  { id: 'read', group: '先认识', title: '看懂一张盘',
+  { id: 'read', page: 'know', title: '看懂一张盘',
     one: '一张盘有九个格子，每格叫一个宫；外圈每宫放五样内容，中间的中五只放两样。',
     body: () => `
   <div class="cols">
@@ -160,10 +160,10 @@ const PAGES = [
     <div class="figs">${figure(cellKey(), '左边是每样内容的位置，右边是例子里离九宫的实际内容。')}${figure(D.stage(sample, 10), '整张盘。')}</div>
   </div>` },
 
-  { id: 'walk', group: '先认识', title: '分清“飞”和“转”',
+  { id: 'walk', page: 'know', title: '分清“飞”和“转”',
     one: '放东西时，“下一个宫是哪个”只有两种算法：飞按宫号走，转沿外圈走。',
     body: () => `
-  <p>全部页面都一样：<b>看到蓝色就按飞，看到红色就按转</b>。图上圆圈里的数字是走的先后，这里从坎一出发；实际从哪个宫出发，每一步会写明。</p>
+  <p>处处都一样：<b>看到蓝色就按飞，看到紫红色就按转</b>。图上圆圈里的数字是走的先后，这里从坎一出发；实际从哪个宫出发，每一步会写明。</p>
   <div class="two">
     ${figure(D.route('飞：按宫号从一到九', [1, 2, 3, 4, 5, 6, 7, 8, 9], 'fei', { close: true }),
     `${FEI} 按<b>宫号</b>走，九个宫都走，包括中五。<br>宫号加 1：1、2、3……9，9 之后回到 1。<br>宫号减 1：9、8、7……1，1 之后回到 9。`)}
@@ -171,7 +171,7 @@ const PAGES = [
     `${ZHUAN} 沿<b>外圈</b>走，只走八个宫，不进中五。<br>顺时针：坎一、艮八、震三、巽四、离九、坤二、兑七、乾六，再回到坎一。<br>逆时针：把这个次序倒过来走。`)}
   </div>` },
 
-  { id: 'fixed', group: '先认识', title: '固定不变的配置',
+  { id: 'fixed', page: 'know', title: '固定不变的配置',
     one: '每个宫原本配一颗星、一扇门，几样东西各有固定次序，排任何一张盘都一样。',
     body: () => `
   <div class="cols">
@@ -185,9 +185,9 @@ const PAGES = [
   </div>
   <p>“值符星”是九星之一，“值符”是八神之一，是两样东西，不要混。</p>` },
 
-  ...STEPS.map((s, i) => ({ id: `s${i + 1}`, group: '排盘九步', n: i + 1, way: s.way, title: s.name, one: s.one, body: () => stepPage(i + 1) })),
+  ...STEPS.map((s, i) => ({ id: `s${i + 1}`, page: 'steps', n: i + 1, way: s.way, title: s.name, one: s.one, body: () => stepPage(i + 1) })),
 
-  { id: 'sum', group: '查阅', title: '九步总表',
+  { id: 'sum', title: '九步总表',
     one: '记不清某一步从哪起、往哪走，就查这张表。',
     body: () => table(['步骤', '走法', '从哪起', '阳遁', '阴遁', '碰到中五'], [
       ['1 查节气、日柱、时柱', '查表', '', '', '', ''],
@@ -201,7 +201,7 @@ const PAGES = [
       ['9 排八门', ZHUAN, '值使宫', '顺时针', '顺时针', '不放门'],
     ].map(([name, ...rest]) => [`<a href="#s${name[0]}">${name}</a>`, ...rest]), 'sum') },
 
-  { id: 'lead5', group: '特殊情况', title: '旬首宫是中五',
+  { id: 'lead5', page: 'cases', title: '旬首宫是中五',
     one: '天盘从坤二取，九星用中五的天禽，值使门用死门，并且从中五起走。',
     body: () => `
   <p>以<b>阴遁 7 局丙戌时</b>为例，地盘与前面的例子相同，只换了时柱。丙戌在甲申旬，旬首“甲申庚”在中五。</p>
@@ -212,12 +212,12 @@ const PAGES = [
         <li>第 7 步，九星：用<b>中五</b>的本位星天禽，放到离九。</li>
         <li>第 8 步，值使：固定用死门，<b>从中五起走</b>。丙戌走 2 步，中五、巽四、震三，停在震三。</li>
       </ul>
-      <p class="warn">值使<b>不是</b>从坤二起走。从坤二走会停在离九，那是错的。初稿写的是从坤二起飞，以这里为准。</p>
+      <p class="warn">值使<b>不是</b>从坤二起走。从坤二走会停在离九，那是错的。</p>
     </div>
     <div class="figs">${figure(D.stage(at('丙戌'), 8), '从中五起走 2 步，停在震三。')}${figure(finished(at('丙戌'), '阴遁7局丙戌时，完整的盘'), '阴遁 7 局丙戌时。')}</div>
   </div>` },
 
-  { id: 'target5', group: '特殊情况', title: '时干宫是中五',
+  { id: 'target5', page: 'cases', title: '时干宫是中五',
     one: '天盘和值符改放坤二，值符星照常放中五。',
     body: () => `
   <p>以<b>阴遁 7 局庚戌时</b>为例。时干是庚，“甲申庚”在中五；旬首“甲辰壬”在震三。</p>
@@ -233,7 +233,7 @@ const PAGES = [
     ${figure(finished(at('庚戌'), '阴遁7局庚戌时，完整的盘'), '阴遁 7 局庚戌时。值符在坤二，天冲在中五。')}
   </div>` },
 
-  { id: 'land5', group: '特殊情况', title: '值使停在中五',
+  { id: 'land5', page: 'cases', title: '值使停在中五',
     one: '中五不放门，所以值使门改放坤二，其余七门从坤二起顺时针排。',
     body: () => `
   <p>以<b>阴遁 7 局辛亥时</b>为例。旬首宫是震三，辛亥要走 7 步。</p>
@@ -247,7 +247,7 @@ const PAGES = [
     <div class="figs">${figure(D.stage(at('辛亥'), 8), '圆圈里是已经走了几步，从 0 开始。')}${figure(finished(at('辛亥'), '阴遁7局辛亥时，完整的盘'), '阴遁 7 局辛亥时。')}</div>
   </div>` },
 
-  { id: 'jia', group: '特殊情况', title: '时干是甲',
+  { id: 'jia', page: 'cases', title: '时干是甲',
     one: '时干宫就是旬首宫，走 0 步，所以天盘、九星、八门都留在原位。',
     body: () => `
   <p>以<b>阴遁 7 局甲辰时</b>为例。</p>
@@ -263,11 +263,11 @@ const PAGES = [
     ${figure(finished(at('甲辰'), '阴遁7局甲辰时，完整的盘'), '阴遁 7 局甲辰时。震三同时是旬首宫、时干宫和值使宫。')}
   </div>` },
 
-  { id: 'try', group: '查阅', title: '换个时间试试',
+  { id: 'try', title: '换个时间试试',
     one: '选一个公历日期和时间，九步会按这个时间重新排一遍，可以拿来核对自己手排的结果。',
     body: () => '<div id="app"><noscript>这一页需要浏览器允许运行脚本，其他各页不受影响。</noscript></div>' },
 
-  { id: 'more', group: '查阅', title: '常见疑问',
+  { id: 'more', title: '常见疑问',
     one: '农历、直接输入干支、年柱月柱这些不影响九步的问题，都放在这里。',
     body: () => `
   <h3>农历怎么排</h3>
@@ -277,36 +277,51 @@ const PAGES = [
   <p class="eg"><i>例子</i>2025 年 7 月 27 日在它之后 9339 天，9339 除以 60 余 39，从戊午往后数 39 个，就是丁酉。</p>
   <h3>直接输入干支怎么排</h3>
   <p>跳过第 1 步，用填入的<b>节气、日柱、时柱</b>从第 2 步做起。年柱和月柱只显示，不影响九宫。程序也不检查这几个干支能不能真的凑成同一天。</p>
-  <h3>为什么交节那天的盘可能和旧程序不同</h3>
-  <p>旧程序把交节那一整天都算新节气，现在精确到交节的那一分钟。只有交节当天、交节之前的时间会不同，其余时间完全相同。</p>
   <h3>不同时间排出同一张盘，是不是错了</h3>
   <p>不是。阴阳遁、局数、时柱一共有 2 × 9 × 60 = 1080 种组合，其中有些组合按规则排出来九宫内容完全相同，所以不同的盘是 1054 张。例如同一局的甲寅时和癸亥时总是同一张。要区分，就写全名，例如“阴遁 7 局丙午时”。</p>
   <h3>标题里的年柱和月柱怎么来</h3>
   <p>它们不影响九宫，只用于显示。<b>年柱</b>在立春的交节时刻换，不在正月初一换：公历年份减 4，除以 60 的余数，就是从甲子（算 0）起往后数几个；立春交节之前，用上一年的年份算。<b>月柱</b>在下表每个节气的交节时刻换，按年柱的第一个字查。</p>
   ${monthTable}
   <h3>适用范围</h3>
-  <p>公历 1900 年 2 月 1 日到 2100 年 12 月 31 日。按这里的规则算出的全部 1080 种组合，九宫与原程序逐格相同。</p>` },
+  <p>公历 1900 年 2 月 1 日到 2100 年 12 月 31 日。按这里的规则算出的全部 1080 种组合，九宫与程序逐格相同。</p>` },
 ]
-// Order in the menu and for the previous and next links.
-const GROUPS = ['开始', '先认识', '排盘九步', '特殊情况', '查阅']
-export const pages = GROUPS.flatMap((group) => PAGES.filter((page) => page.group === group))
+const partsOf = (id) => PARTS.filter((part) => part.page === id)
+const single = (id) => PARTS.find((part) => part.id === id)
+/** One page per kind of content, in reading order. */
+export const pages = [
+  single('home'),
+  { id: 'know', title: '先认识', one: '排盘之前，先看懂盘面、两种走法和固定不变的配置。', parts: partsOf('know') },
+  { id: 'steps', title: '排盘九步', one: '前两步定出是几局，后七步把内容放进九宫。', parts: partsOf('steps') },
+  { id: 'cases', title: '特殊情况', one: '碰到中五，或者时干是甲，照这里的例子做。', parts: partsOf('cases') },
+  single('sum'), single('try'), single('more'),
+]
 
-const menu = () => GROUPS.map((group) => `<div><b>${group}</b><ol>${pages.filter((p) => p.group === group)
-  .map((p) => `<li><a href="#${p.id}">${p.n ? `<span>${p.n}</span>` : ''}${p.nav ?? p.title}</a></li>`).join('')}</ol></div>`).join('')
-const label = (p) => `${p.n ? `第 ${p.n} 步 ` : ''}${p.nav ?? p.title}`
-const pageHtml = (p, i) => {
-  const [back, next] = [pages[i - 1], pages[i + 1]]
-  const tag = i ? 'h2' : 'h1'
-  return `
-<section class="page" id="${p.id}" data-title="${label(p)}">
-  <${tag} tabindex="-1">${p.n ? `<span class="n">第 ${p.n} 步</span>` : ''}${p.title}${WAY[p.way ?? '']}</${tag}>
+const label = (p) => p.nav ?? p.title
+const link = (p) => `<a href="#${p.id}">${p.n ? `<span>${p.n}</span>` : ''}${label(p)}</a>`
+const menu = () => `<ol>${pages.map((page) => `<li>${link(page)}${page.parts ? `<ol>${page.parts.map((part) => `<li>${link(part)}</li>`).join('')}</ol>` : ''}</li>`).join('')}</ol>`
+const partHtml = (p) => `
+  <section class="part" id="${p.id}" data-title="${p.n ? `第 ${p.n} 步 ` : ''}${p.title}">
+  <h2 tabindex="-1">${p.n ? `<span class="n">第 ${p.n} 步</span>` : ''}${p.title}${WAY[p.way ?? '']}</h2>
   <p class="one">${p.one}</p>
   ${p.body().trim()}
+  </section>`
+const pageHtml = (p, i) => {
+  const [back, next] = [pages[i - 1], pages[i + 1]]
+  return `
+<section class="page" id="${p.id}" data-title="${label(p)}">
+  <h1 tabindex="-1">${p.title}</h1>
+  ${p.parts ? `<p class="lead">${p.one}</p>${p.parts.map(partHtml).join('')}` : `<p class="one">${p.one}</p>\n  ${p.body().trim()}`}
   <nav class="turn" aria-label="翻页">${back ? `<a class="back" href="#${back.id}"><small>上一页</small>${label(back)}</a>` : ''}${next ? `<a class="next" href="#${next.id}"><small>下一页</small>${label(next)}</a>` : ''}</nav>
 </section>`
 }
+const mark = '<svg class="mark-logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9"/>' +
+  [0, 1, 2].flatMap((row) => [0, 1, 2].map((col) =>
+    `<rect x="${7 + col * 6.75}" y="${7 + row * 6.75}" width="4.5" height="4.5" rx="1" class="dot${(row + col) % 2 ? ' mid' : row === 1 && col === 1 ? ' on' : ''}"/>`)).join('') + '</svg>'
 const body = () => `
-<nav id="menu" aria-label="目录"><button type="button" aria-expanded="false" aria-controls="list">目录</button><div id="list">${menu()}</div></nav>
+<header id="bar"><button type="button" id="toggle" aria-expanded="false" aria-controls="menu">目录</button>
+<a class="brand" href="#home">${mark}奇门遁甲<small>排盘规则</small></a>
+<button type="button" id="theme">深色</button></header>
+<nav id="menu" aria-label="目录">${menu()}</nav>
 <main>${pages.map(pageHtml).join('\n')}
 </main>`
 
@@ -320,7 +335,11 @@ export const render = () => `<!DOCTYPE html>
 <style>
 ${read('style.css').trim()}
 </style>
-<script>document.documentElement.classList.add('paged')</script>
+<script>
+document.documentElement.classList.add('paged')
+if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark'
+try { document.documentElement.dataset.theme = localStorage.getItem('qmdj-guide-theme') ?? document.documentElement.dataset.theme ?? 'light' } catch { /* storage may be off */ }
+</script>
 </head>
 <body>
 <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
