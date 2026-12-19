@@ -507,8 +507,10 @@ def paipan_ganzhi(year: str, month: str, day: str, hour: str, jieqi: str) -> dic
 
 
 def paipan_now(now: _dt.datetime | None = None) -> dict:
-    """按本机当前时间排盘，本机应使用北京时间。"""
-    now = now or _dt.datetime.now()
+    """按当前的北京时间排盘，与本机时区无关。传入的 now 带时区时先换算，不带时区按北京时间。"""
+    now = now or _dt.datetime.now(_dt.timezone.utc)
+    if now.tzinfo:
+        now = now.astimezone(_dt.timezone(_dt.timedelta(hours=8)))
     return paipan_solar(now.year, now.month, now.day, now.hour, now.minute)
 
 

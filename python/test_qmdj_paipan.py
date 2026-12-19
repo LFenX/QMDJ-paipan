@@ -98,6 +98,12 @@ class CalendarTest(unittest.TestCase):
             again = q.paipan_ganzhi(*chart["pillars"].values(), chart["jieqi"])
             self.assertEqual((again["board_key"], again["palaces"]), (chart["board_key"], chart["palaces"]))
 
+    def test_now_is_beijing_time(self):
+        for zone, hour in ((0, 2), (-5, 21), (8, 10)):
+            day = 20 if hour == 21 else 21
+            now = dt.datetime(2025, 6, day, hour, 42, tzinfo=dt.timezone(dt.timedelta(hours=zone)))
+            self.assertEqual(q.paipan_now(now), q.paipan_solar(2025, 6, 21, 10, 42))
+
     def test_day_names(self):
         picked = [q._DAY_NAMES[d - 1] for d in (1, 10, 11, 19, 20, 21, 29, 30)]
         self.assertEqual(picked, ["初一", "初十", "十一", "十九", "二十", "廿一", "廿九", "三十"])
