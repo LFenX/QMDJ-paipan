@@ -32,9 +32,12 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions (expires_at);
 
 CREATE TABLE IF NOT EXISTS rate_limits (
   bucket     TEXT PRIMARY KEY NOT NULL,
   count      INTEGER NOT NULL,
   window_end INTEGER NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_limits_expiry ON rate_limits (window_end);

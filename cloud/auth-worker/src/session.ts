@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
+import { cleanup } from './cleanup.ts'
 import { hashPassword, randomToken, sha256Hex, verifyPassword } from './crypto.ts'
 import { limit } from './otp.ts'
 import type { Input, User } from './types.ts'
@@ -37,10 +38,11 @@ export async function issue(db: D1Database, user: User, remember: boolean, now: 
   const hash = await sha256Hex(token)
   const expires = now + (remember ? REMEMBER_TTL : SESSION_TTL)
   // 校验密码后可能刚发生重设，不能凭旧凭据再创建会话。
-  const result = await db.prepare(
+  const insert = db.prepare(
     `INSERT INTO sessions (token_hash, user_id, remember, last_seen, expires_at)
      SELECT ?, id, ?, ?, ? FROM users WHERE id = ? AND password_hash IS ?`,
-  ).bind(hash, Number(remember), now, expires, user.id, user.password_hash).run()
+  ).bind(hash, Number(remember), now, expires, user.id, user.password_hash)
+  const [result] = await db.batch([insert, ...cleanup(db, now)])
   if (!result.meta.changes) throw new RequestError(400, 'invalid_credentials', '账号状态已变更，请重新登录')
   return { token, ...profile(user, remember) }
 }
