@@ -1,13 +1,7 @@
-import type { Account } from '../api/types'
 import { Glyph } from '../components/Glyph'
 import { STRINGS } from '../strings'
 
-export interface PaipanPageProps {
-  account: Account | null
-  onGoLogin: () => void
-}
-
-export function PaipanPage({ account, onGoLogin }: PaipanPageProps) {
+export function PaipanPage() {
   return (
     <section className="qm-page" aria-labelledby="paipan-page-title">
       <div className="qm-page-head">
@@ -28,15 +22,6 @@ export function PaipanPage({ account, onGoLogin }: PaipanPageProps) {
         </div>
 
         <p className="qm-placeholder-body">{STRINGS.paipanPlaceholderCardDesc}</p>
-
-        {account && !account.signed_in && (
-          <div className="qm-note" data-tone="accent" role="status">
-            <span>{STRINGS.paipanPlaceholderSignedOutHint}</span>
-            <button type="button" className="qm-btn small primary" onClick={onGoLogin}>
-              {STRINGS.paipanPlaceholderGoLogin}
-            </button>
-          </div>
-        )}
 
         <div className="qm-placeholder-meta">
           <span className="qm-muted">巽四 · 离九 · 坤二 / 震三 · 中五 · 兑七 / 艮八 · 坎一 · 乾六</span>

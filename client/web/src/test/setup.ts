@@ -6,5 +6,6 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   sessionStorage.clear()
+  document.cookie = 'qmdj-theme=; path=/; max-age=0; SameSite=Strict'
   delete document.documentElement.dataset.theme
 })
