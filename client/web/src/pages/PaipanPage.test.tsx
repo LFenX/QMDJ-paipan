@@ -480,4 +480,63 @@ describe('PaipanPage interactions', () => {
     expect(screen.getByRole('listbox')).toHaveAttribute('data-placement', 'top')
     spy.mockRestore()
   })
+
+  it('opens FilterSelect as a bottom sheet dialog on phone widths with search filtering and zero native selects', async () => {
+    const user = userEvent.setup()
+    const origMatchMedia = window.matchMedia
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('559px'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }))
+
+    try {
+      const fetcher = vi.fn<typeof fetch>(async (input) => {
+        if (String(input) === '/api/calendar/now') {
+          return jsonResponse({
+            solar: { year: 2025, month: 8, day: 1, hour: 10, minute: 0 },
+            lunar: { year: 2025, month: 6, day: 8, is_leap_month: true, hour: 10, minute: 0 },
+            ganzhi: { year: '乙巳', month: '癸未', day: '壬寅', hour: '乙巳', jieqi: '大暑' },
+          })
+        }
+        return jsonResponse({ error: { code: 'not_found', message: '未找到' } }, 404)
+      })
+
+      const api = new ApiClient({ token: 'tok', fetcher })
+      const { container } = render(<PaipanPage api={api} />)
+
+      const yearCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })
+      await waitFor(() => {
+        expect(yearCombo).toHaveValue('2025')
+      })
+      expect(yearCombo).toHaveAttribute('readonly')
+      expect(container.querySelectorAll('select')).toHaveLength(0)
+
+      await user.click(yearCombo)
+      const dialog = screen.getByRole('dialog', { name: STRINGS.paipanSheetTitle(STRINGS.paipanFieldYear) })
+      expect(within(dialog).getByRole('listbox')).toHaveAttribute('data-presentation', 'sheet')
+
+      const searchInput = within(dialog).getByRole('searchbox')
+      await user.type(searchInput, '2024')
+      await user.click(within(dialog).getByRole('option', { name: '2024' }))
+      expect(yearCombo).toHaveValue('2024')
+      expect(screen.queryByRole('dialog')).toBeNull()
+
+      // Short list (month, 12 items) opens without forcing a search box and closes on Escape
+      await user.click(screen.getByRole('combobox', { name: STRINGS.paipanFieldMonth }))
+      const monthDialog = screen.getByRole('dialog', {
+        name: STRINGS.paipanSheetTitle(STRINGS.paipanFieldMonth),
+      })
+      expect(within(monthDialog).queryByRole('searchbox')).toBeNull()
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).toBeNull()
+    } finally {
+      window.matchMedia = origMatchMedia
+    }
+  })
 })
