@@ -260,43 +260,40 @@ export async function shrinkAvatar(file: File): Promise<string> {
   if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) {
     throw new Error(STRINGS.avatarErrFileType)
   }
+  // Load via data: URL rather than blob: so img-src 'self' data: CSP never blocks decoding.
+  const dataUrl = await readAsDataUrl(file)
   if (file.type === 'image/gif' && file.size <= 44 * 1024) {
-    return readAsDataUrl(file)
+    return dataUrl
   }
-  const url = URL.createObjectURL(file)
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const element = new Image()
-      element.onload = () => resolve(element)
-      element.onerror = () => reject(new Error(STRINGS.avatarErrFileDecode))
-      element.src = url
-    })
-    const side = Math.min(image.naturalWidth, image.naturalHeight)
-    if (!side) throw new Error(STRINGS.avatarErrFileDecode)
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 160
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error(STRINGS.avatarErrNoCanvas)
-    context.drawImage(
-      image,
-      (image.naturalWidth - side) / 2,
-      (image.naturalHeight - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      160,
-      160,
-    )
-    for (const quality of [0.86, 0.7, 0.5]) {
-      let result = canvas.toDataURL('image/webp', quality)
-      if (!result.startsWith('data:image/webp')) result = canvas.toDataURL('image/jpeg', quality)
-      if (result.length <= MAX_UPLOAD_DATA_URL_LEN) return result
-    }
-    throw new Error(STRINGS.avatarErrTooLarge)
-  } finally {
-    URL.revokeObjectURL(url)
+  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const element = new Image()
+    element.onload = () => resolve(element)
+    element.onerror = () => reject(new Error(STRINGS.avatarErrFileDecode))
+    element.src = dataUrl
+  })
+  const side = Math.min(image.naturalWidth, image.naturalHeight)
+  if (!side) throw new Error(STRINGS.avatarErrFileDecode)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 160
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error(STRINGS.avatarErrNoCanvas)
+  context.drawImage(
+    image,
+    (image.naturalWidth - side) / 2,
+    (image.naturalHeight - side) / 2,
+    side,
+    side,
+    0,
+    0,
+    160,
+    160,
+  )
+  for (const quality of [0.86, 0.7, 0.5]) {
+    let result = canvas.toDataURL('image/webp', quality)
+    if (!result.startsWith('data:image/webp')) result = canvas.toDataURL('image/jpeg', quality)
+    if (result.length <= MAX_UPLOAD_DATA_URL_LEN) return result
   }
+  throw new Error(STRINGS.avatarErrTooLarge)
 }
 
 export interface AvatarPickerProps {

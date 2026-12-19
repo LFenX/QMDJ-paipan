@@ -110,6 +110,57 @@ describe('Avatar helpers and rendering', () => {
     const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' })
     await expect(shrinkAvatar(badFile)).rejects.toThrow(STRINGS.avatarErrFileType)
   })
+
+  it('decodes uploaded images via data: URLs in shrinkAvatar without calling URL.createObjectURL', async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL')
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL')
+    const loadedSrcs: string[] = []
+    const OrigImage = window.Image
+
+    class MockImage {
+      naturalWidth = 320
+      naturalHeight = 240
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(value: string) {
+        loadedSrcs.push(value)
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+
+    const drawImage = vi.fn()
+    const getContextSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage,
+    } as unknown as CanvasRenderingContext2D)
+    const toDataUrlSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+      .mockReturnValue('data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=')
+
+    window.Image = MockImage as unknown as typeof Image
+    try {
+      const pngFile = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'a.png', { type: 'image/png' })
+      const largeGifBytes = new Uint8Array(46 * 1024)
+      largeGifBytes.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])
+      const largeGifFile = new File([largeGifBytes], 'big.gif', { type: 'image/gif' })
+
+      const outPng = await shrinkAvatar(pngFile)
+      const outGif = await shrinkAvatar(largeGifFile)
+
+      expect(outPng.startsWith('data:image/webp;base64,')).toBe(true)
+      expect(outGif.startsWith('data:image/webp;base64,')).toBe(true)
+      expect(loadedSrcs).toHaveLength(2)
+      expect(loadedSrcs[0].startsWith('data:image/png;base64,')).toBe(true)
+      expect(loadedSrcs[1].startsWith('data:image/gif;base64,')).toBe(true)
+      expect(createObjectUrlSpy).not.toHaveBeenCalled()
+      expect(revokeObjectUrlSpy).not.toHaveBeenCalled()
+    } finally {
+      window.Image = OrigImage
+      getContextSpy.mockRestore()
+      toDataUrlSpy.mockRestore()
+      createObjectUrlSpy.mockRestore()
+      revokeObjectUrlSpy.mockRestore()
+    }
+  })
 })
 
 describe('AvatarPicker interactions', () => {
