@@ -4,7 +4,18 @@
 
 ## 安装包转发
 
-`GET /download/vX.Y.Z` 无需登录，按正式版号从本仓库 GitHub Release 流式转发 `qmdj-setup-X.Y.Z.exe`，不读取账号和数据库。非法版本、附加参数和缺失文件返回 404，转发失败返回 502。客户端直接向 GitHub 获取校验清单。
+以下接口无需登录，只访问本仓库的 GitHub Release，不读取账号和数据库。版本号只接受正式版 `X.Y.Z`，不接受查询参数。非法路径、方法、版本和缺失文件返回 404，转发故障返回 502。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/download/latest` | 从 GitHub 的跳转目标读取最新正式版，返回 `{"version":"X.Y.Z"}`，没有正式版时返回 `{"version":""}` |
+| GET、HEAD | `/download/vX.Y.Z` | 流式下载 `qmdj-setup-X.Y.Z.exe` 或查询大小 |
+| GET、HEAD | `/download/android/vX.Y.Z` | 流式下载 `qmdj-android-X.Y.Z.apk` 或查询大小 |
+| GET | `/download/vX.Y.Z/SHA256SUMS` | 转发对应版本的校验清单，最多 64 KB |
+
+上游明确返回安装包缺失时，404 响应包含 `X-QMDJ-Asset: missing`。安卓客户端会再直连确认，无法直连时才采信标记。旧版 Worker 不认识新路径产生的 404 不含此标记。
+
+客户端优先直连 GitHub 获取校验清单。若无法直连，安装包和校验清单可能都由本服务提供，无法独立核对转发内容。安卓还会核对安装包签名。详见[客户端更新说明](../../client/README.md#版本与更新)。
 
 在此目录用 `wrangler dev --local --config wrangler.toml` 验证。没有对应 Release 时，有效版本也应返回 404。测试不需要真实的 D1 或邮件配置。
 

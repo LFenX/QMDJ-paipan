@@ -35,7 +35,11 @@ func TestRestartReusesOnlyVerifiedInstaller(t *testing.T) {
 			var checks atomic.Int32
 			m.source.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
 				if strings.HasSuffix(r.URL.Path, "SHA256SUMS") {
-					if r.URL.String() != downloadURL("0.2.0")+"SHA256SUMS" {
+					want := downloadURL("0.2.0") + "SHA256SUMS"
+					if checks.Load() == 1 && mode == "offline" {
+						want = proxyRoot + "v0.2.0/SHA256SUMS"
+					}
+					if r.URL.String() != want {
 						t.Error("untrusted checksum URL")
 					}
 					checks.Add(1)
@@ -51,7 +55,11 @@ func TestRestartReusesOnlyVerifiedInstaller(t *testing.T) {
 				want = "ready"
 			}
 			st := waitFor(t, m, want)
-			if checks.Load() != 1 || st.Version != "0.2.0" || st.Size != 5 || (mode == "match" && st.Done != 5) {
+			wantChecks := int32(1)
+			if mode == "offline" {
+				wantChecks = 2
+			}
+			if checks.Load() != wantChecks || st.Version != "0.2.0" || st.Size != 5 || (mode == "match" && st.Done != 5) {
 				t.Fatal(st, checks.Load())
 			}
 			for _, name := range []string{"qmdj-setup-0.1.0-17.exe", "qmdj-setup-0.0.9-18.exe", "qmdj-setup-0.2.0-19.part"} {

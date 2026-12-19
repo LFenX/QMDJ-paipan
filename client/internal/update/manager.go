@@ -283,7 +283,7 @@ func (m *Manager) check(background bool) {
 
 func (m *Manager) inspect(ctx context.Context, v string, size int64) (installer, int64) {
 	if paths := m.source.pkg.candidates(m.dir, v); len(paths) > 0 {
-		// 本地文件名不是可信来源，重开后必须重新取得 GitHub 校验值。
+		// 本地文件名不是可信来源，重开后必须重新取得发布清单并校验。
 		if sum, err := m.source.checksum(ctx, v); err == nil {
 			if cached := reuse(ctx, paths, v, sum); cached.path != "" && m.validatePackage(cached) == nil {
 				return cached, cached.size

@@ -34,7 +34,7 @@ func fixture(t *testing.T, onFile func(*http.Request, string) *http.Response) (*
 			return redirect(r, page(version)), nil
 		case downloadURL(version) + "SHA256SUMS":
 			return reply(r, hash(version)+"  "+asset(version), 200), nil
-		case proxy + version, downloadURL(version) + asset(version):
+		case windowsPackage.relay + version, downloadURL(version) + asset(version):
 			if r.Method == http.MethodHead {
 				return reply(r, version, 200), nil
 			}

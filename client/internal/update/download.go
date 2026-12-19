@@ -32,21 +32,23 @@ func (s source) download(ctx context.Context, dir, version, want string, progres
 		return "", errWrite
 	}
 	var err error
-	urls := []string{downloadURL(version) + s.pkg.name(version)}
-	// 现有转发端点只提供 Windows 安装包。
-	if s.pkg == windowsPackage {
-		urls = append([]string{proxy + version}, urls...)
-	}
+	var mismatch bool
+	urls := []string{s.pkg.relay + version, downloadURL(version) + s.pkg.name(version)}
 	for _, url := range urls {
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
 		var file string
 		file, err = s.transfer(ctx, url, dir, version, want, progress)
-		// transfer 返回前已删除不合格的临时文件，直连时仍使用同一份 GitHub 校验值。
+		// 直连前必须删除不合格的临时文件，两次下载都要符合原先取得的校验值。
 		if err == nil || errors.Is(err, errWrite) {
 			return file, err
 		}
+		mismatch = mismatch || errors.Is(err, errHash)
+	}
+	// 转发来的包校验失败后，如果又无法直连，仍应明确提示校验失败。
+	if mismatch && ctx.Err() == nil {
+		return "", errHash
 	}
 	return "", err
 }
@@ -54,7 +56,8 @@ func (s source) download(ctx context.Context, dir, version, want string, progres
 func (s source) transfer(ctx context.Context, url, dir, version, want string, progress report) (string, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	timer := time.AfterFunc(s.stall, func() { cancel(errStalled) })
+	// 首批数据迟迟不到时尽快换源，开始传输后仍按连续无进展时间判断。
+	timer := time.AfterFunc(min(s.stall, 5*time.Second), func() { cancel(errStalled) })
 	defer timer.Stop()
 	interrupted := func() error {
 		if cause := context.Cause(ctx); cause != nil {

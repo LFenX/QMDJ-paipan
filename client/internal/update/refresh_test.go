@@ -171,7 +171,7 @@ func TestOfflineDownloadCompletionAndApply(t *testing.T) {
 			m.start = func(string) error { starts.Add(1); return nil }
 			m.Action("download")
 			m.pending.Wait()
-			if st := m.Status(); st.State != "ready" || queries.Load() != 2 {
+			if st := m.Status(); st.State != "ready" || queries.Load() != 4 {
 				t.Fatal(st, queries.Load())
 			}
 			path := m.ready.path
@@ -182,7 +182,7 @@ func TestOfflineDownloadCompletionAndApply(t *testing.T) {
 			}
 			m.Action("apply")
 			m.pending.Wait()
-			if sums.Load() != 1 || queries.Load() != 3 {
+			if sums.Load() != 1 || queries.Load() != 6 {
 				t.Fatal(sums.Load(), queries.Load())
 			}
 			if corrupt {
