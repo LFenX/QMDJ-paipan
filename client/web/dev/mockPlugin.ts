@@ -1,0 +1,291 @@
+import { spawn } from 'node:child_process'
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { resolve } from 'node:path'
+import type { Plugin } from 'vite'
+import { CalendarMockError, getCalendarNow, getLunarYear } from './calendar.ts'
+import { MockAccountService } from './mockAccount.ts'
+import type { DevConfigPatch } from './mockAccount.ts'
+
+const DEFAULT_DEV_TOKEN = 'dev-token'
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body)
+  res.statusCode = status
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.setHeader('Cache-Control', 'no-store')
+  res.end(payload)
+}
+
+async function readBody(req: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
+function parseJsonObject(raw: Buffer): { value?: Record<string, unknown>; error?: string } {
+  if (raw.length === 0) return { value: {} }
+  try {
+    const parsed: unknown = JSON.parse(raw.toString('utf-8'))
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return { error: '请求体必须是 JSON 对象' }
+    }
+    return { value: parsed as Record<string, unknown> }
+  } catch {
+    return { error: '请求体不是合法的 JSON' }
+  }
+}
+
+class PythonPaipanProxy {
+  private child: ChildProcessWithoutNullStreams | null = null
+  private originPromise: Promise<string> | null = null
+
+  private resolveExternalUrl(): string | null {
+    const configured = process.env.QMDJ_PAIPAN_URL?.trim()
+    return configured ? configured.replace(/\/+$/, '') : null
+  }
+
+  private async ensureOrigin(): Promise<string> {
+    const external = this.resolveExternalUrl()
+    if (external) return external
+    if (this.originPromise) return this.originPromise
+
+    this.originPromise = new Promise<string>((resolveOrigin, rejectOrigin) => {
+      const scriptPath = resolve(import.meta.dirname, '../../../python/qmdj_paipan.py')
+      const pythonBin = process.env.PYTHON || 'python'
+      const proc = spawn(pythonBin, [scriptPath, 'serve', '--host', '127.0.0.1', '--port', '0'], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+      this.child = proc
+
+      let stdoutBuf = ''
+      let stderrBuf = ''
+      let settled = false
+
+      const timer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        this.stop()
+        rejectOrigin(new Error('启动 Python 排盘服务超时'))
+      }, 10_000)
+
+      proc.stdout.setEncoding('utf-8')
+      proc.stdout.on('data', (chunk: string) => {
+        stdoutBuf += chunk
+        const match = stdoutBuf.match(/http:\/\/127\.0\.0\.1:\d+/)
+        if (match && !settled) {
+          settled = true
+          clearTimeout(timer)
+          resolveOrigin(match[0])
+        }
+      })
+
+      proc.stderr.setEncoding('utf-8')
+      proc.stderr.on('data', (chunk: string) => {
+        stderrBuf += chunk
+      })
+
+      proc.once('exit', (code) => {
+        this.child = null
+        this.originPromise = null
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          rejectOrigin(new Error(`Python 排盘服务已退出（code=${code}）：${stderrBuf.trim()}`))
+        }
+      })
+
+      proc.once('error', (err) => {
+        this.child = null
+        this.originPromise = null
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          rejectOrigin(err)
+        }
+      })
+    })
+
+    return this.originPromise
+  }
+
+  async forward(req: IncomingMessage, res: ServerResponse, rawBody: Buffer): Promise<void> {
+    try {
+      const origin = await this.ensureOrigin()
+      const targetUrl = `${origin}${req.url || ''}`
+      const method = req.method || 'GET'
+      const upstream = await fetch(targetUrl, {
+        method,
+        headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+        body: method === 'POST' ? new Uint8Array(rawBody) : undefined,
+      })
+      const text = await upstream.text()
+      res.statusCode = upstream.status
+      res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-store')
+      res.end(text)
+    } catch {
+      sendJson(res, 502, {
+        error: { code: 'network_error', message: '无法连接开发用 Python 排盘服务' },
+      })
+    }
+  }
+
+  stop(): void {
+    if (this.child && !this.child.killed) {
+      this.child.kill()
+    }
+    this.child = null
+    this.originPromise = null
+  }
+}
+
+export function createDevMockPlugin(): Plugin {
+  const expectedToken = process.env.QMDJ_DEV_TOKEN?.trim() || DEFAULT_DEV_TOKEN
+  const accountService = new MockAccountService({
+    signedIn: process.env.QMDJ_MOCK_SIGNED_OUT !== '1',
+    configured: process.env.QMDJ_MOCK_UNCONFIGURED !== '1',
+    offline: process.env.QMDJ_MOCK_OFFLINE === '1',
+  })
+  const paipanProxy = new PythonPaipanProxy()
+
+  return {
+    name: 'qmdj-dev-mock-api',
+    // Strictly serve-only so mock endpoints and calendar/account fixtures never enter dist/.
+    apply: 'serve',
+    configureServer(server) {
+      const cleanup = () => paipanProxy.stop()
+      server.httpServer?.once('close', cleanup)
+      process.once('exit', cleanup)
+
+      server.middlewares.use(async (req, res, next) => {
+        const rawUrl = req.url || '/'
+        if (!rawUrl.startsWith('/api/')) {
+          next()
+          return
+        }
+
+        const parsedUrl = new URL(rawUrl, 'http://127.0.0.1')
+        const pathname = parsedUrl.pathname
+        const method = (req.method || 'GET').toUpperCase()
+
+        if (pathname === '/api/__dev/config' && method === 'POST') {
+          const parsed = parseJsonObject(await readBody(req))
+          if (parsed.error || !parsed.value) {
+            sendJson(res, 400, { error: { code: 'bad_request', message: parsed.error } })
+            return
+          }
+          sendJson(res, 200, accountService.applyDevConfig(parsed.value as DevConfigPatch))
+          return
+        }
+
+        const auth = req.headers.authorization || ''
+        if (auth !== `Bearer ${expectedToken}`) {
+          sendJson(res, 401, {
+            error: { code: 'bad_token', message: '启动令牌无效，请重新打开程序' },
+          })
+          return
+        }
+
+        if (pathname === '/api/app' && method === 'GET') {
+          sendJson(res, 200, accountService.getApp())
+          return
+        }
+
+        if (pathname === '/api/account' && method === 'GET') {
+          sendJson(res, 200, accountService.getAccount())
+          return
+        }
+
+        if (pathname.startsWith('/api/account/') && method === 'POST') {
+          const parsed = parseJsonObject(await readBody(req))
+          if (parsed.error || !parsed.value) {
+            sendJson(res, 400, { error: { code: 'bad_request', message: parsed.error } })
+            return
+          }
+          const body = parsed.value
+          if (pathname === '/api/account/code') {
+            const out = accountService.sendCode(body)
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (pathname === '/api/account/register') {
+            const out = accountService.register(body)
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (pathname === '/api/account/login/code') {
+            const out = accountService.loginWithCode(body)
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (pathname === '/api/account/login/password') {
+            const out = accountService.loginWithPassword(body)
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (pathname === '/api/account/password/reset') {
+            const out = accountService.resetPassword(body)
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (pathname === '/api/account/password') {
+            const out = accountService.updatePassword(body)
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (pathname === '/api/account/logout') {
+            const out = accountService.logout()
+            sendJson(res, out.status, out.body)
+            return
+          }
+        }
+
+        if (pathname === '/api/calendar/lunar-year' && method === 'GET') {
+          const yearParam = parsedUrl.searchParams.get('year') || ''
+          if (!/^\d{4}$/.test(yearParam)) {
+            sendJson(res, 400, { error: { code: 'bad_request', message: '年份参数无效' } })
+            return
+          }
+          try {
+            sendJson(res, 200, getLunarYear(Number(yearParam)))
+          } catch (err) {
+            if (err instanceof CalendarMockError) {
+              sendJson(res, 400, { error: { code: err.code, message: err.message } })
+              return
+            }
+            sendJson(res, 500, { error: { code: 'bad_request', message: '历表读取失败' } })
+          }
+          return
+        }
+
+        if (pathname === '/api/calendar/now' && method === 'GET') {
+          try {
+            sendJson(res, 200, getCalendarNow())
+          } catch (err) {
+            if (err instanceof CalendarMockError) {
+              sendJson(res, 400, { error: { code: err.code, message: err.message } })
+              return
+            }
+            sendJson(res, 500, { error: { code: 'bad_request', message: '获取当前时间失败' } })
+          }
+          return
+        }
+
+        if (pathname.startsWith('/api/paipan/')) {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录账号' } })
+            return
+          }
+          const rawBody = method === 'POST' ? await readBody(req) : Buffer.alloc(0)
+          await paipanProxy.forward(req, res, rawBody)
+          return
+        }
+
+        sendJson(res, 404, { error: { code: 'not_found', message: '没有这个接口' } })
+      })
+    },
+  }
+}
