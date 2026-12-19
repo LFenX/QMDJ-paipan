@@ -4,8 +4,7 @@ import type { Palace, PaipanChart, SolarInput } from '../api/types'
 import { PALACE_GRID_ORDER, PALACE_NAMES_BY_NUMBER } from '../paipan/constants'
 import { STRINGS } from '../strings'
 
-export interface PaipanBoardProps {
-  chart: PaipanChart | null
+export interface PaipanBoardNoticesProps {
   stale: boolean
   submitting?: boolean
   error?: string
@@ -13,6 +12,10 @@ export interface PaipanBoardProps {
   onRefreshStale?: () => void
   onDismissError?: () => void
   onDismissLunarNotice?: () => void
+}
+
+export interface PaipanBoardProps extends PaipanBoardNoticesProps {
+  chart: PaipanChart | null
 }
 
 function formatSolarEcho(solar: SolarInput): string {
@@ -206,7 +209,7 @@ function PalaceCell({ palace, isZhifu }: { palace: Palace; isZhifu: boolean }) {
   )
 }
 
-export function PaipanBoard({
+export function PaipanBoardGrid({
   chart,
   stale,
   submitting = false,
@@ -217,16 +220,96 @@ export function PaipanBoard({
   onDismissLunarNotice,
 }: PaipanBoardProps) {
   const byNumber = chart ? new Map<number, Palace>(chart.palaces.map((p) => [p.number, p])) : null
-  const solarEcho = chart?.solar ? formatSolarEcho(chart.solar) : null
-  const yearType = chart ? extractYearType(chart.header) : null
-  const zodiac = chart?.lunar?.zodiac || ''
-  const zodiacLine = zodiac && yearType ? `属${zodiac}，${yearType}` : zodiac ? `属${zodiac}` : yearType || ''
-  const hasEcho = Boolean(solarEcho || chart?.lunar?.text || zodiacLine)
   const hasOverlayNotice = Boolean(error || lunarNotice || stale)
 
   return (
-    <div className="qm-result-wrap" data-stale={stale ? 'true' : undefined}>
-      <dl className="qm-info">
+    <div className="qm-board-stage" data-stale={stale ? 'true' : undefined}>
+      <div
+        className="qm-board"
+        role="region"
+        aria-label={STRINGS.paipanBoardAria}
+        data-empty={chart ? undefined : 'true'}
+      >
+        {PALACE_GRID_ORDER.map((num) => {
+          const palace = byNumber?.get(num)
+          if (!chart || !palace) {
+            return (
+              <EmptyPalaceCell
+                key={num}
+                number={num}
+                name={PALACE_NAMES_BY_NUMBER[num]}
+              />
+            )
+          }
+          return (
+            <PalaceCell
+              key={palace.number}
+              palace={palace}
+              isZhifu={palace.palace === chart.zhifu.palace}
+            />
+          )
+        })}
+      </div>
+
+      {hasOverlayNotice && (
+        <div className="qm-board-notices">
+          {error && (
+            <div className="qm-board-notice is-down" role="alert">
+              <span>{error}</span>
+              {onDismissError && (
+                <button
+                  type="button"
+                  className="qm-notice-close"
+                  aria-label={STRINGS.paipanDismissNotice}
+                  onClick={onDismissError}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+
+          {lunarNotice && (
+            <div className="qm-board-notice is-accent" role="status">
+              <span>{lunarNotice}</span>
+              {onDismissLunarNotice && (
+                <button
+                  type="button"
+                  className="qm-notice-close"
+                  aria-label={STRINGS.paipanDismissNotice}
+                  onClick={onDismissLunarNotice}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+
+          {stale && (
+            <div className="qm-board-notice is-warn" role="status">
+              <span>{STRINGS.paipanStaleNotice}</span>
+              {onRefreshStale && (
+                <button
+                  type="button"
+                  className="qm-btn small primary"
+                  disabled={submitting}
+                  onClick={onRefreshStale}
+                >
+                  {STRINGS.paipanStaleAction}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function PaipanInfoCard({ chart, stale = false }: { chart: PaipanChart | null; stale?: boolean }) {
+  return (
+    <dl className="qm-info" data-stale={stale ? 'true' : undefined}>
+      <div className="qm-info-inner">
         <div className="qm-pillars">
           <div className="qm-pillar">
             <dt>{STRINGS.paipanPillarYear}</dt>
@@ -296,116 +379,62 @@ export function PaipanBoard({
             </dd>
           </div>
         </div>
-      </dl>
+      </div>
+    </dl>
+  )
+}
 
-      <div className="qm-board-stage">
-        <div
-          className="qm-board"
-          role="region"
-          aria-label={STRINGS.paipanBoardAria}
-          data-empty={chart ? undefined : 'true'}
-        >
-          {PALACE_GRID_ORDER.map((num) => {
-            const palace = byNumber?.get(num)
-            if (!chart || !palace) {
-              return (
-                <EmptyPalaceCell
-                  key={num}
-                  number={num}
-                  name={PALACE_NAMES_BY_NUMBER[num]}
-                />
-              )
-            }
-            return (
-              <PalaceCell
-                key={palace.number}
-                palace={palace}
-                isZhifu={palace.palace === chart.zhifu.palace}
-              />
-            )
-          })}
-        </div>
+export function PaipanLegend() {
+  return (
+    <div className="qm-legend" aria-label={STRINGS.paipanLegendAria}>
+      <span className="is-god">{STRINGS.paipanLegendGod}</span>
+      <span className="is-star">{STRINGS.paipanLegendStar}</span>
+      <span className="is-heaven">{STRINGS.paipanLegendHeaven}</span>
+      <span className="is-earth">{STRINGS.paipanLegendEarth}</span>
+      <span className="is-door">{STRINGS.paipanLegendDoor}</span>
+    </div>
+  )
+}
 
-        {hasOverlayNotice && (
-          <div className="qm-board-notices">
-            {error && (
-              <div className="qm-board-notice is-down" role="alert">
-                <span>{error}</span>
-                {onDismissError && (
-                  <button
-                    type="button"
-                    className="qm-notice-close"
-                    aria-label={STRINGS.paipanDismissNotice}
-                    onClick={onDismissError}
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            )}
+export function PaipanFootRow({ chart }: { chart: PaipanChart | null }) {
+  const solarEcho = chart?.solar ? formatSolarEcho(chart.solar) : null
+  const yearType = chart ? extractYearType(chart.header) : null
+  const zodiac = chart?.lunar?.zodiac || ''
+  const zodiacLine = zodiac && yearType ? `属${zodiac}，${yearType}` : zodiac ? `属${zodiac}` : yearType || ''
+  const hasEcho = Boolean(solarEcho || chart?.lunar?.text || zodiacLine)
 
-            {lunarNotice && (
-              <div className="qm-board-notice is-accent" role="status">
-                <span>{lunarNotice}</span>
-                {onDismissLunarNotice && (
-                  <button
-                    type="button"
-                    className="qm-notice-close"
-                    aria-label={STRINGS.paipanDismissNotice}
-                    onClick={onDismissLunarNotice}
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            )}
-
-            {stale && (
-              <div className="qm-board-notice is-warn" role="status">
-                <span>{STRINGS.paipanStaleNotice}</span>
-                {onRefreshStale && (
-                  <button
-                    type="button"
-                    className="qm-btn small primary"
-                    disabled={submitting}
-                    onClick={onRefreshStale}
-                  >
-                    {STRINGS.paipanStaleAction}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
+  return (
+    <div className="qm-foot-row">
+      <div className="qm-echo" aria-hidden={!hasEcho || undefined}>
+        {solarEcho && (
+          <span>
+            {STRINGS.paipanSummarySolar} <b>{solarEcho}</b>
+          </span>
+        )}
+        {chart?.lunar?.text && (
+          <span>
+            {STRINGS.paipanSummaryLunar} <b>{chart.lunar.text}</b>
+          </span>
+        )}
+        {zodiacLine && (
+          <span>
+            <b>{zodiacLine}</b>
+          </span>
         )}
       </div>
+      {/* Right-hand corner slot reserved for the API service toggle (ui-008). */}
+      <div className="qm-api-slot" aria-hidden="true" />
+    </div>
+  )
+}
 
-      <div className="qm-foot-row">
-        <div className="qm-echo" aria-hidden={!hasEcho || undefined}>
-          {solarEcho && (
-            <span>
-              {STRINGS.paipanSummarySolar} <b>{solarEcho}</b>
-            </span>
-          )}
-          {chart?.lunar?.text && (
-            <span>
-              {STRINGS.paipanSummaryLunar} <b>{chart.lunar.text}</b>
-            </span>
-          )}
-          {zodiacLine && (
-            <span>
-              <b>{zodiacLine}</b>
-            </span>
-          )}
-        </div>
-
-        <div className="qm-legend" aria-label={STRINGS.paipanLegendAria}>
-          <span className="is-god">{STRINGS.paipanLegendGod}</span>
-          <span className="is-star">{STRINGS.paipanLegendStar}</span>
-          <span className="is-heaven">{STRINGS.paipanLegendHeaven}</span>
-          <span className="is-earth">{STRINGS.paipanLegendEarth}</span>
-          <span className="is-door">{STRINGS.paipanLegendDoor}</span>
-        </div>
-      </div>
+export function PaipanBoard(props: PaipanBoardProps) {
+  return (
+    <div className="qm-result-wrap" data-stale={props.stale ? 'true' : undefined}>
+      <PaipanBoardGrid {...props} />
+      <PaipanInfoCard chart={props.chart} stale={props.stale} />
+      <PaipanLegend />
+      <PaipanFootRow chart={props.chart} />
     </div>
   )
 }

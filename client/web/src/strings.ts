@@ -82,6 +82,7 @@ export const STRINGS = {
 
   // Paipan page (ui-003 / ui-005)
   paipanPageTitle: '奇门排盘',
+  paipanSideAria: '时间和结果',
   paipanClockLabel: '当前时间',
   paipanClockAria: '当前北京时间',
   paipanModesAria: '输入方式切换',

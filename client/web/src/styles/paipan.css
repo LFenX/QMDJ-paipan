@@ -21,506 +21,37 @@
   --qm-ink: #e9e7df;
 }
 
-/* Single centered vertical column; board side takes min(column width, remaining viewport height). */
+/*
+ * Two-column full-viewport layout: flush full-height square nine-palace board on the left,
+ * all controls, adaptive result card, legend, and footer echo in the right column.
+ */
 .qm-paipan-page {
-  width: min(860px, calc(100% - 32px));
-  margin: 0 auto;
-  padding: 10px 0;
+  height: calc(100dvh - var(--topbar-h));
   display: grid;
-  gap: 10px;
-  justify-items: center;
-}
-
-.qm-paipan-form,
-.qm-result-wrap {
-  width: 100%;
-  display: grid;
-  gap: 10px;
-  justify-items: center;
-}
-
-/* ---------- Row 1: Tool Row ---------- */
-.qm-tools {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr);
   min-width: 0;
 }
 
-.qm-clock {
-  margin-right: auto;
-  display: inline-flex;
-  align-items: baseline;
-  font: 600 14px/1.3 var(--mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-  white-space: nowrap;
-}
-
-.qm-clock small {
-  font: 400 12px/1.3 var(--sans);
-  color: var(--muted);
-  margin-right: 6px;
-}
-
-.qm-mode-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--fill);
-  flex: none;
-}
-
-.qm-mode-tabs button {
-  height: 26px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--muted);
-  font: 500 13px/1 var(--sans);
-  white-space: nowrap;
-  transition:
-    background-color 0.14s ease,
-    color 0.14s ease,
-    box-shadow 0.14s ease;
-}
-
-.qm-mode-tabs button:hover:not([aria-selected='true']) {
-  color: var(--text);
-}
-
-.qm-mode-tabs button[aria-selected='true'] {
-  background: var(--card);
-  color: var(--text);
-  font-weight: 600;
-  box-shadow:
-    0 0 0 1px var(--line),
-    var(--shadow);
-}
-
-:root[data-theme='dark'] .qm-mode-tabs button[aria-selected='true'] {
-  background: var(--raised);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 7%),
-    0 0 0 1px color-mix(in srgb, var(--line-2) 60%, transparent);
-}
-
-.qm-tool-btn {
-  height: 34px;
-  padding: 0 13px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 500;
-  flex: none;
-}
-
-.qm-go-btn {
-  background: var(--accent-2);
-  border-color: transparent;
-  color: #ffffff;
-  font-weight: 650;
-  padding: 0 20px;
-  box-shadow: 0 1px 2px rgb(201 100 66 / 24%);
-}
-
-.qm-go-btn:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: transparent;
-  color: #ffffff;
-}
-
-:root[data-theme='dark'] .qm-go-btn {
-  background: var(--accent-2);
-  color: #1c1c1a;
-}
-
-:root[data-theme='dark'] .qm-go-btn:hover:not(:disabled) {
-  background: var(--accent);
-  color: #1c1c1a;
-}
-
-/* ---------- Row 2: Five ‹ Value › Fields ---------- */
-.qm-fields {
-  position: relative;
-  z-index: 30;
-  width: 100%;
-  display: grid;
-  grid-template-columns: 1.25fr 1fr 1fr 1fr 1fr;
-  gap: 12px;
-}
-
-.qm-fields.is-lunar {
-  grid-template-columns: 1.18fr 1.14fr 1.04fr 0.84fr 0.84fr;
-}
-
-.qm-field {
-  position: relative;
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) 26px auto;
-  align-items: center;
-  min-width: 0;
-}
-
-.qm-field-step {
-  height: 36px;
-  padding: 0;
-  border: 1px solid var(--line-2);
-  background: var(--card);
-  color: var(--muted);
-  font: 500 16px/1 var(--sans);
-  display: grid;
-  place-items: center;
-  transition:
-    background-color 0.12s ease,
-    color 0.12s ease;
-}
-
-.qm-field-step.is-prev {
-  border-radius: 9px 0 0 9px;
-}
-
-.qm-field-step.is-next {
-  border-radius: 0 9px 9px 0;
-}
-
-.qm-field-step:hover:not(:disabled) {
-  background: var(--fill);
-  color: var(--text);
-}
-
-.qm-field-step:disabled {
-  opacity: 0.36;
-  cursor: not-allowed;
-}
-
-.qm-field-val {
-  position: relative;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  border-top: 1px solid var(--line-2);
-  border-bottom: 1px solid var(--line-2);
-  background: var(--card);
-  transition:
-    background-color 0.12s ease,
-    border-color 0.12s ease;
-}
-
-.qm-field.is-open .qm-field-val {
-  background: var(--accent-soft);
-}
-
-.qm-field-val:has(:focus-visible) {
-  z-index: 2;
-  border-color: var(--accent);
-  box-shadow:
-    inset 0 0 0 1px var(--accent),
-    0 0 0 3px var(--accent-soft);
-}
-
-.qm-field-input {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  padding: 0 18px 0 10px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: 600 14px/1 var(--sans);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.qm-field-input:focus {
-  outline: none;
-}
-
-.qm-field-input::placeholder {
-  color: var(--faint);
-  font-weight: 400;
-}
-
-.qm-field-input:disabled {
-  color: var(--muted);
-  cursor: not-allowed;
-}
-
-.qm-field.is-open .qm-field-input {
-  color: var(--accent-ink);
-}
-
-.qm-field-chevron {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 20px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-}
-
-.qm-field-chevron:hover:not(:disabled) {
-  color: var(--text);
-}
-
-.qm-field-chevron:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.qm-field.is-open .qm-field-chevron {
-  color: var(--accent-ink);
-}
-
-.qm-field-unit {
-  padding-left: 7px;
-  font-size: 14px;
-  color: var(--muted);
-  user-select: none;
-  white-space: nowrap;
-}
-
-.qm-combo-pop {
-  position: absolute;
-  z-index: 40;
-  top: calc(100% + 6px);
-  left: -26px;
-  width: calc(100% + 52px);
-  min-width: 118px;
-  max-height: 236px;
-  overflow-y: auto;
-  margin: 0;
-  padding: 5px;
-  list-style: none;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--raised);
-  box-shadow: var(--shadow-2);
-  scrollbar-width: thin;
-  scrollbar-color: var(--sb-thumb) transparent;
-}
-
-.qm-combo-pop.is-above {
-  top: auto;
-  bottom: calc(100% + 6px);
-}
-
-.qm-field:last-child .qm-combo-pop {
-  left: auto;
-  right: -26px;
-}
-
-.qm-combo-opt {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-2);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.qm-combo-opt[data-active='true'],
-.qm-combo-opt:hover {
-  background: var(--fill-2);
-  color: var(--text);
-}
-
-.qm-combo-opt[aria-selected='true'] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-weight: 650;
-}
-
-.qm-combo-opt[aria-selected='true'][data-active='true'] {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.qm-combo-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 32px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-/* ---------- Row 3: Three-Group Info Bar Card ---------- */
-.qm-info {
-  width: 100%;
-  min-height: 56px;
-  margin: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: stretch;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: hidden;
-  transition: border-color 0.15s ease;
-}
-
-.qm-result-wrap[data-stale='true'] .qm-info {
-  border-color: color-mix(in srgb, var(--pending) 55%, var(--line-2));
-}
-
-.qm-info dt,
-.qm-info dd {
-  margin: 0;
-}
-
-.qm-pillars {
-  display: flex;
-  gap: 6px;
-  padding: 8px 10px;
-  background: var(--surface-2);
-  border-right: 1px solid var(--line);
-}
-
-.qm-pillar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px 5px 7px;
-  border-radius: 9px;
-  background: var(--card);
-  border: 1px solid var(--line);
-}
-
-.qm-pillar dt {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.qm-pillar dd {
-  display: flex;
-  min-width: 38px;
-  justify-content: center;
-  font: 600 19px/1.2 var(--serif);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.qm-pillar dd b {
-  font-weight: inherit;
-}
-
-.qm-pillar.is-now {
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.qm-pillar.is-now dt,
-.qm-pillar.is-now dd {
-  color: var(--accent-ink);
-}
-
-.qm-ju {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  padding: 4px 12px;
-  text-align: center;
-  min-width: 0;
-}
-
-.qm-ju strong {
-  font: 650 18px/1.3 var(--serif);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.qm-ju span {
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.qm-keys {
-  display: flex;
-  border-left: 1px solid var(--line);
-}
-
-.qm-key {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px 13px;
-  min-width: 74px;
-}
-
-.qm-key + .qm-key {
-  border-left: 1px solid var(--line);
-}
-
-.qm-key dt {
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.qm-key dd {
-  min-width: 48px;
-  text-align: center;
-  font: 600 15px/1.3 var(--serif);
-  color: var(--text);
-  white-space: nowrap;
-}
-
-.qm-key.is-zhifu dd {
-  color: var(--qm-star);
-}
-
-.qm-key.is-zhishi dd {
-  color: var(--qm-door);
-}
-
-.qm-nil {
-  color: var(--faint);
-  font-weight: 400;
-}
-
-/* ---------- Row 4: Square Nine-Palace Board & Floating Notices ---------- */
+/* ---------- Left Column: Flush Full-Height Square Board ---------- */
 .qm-board-stage {
   position: relative;
   z-index: 10;
-  width: 100%;
-  container-type: inline-size;
-  display: grid;
-  place-items: center;
+  min-width: 0;
+  min-height: 0;
 }
 
+/* Divider line lives on .qm-side so it never steals pixels from the square board. */
 .qm-board {
-  --side: clamp(360px, min(100cqi, 100dvh - 262px), 860px);
+  --side: calc(100dvh - var(--topbar-h));
   width: var(--side);
   height: var(--side);
   display: grid;
   grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
   background: var(--card);
-  border: 2px solid var(--qm-ink);
-  border-radius: 4px;
   transition: opacity 0.16s ease;
 }
 
-.qm-result-wrap[data-stale='true'] .qm-board {
+.qm-board-stage[data-stale='true'] .qm-board {
   opacity: 0.72;
 }
 
@@ -626,8 +157,8 @@
 
 .qm-role-badge.is-zhifu {
   position: absolute;
-  right: -0.45em;
-  bottom: -0.35em;
+  right: -0.6em;
+  bottom: -0.85em;
   background: var(--qm-star);
   box-shadow: 0 0 0 2px var(--card);
 }
@@ -683,15 +214,15 @@
   color: var(--muted);
 }
 
-/* Floating notices overlay inside board stage so banners never push the board down. */
+/* Floating notices overlay inside board stage so banners never push the board or right panel. */
 .qm-board-notices {
   position: absolute;
-  top: 10px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 15;
   width: max-content;
-  max-width: min(calc(100% - 20px), 440px);
+  max-width: min(calc(100% - 24px), 440px);
   display: grid;
   justify-items: center;
   gap: 6px;
@@ -757,39 +288,508 @@
   background: var(--fill-2);
 }
 
-/* ---------- Row 5: Bottom Echo & Five-Color Legend ---------- */
-.qm-foot-row {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  min-height: 19px;
-  font-size: 12.5px;
-  line-height: 1.5;
+/* ---------- Right Column: Controls, Adaptive Result Card, Legend, Footer ---------- */
+.qm-side {
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) transparent;
+  background: var(--bg);
+  border-left: 2px solid var(--qm-ink);
 }
 
-.qm-echo {
+.qm-col {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.qm-paipan-form {
+  display: contents;
+}
+
+/* 1. Clock + Calendar Mode Switcher */
+.qm-when {
   display: flex;
   align-items: center;
-  gap: 18px;
-  color: var(--muted);
-  white-space: nowrap;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
 }
 
-.qm-echo b {
-  font-weight: 600;
+.qm-clock {
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  font: 600 12.5px / 1.35 var(--mono);
+  font-variant-numeric: tabular-nums;
   color: var(--text-2);
 }
 
-.qm-legend {
+.qm-clock small {
+  display: block;
+  font: 400 11.5px / 1.3 var(--sans);
+  letter-spacing: normal;
+  color: var(--muted);
+}
+
+.qm-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  flex: none;
+}
+
+.qm-mode-tabs button {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 13px / 1 var(--sans);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.qm-mode-tabs button:hover:not([aria-selected='true']) {
+  color: var(--text);
+}
+
+.qm-mode-tabs button[aria-selected='true'] {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow);
+}
+
+:root[data-theme='dark'] .qm-mode-tabs button[aria-selected='true'] {
+  background: var(--raised);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 7%),
+    0 0 0 1px color-mix(in srgb, var(--line-2) 60%, transparent);
+}
+
+/* 2. Five ‹ Value › Fields */
+.qm-fields {
+  position: relative;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+.qm-fields > .qm-field:first-child {
+  grid-column: 1 / -1;
+}
+
+.qm-field {
+  position: relative;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 26px 22px;
+  align-items: center;
+  min-width: 0;
+}
+
+.qm-field-step {
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  color: var(--muted);
+  font: 500 16px / 1 var(--sans);
+  display: grid;
+  place-items: center;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.qm-field-step.is-prev {
+  border-radius: 9px 0 0 9px;
+}
+
+.qm-field-step.is-next {
+  border-radius: 0 9px 9px 0;
+}
+
+.qm-field-step:hover:not(:disabled) {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.qm-field-step:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.qm-field-val {
+  position: relative;
+  height: 36px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-left: auto;
+  min-width: 0;
+  border-top: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2);
+  background: var(--card);
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.qm-field.is-open .qm-field-val {
+  background: var(--accent-soft);
+}
+
+.qm-field-val:has(:focus-visible) {
+  z-index: 2;
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 0 0 3px var(--accent-soft);
+}
+
+.qm-field-input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 18px 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 600 14px / 1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.qm-field-input:focus {
+  outline: none;
+}
+
+.qm-field-input::placeholder {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.qm-field-input:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.qm-field.is-open .qm-field-input {
+  color: var(--accent-ink);
+}
+
+.qm-field-chevron {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+
+.qm-field-chevron:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.qm-field-chevron:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.qm-field.is-open .qm-field-chevron {
+  color: var(--accent-ink);
+}
+
+.qm-field-unit {
+  text-align: right;
+  font-size: 14px;
+  color: var(--muted);
+  user-select: none;
   white-space: nowrap;
-  flex: none;
+}
+
+.qm-combo-pop {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: -26px;
+  width: calc(100% + 52px);
+  min-width: 118px;
+  max-height: 236px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--raised);
+  box-shadow: var(--shadow-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) transparent;
+}
+
+.qm-combo-pop.is-above {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+/* Right-edge fields in 2-col and 3+2 layouts align popups inward to prevent side overflow. */
+.qm-field:nth-child(3) .qm-combo-pop,
+.qm-field:nth-child(5) .qm-combo-pop {
+  left: auto;
+  right: -26px;
+}
+
+.qm-combo-opt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.qm-combo-opt[data-active='true'],
+.qm-combo-opt:hover {
+  background: var(--fill-2);
+  color: var(--text);
+}
+
+.qm-combo-opt[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+
+.qm-combo-opt[aria-selected='true'][data-active='true'] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.qm-combo-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* 3. Action Buttons Row */
+.qm-acts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.qm-act-btn {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.qm-go-btn {
+  background: var(--accent-2);
+  border-color: transparent;
+  color: #ffffff;
+  font-weight: 650;
+  font-size: 15px;
+  height: 40px;
+  grid-column: 1 / -1;
+  box-shadow: 0 1px 2px rgb(201 100 66 / 24%);
+}
+
+.qm-go-btn:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+:root[data-theme='dark'] .qm-go-btn {
+  background: var(--accent-2);
+  color: #1c1c1a;
+}
+
+:root[data-theme='dark'] .qm-go-btn:hover:not(:disabled) {
+  background: var(--accent);
+  color: #1c1c1a;
+}
+
+/* 4. Adaptive Result Card (fills remaining right-column height) */
+.qm-info {
+  flex: 1 1 190px;
+  min-height: 190px;
+  margin: 0;
+  container-type: size;
+  display: grid;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.qm-info[data-stale='true'] {
+  border-color: color-mix(in srgb, var(--pending) 55%, var(--line-2));
+}
+
+.qm-info dt,
+.qm-info dd {
+  margin: 0;
+}
+
+.qm-info-inner {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.qm-pillars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(6px, 2cqw, 14px);
+  padding: clamp(7px, 2cqw, 14px);
+  background: var(--surface-2);
+}
+
+.qm-pillar {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.qm-pillar dt,
+.qm-key dt {
+  font-size: clamp(11px, 4cqh, 18px);
+  line-height: 1.25;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.qm-pillar dd {
+  display: flex;
+  justify-content: center;
+  font: 600 clamp(20px, min(10cqh, 8cqw), 70px) / 1.15 var(--serif);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.qm-pillar dd b {
+  font-weight: inherit;
+}
+
+.qm-pillar.is-now {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.qm-pillar.is-now dt,
+.qm-pillar.is-now dd {
+  color: var(--accent-ink);
+}
+
+.qm-ju {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 10px;
+  border-block: 1px solid var(--line);
+  text-align: center;
+  min-width: 0;
+}
+
+.qm-ju strong {
+  font: 650 clamp(19px, min(9.5cqh, 9cqw), 62px) / 1.2 var(--serif);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.qm-ju span {
+  font-size: clamp(12px, 4.2cqh, 20px);
+  line-height: 1.3;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.qm-keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.qm-key {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.qm-key + .qm-key {
+  border-left: 1px solid var(--line);
+}
+
+.qm-key dd {
+  font: 600 clamp(15px, min(7cqh, 6cqw), 40px) / 1.25 var(--serif);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.qm-key.is-zhifu dd {
+  color: var(--qm-star);
+}
+
+.qm-key.is-zhishi dd {
+  color: var(--qm-door);
+}
+
+.qm-nil {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+/* 5. Five-Color Legend */
+.qm-legend {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .qm-legend span {
@@ -828,38 +828,56 @@
   color: var(--qm-door);
 }
 
-/* ---------- Responsive (150% DPI / narrower windows) ---------- */
-@media (max-width: 840px) {
-  .qm-info {
-    min-height: 52px;
-  }
+/* 6. Footer Echo Row (left: date/lunar/zodiac, right: reserved slot for ui-008 API toggle) */
+.qm-foot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 10px;
+}
 
-  .qm-key {
-    padding: 4px 9px;
-    min-width: 62px;
-  }
+/* Keep 3-line height stable when empty or in ganzhi mode so the info card never shifts. */
+.qm-echo {
+  display: grid;
+  font-size: 12px;
+  line-height: 1.55;
+  min-height: calc(3 * 1.55em);
+  color: var(--muted);
+  min-width: 0;
+}
 
-  .qm-pillar {
-    padding: 5px 7px 5px 5px;
-    gap: 4px;
-  }
+.qm-echo b {
+  font-weight: 600;
+  color: var(--text-2);
+}
 
-  .qm-pillar dd {
-    font-size: 17px;
-    min-width: 34px;
-  }
+.qm-api-slot {
+  flex: none;
+}
 
-  .qm-pillars {
-    gap: 4px;
-    padding: 8px 6px;
-  }
+/* ---------- Container Queries for Right Column Width ---------- */
 
+/* Compact right column (e.g. 900x640 or 150% zoom where side is ~300-350px) */
+@container (max-width: 360px) {
   .qm-fields {
     gap: 8px;
   }
 
   .qm-field {
-    grid-template-columns: 22px minmax(0, 1fr) 22px auto;
+    grid-template-columns: 22px minmax(0, 1fr) 22px 18px;
+  }
+
+  .qm-field-input {
+    padding: 0 15px 0 4px;
+    font-size: 13px;
+  }
+
+  .qm-field-chevron {
+    width: 15px;
+  }
+
+  .qm-field-unit {
+    font-size: 13px;
   }
 
   .qm-combo-pop {
@@ -867,43 +885,253 @@
     width: calc(100% + 44px);
   }
 
-  .qm-field:last-child .qm-combo-pop {
+  .qm-field:nth-child(3) .qm-combo-pop,
+  .qm-field:nth-child(5) .qm-combo-pop {
     left: auto;
     right: -22px;
   }
+}
 
-  .qm-field-unit {
-    padding-left: 5px;
+/* Wide right column (e.g. 1600x1000: 650px side): 3+2 fields, single-row actions, horizontal echo */
+@container (min-width: 620px) {
+  .qm-col {
+    padding: 22px 26px;
+    gap: 18px;
+  }
+
+  .qm-fields {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px 14px;
+  }
+
+  .qm-fields > .qm-field:nth-child(-n + 3) {
+    grid-column: span 2;
+  }
+
+  .qm-fields > .qm-field:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+
+  .qm-acts {
+    grid-template-columns: 1fr auto auto;
+  }
+
+  .qm-act-btn,
+  .qm-go-btn {
+    height: 40px;
+  }
+
+  .qm-go-btn {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .qm-clock {
+    font-size: 15px;
+  }
+
+  .qm-clock small {
+    display: inline;
+    margin-right: 8px;
     font-size: 13px;
   }
 
-  .qm-echo {
-    gap: 10px;
-    font-size: 12px;
-  }
-
   .qm-legend {
-    gap: 10px;
+    justify-content: flex-start;
+    gap: 20px;
   }
 
-  .qm-legend span {
-    font-size: 12px;
+  .qm-echo {
+    grid-auto-flow: column;
+    gap: 20px;
+    align-items: center;
+    min-height: 32px;
+    white-space: nowrap;
   }
 }
 
-@media (max-width: 700px) {
-  .qm-tools {
-    flex-wrap: wrap;
-    row-gap: 6px;
+/* Extra-wide right column (e.g. 1920x1040: 930px side): all 5 fields in one row */
+@container (min-width: 780px) {
+  .qm-fields {
+    grid-template-columns: 1.25fr 1fr 1fr 1fr 1fr;
+  }
+
+  .qm-fields.is-lunar {
+    grid-template-columns: 1.18fr 1.14fr 1.04fr 0.84fr 0.84fr;
+  }
+
+  .qm-fields > .qm-field:nth-child(n) {
+    grid-column: auto;
+  }
+
+  .qm-field:nth-child(3) .qm-combo-pop {
+    left: -26px;
+    right: auto;
+  }
+}
+
+/* Short desktop window (e.g. 900x640) keeps zero vertical scrollbar inside right column */
+@media (max-height: 700px) {
+  .qm-col {
+    gap: 8px;
+    padding: 10px 14px;
+  }
+
+  .qm-info {
+    flex-basis: 180px;
+    min-height: 180px;
+  }
+}
+
+/* 150% DPI scaling on desktop (e.g. 1240x860 -> 827x573 CSS px) fits right panel without clipping */
+@media (min-width: 601px) and (min-aspect-ratio: 5/4) and (max-height: 600px) {
+  .qm-col {
+    gap: 6px;
+    padding: 8px 12px;
+  }
+
+  .qm-fields {
+    gap: 6px 8px;
+  }
+
+  .qm-field-step,
+  .qm-field-val,
+  .qm-act-btn {
+    height: 32px;
+  }
+
+  .qm-go-btn {
+    height: 34px;
+    font-size: 14px;
+  }
+
+  .qm-info {
+    flex-basis: 156px;
+    min-height: 156px;
+  }
+}
+
+/* Narrow / half-screen / portrait windows: stack vertically with full-width square board */
+@media (max-width: 600px), (max-aspect-ratio: 5/4) {
+  .qm-paipan-page {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 0 14px;
+  }
+
+  .qm-side {
+    container-type: normal;
+    overflow: visible;
+    border-left: 0;
+    display: contents;
+  }
+
+  .qm-col {
+    display: contents;
+  }
+
+  .qm-when,
+  .qm-fields,
+  .qm-acts,
+  .qm-info,
+  .qm-legend,
+  .qm-foot-row {
+    margin: 0 12px;
+  }
+
+  .qm-when {
+    order: 1;
+  }
+
+  .qm-fields {
+    order: 2;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .qm-fields > .qm-field:nth-child(-n + 3) {
+    grid-column: span 2;
+    grid-template-columns: minmax(0, 1fr) 20px;
+  }
+
+  .qm-fields > .qm-field:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+
+  .qm-fields > .qm-field:nth-child(-n + 3) > .qm-field-step {
+    display: none;
+  }
+
+  .qm-fields > .qm-field:nth-child(-n + 3) > .qm-field-val {
+    border: 1px solid var(--line-2);
+    border-radius: 9px;
+  }
+
+  .qm-fields > .qm-field:nth-child(-n + 3) .qm-combo-pop {
+    left: 0;
+    right: auto;
+    width: 100%;
+  }
+
+  .qm-fields > .qm-field:nth-child(3) .qm-combo-pop {
+    left: auto;
+    right: 0;
+  }
+
+  .qm-acts {
+    order: 3;
+  }
+
+  .qm-info {
+    order: 4;
+    flex: none;
+    height: 212px;
+    min-height: 212px;
+  }
+
+  .qm-board-stage {
+    order: 5;
+    width: 100%;
+    container-type: inline-size;
+  }
+
+  .qm-board {
+    --side: 100cqi;
+    box-shadow: 0 0 0 2px var(--qm-ink);
+  }
+
+  .qm-legend {
+    order: 6;
   }
 
   .qm-foot-row {
-    flex-wrap: wrap;
-    gap: 6px 12px;
+    order: 7;
   }
 
   .qm-echo {
-    flex-wrap: wrap;
-    gap: 4px 10px;
+    min-height: 0;
   }
+
+  .qm-field-step,
+  .qm-field-val,
+  .qm-act-btn {
+    height: 42px;
+  }
+
+  .qm-go-btn {
+    height: 46px;
+  }
+
+  .qm-mode-tabs button {
+    height: 30px;
+    padding: 0 13px;
+  }
+}
+
+/* Standalone wrapper for unit/golden component tests */
+.qm-result-wrap {
+  display: grid;
+  gap: 10px;
 }

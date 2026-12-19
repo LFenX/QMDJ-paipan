@@ -7,7 +7,12 @@ import type { ApiClient } from '../api/client'
 import type { LunarMonthOption, LunarYearResponse, PaipanChart } from '../api/types'
 import { FilterSelect } from '../components/FilterSelect'
 import type { FilterSelectOption } from '../components/FilterSelect'
-import { PaipanBoard } from '../components/PaipanBoard'
+import {
+  PaipanBoardGrid,
+  PaipanFootRow,
+  PaipanInfoCard,
+  PaipanLegend,
+} from '../components/PaipanBoard'
 import {
   HOUR_OPTIONS,
   LUNAR_DAY_NAMES,
@@ -544,261 +549,16 @@ export function PaipanPage({ api }: PaipanPageProps) {
     loadingNow || submitting || (mode === 'ganzhi' && !ganzhiNowAvailable)
 
   return (
-    <section className="qm-paipan-page" aria-labelledby="paipan-page-title">
+    <section
+      className="qm-paipan-page"
+      data-stale={isStale ? 'true' : undefined}
+      aria-labelledby="paipan-page-title"
+    >
       <h1 id="paipan-page-title" className="qm-sr-only">
         {STRINGS.paipanPageTitle}
       </h1>
 
-      <form className="qm-paipan-form" onSubmit={handleSubmit} noValidate>
-        <div className="qm-tools">
-          <BeijingClock />
-
-          <div className="qm-mode-tabs" role="tablist" aria-label={STRINGS.paipanModesAria}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'solar'}
-              onClick={() => {
-                setMode('solar')
-                setError('')
-              }}
-            >
-              {STRINGS.paipanModeSolar}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'lunar'}
-              onClick={() => {
-                setMode('lunar')
-                setError('')
-              }}
-            >
-              {STRINGS.paipanModeLunar}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'ganzhi'}
-              onClick={() => {
-                setMode('ganzhi')
-                setError('')
-              }}
-            >
-              {STRINGS.paipanModeGanzhi}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="qm-btn qm-tool-btn"
-            disabled={nowButtonDisabled}
-            title={
-              mode === 'ganzhi' && !ganzhiNowAvailable
-                ? STRINGS.paipanBtnNowGanzhiDisabled
-                : undefined
-            }
-            onClick={() => void applyNowToMode(mode)}
-          >
-            {loadingNow ? STRINGS.paipanBtnNowLoading : STRINGS.paipanBtnNow}
-          </button>
-
-          <button
-            type="button"
-            className="qm-btn qm-tool-btn"
-            disabled={submitting}
-            onClick={handleClear}
-          >
-            {STRINGS.paipanBtnClear}
-          </button>
-
-          <button
-            type="submit"
-            className="qm-btn qm-tool-btn qm-go-btn"
-            disabled={submitting || loadingLunar}
-          >
-            {submitting ? STRINGS.paipanBtnSubmitting : STRINGS.paipanBtnSubmit}
-          </button>
-        </div>
-
-        {mode === 'solar' && (
-          <div className="qm-fields" data-mode="solar">
-            <FilterSelect
-              id="qm-solar-year"
-              label={STRINGS.paipanFieldYear}
-              unit={STRINGS.paipanFieldYear}
-              value={solar.year}
-              options={YEAR_SELECT_OPTIONS}
-              onChange={(val) => handleSolarYearOrMonthChange({ year: val })}
-            />
-            <FilterSelect
-              id="qm-solar-month"
-              label={STRINGS.paipanFieldMonth}
-              unit={STRINGS.paipanFieldMonth}
-              value={solar.month}
-              options={SOLAR_MONTH_SELECT_OPTIONS}
-              onChange={(val) => handleSolarYearOrMonthChange({ month: val })}
-            />
-            <FilterSelect
-              id="qm-solar-day"
-              label={STRINGS.paipanFieldDay}
-              unit={STRINGS.paipanFieldDay}
-              value={solar.day}
-              options={solarDayOptions}
-              onChange={(val) => {
-                setError('')
-                setSolar((prev) => ({ ...prev, day: val }))
-              }}
-            />
-            <FilterSelect
-              id="qm-solar-hour"
-              label={STRINGS.paipanFieldHour}
-              unit={STRINGS.paipanFieldHour}
-              value={solar.hour}
-              options={HOUR_SELECT_OPTIONS}
-              onChange={(val) => {
-                setError('')
-                setSolar((prev) => ({ ...prev, hour: val }))
-              }}
-            />
-            <FilterSelect
-              id="qm-solar-minute"
-              label={STRINGS.paipanFieldMinute}
-              unit={STRINGS.paipanFieldMinute}
-              value={solar.minute}
-              options={MINUTE_SELECT_OPTIONS}
-              onChange={(val) => {
-                setError('')
-                setSolar((prev) => ({ ...prev, minute: val }))
-              }}
-            />
-          </div>
-        )}
-
-        {mode === 'lunar' && (
-          <div className="qm-fields is-lunar" data-mode="lunar">
-            <FilterSelect
-              id="qm-lunar-year"
-              label={STRINGS.paipanFieldYear}
-              unit={STRINGS.paipanFieldYear}
-              value={lunar.year}
-              options={YEAR_SELECT_OPTIONS}
-              onChange={(val) => void handleLunarYearChange(val)}
-            />
-            <FilterSelect
-              id="qm-lunar-month"
-              label={STRINGS.paipanFieldMonth}
-              unit={STRINGS.paipanFieldMonth}
-              value={lunar.monthKey}
-              options={lunarMonthOptions}
-              placeholder={loadingLunar ? STRINGS.paipanLunarLoading : STRINGS.paipanSelectPlaceholder}
-              disabled={loadingLunar || !lunarYearData}
-              onChange={handleLunarMonthChange}
-            />
-            <FilterSelect
-              id="qm-lunar-day"
-              label={STRINGS.paipanFieldDay}
-              unit={STRINGS.paipanFieldDay}
-              value={lunar.day}
-              options={lunarDayOptions}
-              disabled={loadingLunar || !selectedLunarMonth}
-              onChange={(val) => {
-                setError('')
-                setLunar((prev) => ({ ...prev, day: val }))
-              }}
-            />
-            <FilterSelect
-              id="qm-lunar-hour"
-              label={STRINGS.paipanFieldHour}
-              unit={STRINGS.paipanFieldHour}
-              value={lunar.hour}
-              options={HOUR_SELECT_OPTIONS}
-              onChange={(val) => {
-                setError('')
-                setLunar((prev) => ({ ...prev, hour: val }))
-              }}
-            />
-            <FilterSelect
-              id="qm-lunar-minute"
-              label={STRINGS.paipanFieldMinute}
-              unit={STRINGS.paipanFieldMinute}
-              value={lunar.minute}
-              options={MINUTE_SELECT_OPTIONS}
-              onChange={(val) => {
-                setError('')
-                setLunar((prev) => ({ ...prev, minute: val }))
-              }}
-            />
-          </div>
-        )}
-
-        {mode === 'ganzhi' && (
-          <div className="qm-fields" data-mode="ganzhi">
-            <FilterSelect
-              id="qm-gz-year"
-              label={STRINGS.paipanFieldYearPillar}
-              unit={STRINGS.paipanFieldYear}
-              value={ganzhi.year}
-              options={SIXTY_JIAZI}
-              allowCustomValue
-              onChange={(val) => {
-                setError('')
-                setGanzhi((prev) => ({ ...prev, year: val }))
-              }}
-            />
-            <FilterSelect
-              id="qm-gz-month"
-              label={STRINGS.paipanFieldMonthPillar}
-              unit={STRINGS.paipanFieldMonth}
-              value={ganzhi.month}
-              options={SIXTY_JIAZI}
-              allowCustomValue
-              onChange={(val) => {
-                setError('')
-                setGanzhi((prev) => ({ ...prev, month: val }))
-              }}
-            />
-            <FilterSelect
-              id="qm-gz-day"
-              label={STRINGS.paipanFieldDayPillar}
-              unit={STRINGS.paipanFieldDay}
-              value={ganzhi.day}
-              options={SIXTY_JIAZI}
-              allowCustomValue
-              onChange={(val) => {
-                setError('')
-                setGanzhi((prev) => ({ ...prev, day: val }))
-              }}
-            />
-            <FilterSelect
-              id="qm-gz-hour"
-              label={STRINGS.paipanFieldHourPillar}
-              unit={STRINGS.paipanFieldHour}
-              value={ganzhi.hour}
-              options={SIXTY_JIAZI}
-              allowCustomValue
-              onChange={(val) => {
-                setError('')
-                setGanzhi((prev) => ({ ...prev, hour: val }))
-              }}
-            />
-            <FilterSelect
-              id="qm-gz-jieqi"
-              label={STRINGS.paipanFieldJieqi}
-              unit={STRINGS.paipanFieldJieUnit}
-              value={ganzhi.jieqi}
-              options={SOLAR_TERMS}
-              allowCustomValue
-              onChange={(val) => {
-                setError('')
-                setGanzhi((prev) => ({ ...prev, jieqi: val }))
-              }}
-            />
-          </div>
-        )}
-      </form>
-
-      <PaipanBoard
+      <PaipanBoardGrid
         chart={chart}
         stale={isStale}
         submitting={submitting}
@@ -808,6 +568,265 @@ export function PaipanPage({ api }: PaipanPageProps) {
         onDismissError={() => setError('')}
         onDismissLunarNotice={() => setLunarNotice('')}
       />
+
+      <section className="qm-side" aria-label={STRINGS.paipanSideAria}>
+        <div className="qm-col">
+          <form className="qm-paipan-form" onSubmit={handleSubmit} noValidate>
+            <div className="qm-when">
+              <BeijingClock />
+
+              <div className="qm-mode-tabs" role="tablist" aria-label={STRINGS.paipanModesAria}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'solar'}
+                  onClick={() => {
+                    setMode('solar')
+                    setError('')
+                  }}
+                >
+                  {STRINGS.paipanModeSolar}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'lunar'}
+                  onClick={() => {
+                    setMode('lunar')
+                    setError('')
+                  }}
+                >
+                  {STRINGS.paipanModeLunar}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'ganzhi'}
+                  onClick={() => {
+                    setMode('ganzhi')
+                    setError('')
+                  }}
+                >
+                  {STRINGS.paipanModeGanzhi}
+                </button>
+              </div>
+            </div>
+
+            {mode === 'solar' && (
+              <div className="qm-fields" data-mode="solar">
+                <FilterSelect
+                  id="qm-solar-year"
+                  label={STRINGS.paipanFieldYear}
+                  unit={STRINGS.paipanFieldYear}
+                  value={solar.year}
+                  options={YEAR_SELECT_OPTIONS}
+                  onChange={(val) => handleSolarYearOrMonthChange({ year: val })}
+                />
+                <FilterSelect
+                  id="qm-solar-month"
+                  label={STRINGS.paipanFieldMonth}
+                  unit={STRINGS.paipanFieldMonth}
+                  value={solar.month}
+                  options={SOLAR_MONTH_SELECT_OPTIONS}
+                  onChange={(val) => handleSolarYearOrMonthChange({ month: val })}
+                />
+                <FilterSelect
+                  id="qm-solar-day"
+                  label={STRINGS.paipanFieldDay}
+                  unit={STRINGS.paipanFieldDay}
+                  value={solar.day}
+                  options={solarDayOptions}
+                  onChange={(val) => {
+                    setError('')
+                    setSolar((prev) => ({ ...prev, day: val }))
+                  }}
+                />
+                <FilterSelect
+                  id="qm-solar-hour"
+                  label={STRINGS.paipanFieldHour}
+                  unit={STRINGS.paipanFieldHour}
+                  value={solar.hour}
+                  options={HOUR_SELECT_OPTIONS}
+                  onChange={(val) => {
+                    setError('')
+                    setSolar((prev) => ({ ...prev, hour: val }))
+                  }}
+                />
+                <FilterSelect
+                  id="qm-solar-minute"
+                  label={STRINGS.paipanFieldMinute}
+                  unit={STRINGS.paipanFieldMinute}
+                  value={solar.minute}
+                  options={MINUTE_SELECT_OPTIONS}
+                  onChange={(val) => {
+                    setError('')
+                    setSolar((prev) => ({ ...prev, minute: val }))
+                  }}
+                />
+              </div>
+            )}
+
+            {mode === 'lunar' && (
+              <div className="qm-fields is-lunar" data-mode="lunar">
+                <FilterSelect
+                  id="qm-lunar-year"
+                  label={STRINGS.paipanFieldYear}
+                  unit={STRINGS.paipanFieldYear}
+                  value={lunar.year}
+                  options={YEAR_SELECT_OPTIONS}
+                  onChange={(val) => void handleLunarYearChange(val)}
+                />
+                <FilterSelect
+                  id="qm-lunar-month"
+                  label={STRINGS.paipanFieldMonth}
+                  unit={STRINGS.paipanFieldMonth}
+                  value={lunar.monthKey}
+                  options={lunarMonthOptions}
+                  placeholder={loadingLunar ? STRINGS.paipanLunarLoading : STRINGS.paipanSelectPlaceholder}
+                  disabled={loadingLunar || !lunarYearData}
+                  onChange={handleLunarMonthChange}
+                />
+                <FilterSelect
+                  id="qm-lunar-day"
+                  label={STRINGS.paipanFieldDay}
+                  unit={STRINGS.paipanFieldDay}
+                  value={lunar.day}
+                  options={lunarDayOptions}
+                  disabled={loadingLunar || !selectedLunarMonth}
+                  onChange={(val) => {
+                    setError('')
+                    setLunar((prev) => ({ ...prev, day: val }))
+                  }}
+                />
+                <FilterSelect
+                  id="qm-lunar-hour"
+                  label={STRINGS.paipanFieldHour}
+                  unit={STRINGS.paipanFieldHour}
+                  value={lunar.hour}
+                  options={HOUR_SELECT_OPTIONS}
+                  onChange={(val) => {
+                    setError('')
+                    setLunar((prev) => ({ ...prev, hour: val }))
+                  }}
+                />
+                <FilterSelect
+                  id="qm-lunar-minute"
+                  label={STRINGS.paipanFieldMinute}
+                  unit={STRINGS.paipanFieldMinute}
+                  value={lunar.minute}
+                  options={MINUTE_SELECT_OPTIONS}
+                  onChange={(val) => {
+                    setError('')
+                    setLunar((prev) => ({ ...prev, minute: val }))
+                  }}
+                />
+              </div>
+            )}
+
+            {mode === 'ganzhi' && (
+              <div className="qm-fields" data-mode="ganzhi">
+                <FilterSelect
+                  id="qm-gz-year"
+                  label={STRINGS.paipanFieldYearPillar}
+                  unit={STRINGS.paipanFieldYear}
+                  value={ganzhi.year}
+                  options={SIXTY_JIAZI}
+                  allowCustomValue
+                  onChange={(val) => {
+                    setError('')
+                    setGanzhi((prev) => ({ ...prev, year: val }))
+                  }}
+                />
+                <FilterSelect
+                  id="qm-gz-month"
+                  label={STRINGS.paipanFieldMonthPillar}
+                  unit={STRINGS.paipanFieldMonth}
+                  value={ganzhi.month}
+                  options={SIXTY_JIAZI}
+                  allowCustomValue
+                  onChange={(val) => {
+                    setError('')
+                    setGanzhi((prev) => ({ ...prev, month: val }))
+                  }}
+                />
+                <FilterSelect
+                  id="qm-gz-day"
+                  label={STRINGS.paipanFieldDayPillar}
+                  unit={STRINGS.paipanFieldDay}
+                  value={ganzhi.day}
+                  options={SIXTY_JIAZI}
+                  allowCustomValue
+                  onChange={(val) => {
+                    setError('')
+                    setGanzhi((prev) => ({ ...prev, day: val }))
+                  }}
+                />
+                <FilterSelect
+                  id="qm-gz-hour"
+                  label={STRINGS.paipanFieldHourPillar}
+                  unit={STRINGS.paipanFieldHour}
+                  value={ganzhi.hour}
+                  options={SIXTY_JIAZI}
+                  allowCustomValue
+                  onChange={(val) => {
+                    setError('')
+                    setGanzhi((prev) => ({ ...prev, hour: val }))
+                  }}
+                />
+                <FilterSelect
+                  id="qm-gz-jieqi"
+                  label={STRINGS.paipanFieldJieqi}
+                  unit={STRINGS.paipanFieldJieUnit}
+                  value={ganzhi.jieqi}
+                  options={SOLAR_TERMS}
+                  allowCustomValue
+                  onChange={(val) => {
+                    setError('')
+                    setGanzhi((prev) => ({ ...prev, jieqi: val }))
+                  }}
+                />
+              </div>
+            )}
+
+            <div className="qm-acts">
+              <button
+                type="submit"
+                className="qm-btn qm-act-btn qm-go-btn"
+                disabled={submitting || loadingLunar}
+              >
+                {submitting ? STRINGS.paipanBtnSubmitting : STRINGS.paipanBtnSubmit}
+              </button>
+
+              <button
+                type="button"
+                className="qm-btn qm-act-btn"
+                disabled={nowButtonDisabled}
+                title={
+                  mode === 'ganzhi' && !ganzhiNowAvailable
+                    ? STRINGS.paipanBtnNowGanzhiDisabled
+                    : undefined
+                }
+                onClick={() => void applyNowToMode(mode)}
+              >
+                {loadingNow ? STRINGS.paipanBtnNowLoading : STRINGS.paipanBtnNow}
+              </button>
+
+              <button
+                type="button"
+                className="qm-btn qm-act-btn"
+                disabled={submitting}
+                onClick={handleClear}
+              >
+                {STRINGS.paipanBtnClear}
+              </button>
+            </div>
+          </form>
+
+          <PaipanInfoCard chart={chart} stale={isStale} />
+          <PaipanLegend />
+          <PaipanFootRow chart={chart} />
+        </div>
+      </section>
     </section>
   )
 }
