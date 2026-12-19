@@ -15,10 +15,11 @@ import (
 )
 
 var (
-	findWindowEx = user32.NewProc("FindWindowExW")
-	setProp      = user32.NewProc("SetPropW")
-	getProp      = user32.NewProc("GetPropW")
-	edgeMark, _  = windows.UTF16PtrFromString(className + ".Edge")
+	findWindowEx  = user32.NewProc("FindWindowExW")
+	getForeground = user32.NewProc("GetForegroundWindow")
+	setProp       = user32.NewProc("SetPropW")
+	getProp       = user32.NewProc("GetPropW")
+	edgeMark, _   = windows.UTF16PtrFromString(className + ".Edge")
 )
 
 func edgeExecutable() string {
@@ -90,7 +91,7 @@ func edgeWindow(pid uint32) uintptr {
 	}
 }
 
-func runEdge(target, profile, path string) error {
+func runEdge(target, profile, path string, focus func()) error {
 	program := edgeExecutable()
 	if program == "" {
 		return errors.New("未找到 WebView2 或 Microsoft Edge，请安装 WebView2 运行时后重试")
@@ -121,12 +122,18 @@ func runEdge(target, profile, path string) error {
 	readBounds(path).restore(handle)
 	// 浏览器关闭应用窗口后可能仍驻留，接口的生存期应跟随窗口。
 	var last bounds
+	var active bool
 	for windows.IsWindow(windows.HWND(handle)) {
 		var owner uint32
 		windows.GetWindowThreadProcessId(windows.HWND(handle), &owner)
 		if owner != pid {
 			break
 		}
+		foreground, _, _ := getForeground.Call()
+		if foreground == handle && !active {
+			focus()
+		}
+		active = foreground == handle
 		if b := snapshot(handle); b.valid() {
 			last = b
 		}

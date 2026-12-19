@@ -17,6 +17,7 @@ import (
 
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
 	"github.com/LFenX/QMDJ-paipan/client/internal/paipan"
+	"github.com/LFenX/QMDJ-paipan/client/internal/update"
 )
 
 type Server struct {
@@ -25,11 +26,12 @@ type Server struct {
 	token    string
 	version  string
 	accounts *account.Client
+	updates  *update.Manager
 	assets   http.Handler
 	now      func() time.Time
 }
 
-func Start(version string, accounts *account.Client, assets http.Handler) (*Server, error) {
+func Start(version string, accounts *account.Client, assets http.Handler, updates *update.Manager) (*Server, error) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -38,7 +40,7 @@ func Start(version string, accounts *account.Client, assets http.Handler) (*Serv
 	rand.Read(key[:])
 	s := &Server{
 		host: ln.Addr().String(), token: base64.RawURLEncoding.EncodeToString(key[:]),
-		version: version, accounts: accounts, assets: assets, now: time.Now,
+		version: version, accounts: accounts, assets: assets, updates: updates, now: time.Now,
 	}
 	s.server = &http.Server{
 		Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
@@ -115,6 +117,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/update":
+		return s.updates.Status(), nil
+	case "POST /api/update/check", "POST /api/update/download", "POST /api/update/cancel", "POST /api/update/apply", "POST /api/update/notes":
+		if err := decode(w, r, &struct{}{}, fields{}); err != nil {
+			return nil, err
+		}
+		return s.updates.Action(strings.TrimPrefix(r.URL.Path, "/api/update/")), nil
 	case "GET /api/app":
 		return map[string]any{"version": s.version, "account_service_configured": s.accounts.Configured()}, nil
 	case "GET /api/account":

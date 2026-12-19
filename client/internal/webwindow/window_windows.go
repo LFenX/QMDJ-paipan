@@ -18,6 +18,7 @@ const (
 	className       = "LFenX.QMDJ.Paipan"
 	wmSize          = 0x0005
 	wmMove          = 0x0003
+	wmActivate      = 0x0006
 	wmSetFocus      = 0x0007
 	wmGetMinMaxInfo = 0x0024
 	wmDPIChanged    = 0x02e0
@@ -121,17 +122,23 @@ func focusExisting(class, wizardTitle string) bool {
 	return true
 }
 
-func Run(title, target, dir string) error {
+func RequestClose() {
+	if hwnd := existingWindow(className); hwnd != 0 {
+		postWindowMessage(hwnd, wmClose)
+	}
+}
+
+func Run(title, target, dir string, focus func()) error {
 	if setDPIAware.Find() == nil {
 		setDPIAware.Call(^uintptr(3))
 	}
 	path := filepath.Join(dir, "window.json")
 	if version, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString(""); err == nil && version != "" {
-		if err := nativeWindow(title, target, filepath.Join(dir, "WebView2"), path, nil); !errors.Is(err, noWebView) {
+		if err := nativeWindow(title, target, filepath.Join(dir, "WebView2"), path, nil, focus); !errors.Is(err, noWebView) {
 			return err
 		}
 	}
-	return runEdge(target, filepath.Join(dir, "Edge"), path)
+	return runEdge(target, filepath.Join(dir, "Edge"), path, focus)
 }
 
 // appIcon 取打包脚本写入 exe 的 1 号图标，没有时使用系统默认图标。metric 是图标宽度的系统参数编号。
@@ -141,7 +148,7 @@ func appIcon(module windows.Handle, metric uintptr) uintptr {
 	return icon
 }
 
-func nativeWindow(title, target, profile, path string, dialog *Dialog) (err error) {
+func nativeWindow(title, target, profile, path string, dialog *Dialog, focus func()) (err error) {
 	// 创建窗口、WebView2 的 COM 调用与消息泵需要留在同一个线程。
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -172,6 +179,10 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog) (err erro
 	ready := false
 	proc := windows.NewCallback(func(handle, msg, wParam, lParam uintptr) uintptr {
 		switch msg {
+		case wmActivate:
+			if ready && focus != nil && wParam&0xffff != 0 {
+				focus()
+			}
 		case wmDialogMessage:
 			if dialog != nil && ready {
 				select {

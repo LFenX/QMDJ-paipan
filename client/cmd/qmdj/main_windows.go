@@ -12,6 +12,7 @@ import (
 	"github.com/LFenX/QMDJ-paipan/client"
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
 	"github.com/LFenX/QMDJ-paipan/client/internal/api"
+	"github.com/LFenX/QMDJ-paipan/client/internal/update"
 	"github.com/LFenX/QMDJ-paipan/client/internal/webwindow"
 )
 
@@ -43,10 +44,13 @@ func run() error {
 		return errors.New("无法创建客户端数据目录")
 	}
 	accounts := account.New(accountURL, account.ProtectedFile(filepath.Join(dir, "account.dat")))
-	s, err := api.Start(version, accounts, client.Assets())
+	updates := update.New(version, filepath.Join(dir, "updates"), webwindow.RequestClose)
+	defer updates.Close()
+	s, err := api.Start(version, accounts, client.Assets(), updates)
 	if err != nil {
 		return errors.New("无法启动本机接口，请重新打开程序")
 	}
 	defer s.Close()
-	return webwindow.Run(title, s.StartURL(), dir)
+	updates.Run()
+	return webwindow.Run(title, s.StartURL(), dir, updates.Focus)
 }
