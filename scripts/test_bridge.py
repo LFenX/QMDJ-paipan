@@ -34,6 +34,8 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(self.route("改成蓝色", "codex-client")["from"], "user")
         self.assertEqual(self.route("改成蓝色", "claude")["from"], "user")
         self.assertIsNone(self.route("改成蓝色", "codex-legacy"))
+        self.assertIsNone(self.route("改成蓝色", "ag-ui"))
+        self.assertIsNotNone(self.route("改成蓝色", "ag-ui", lane="ui"))
 
     def test_marker_must_open_the_comment(self):
         quoted = "> " + marked("claude", "all")
