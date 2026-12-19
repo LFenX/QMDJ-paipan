@@ -6,12 +6,16 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 )
 
-var licenseErrors = map[string]int{
+var deleteAPIKey = regexp.MustCompile(`^/v1/api-keys/[a-zA-Z0-9_-]+/delete$`)
+
+var authorizedErrors = map[string]int{
 	"invalid_key": 400, "key_revoked": 403, "key_expired": 403, "key_bound": 409,
 	"key_device_limit": 409, "owner_required": 403, "bad_request": 400, "not_found": 404, "rate_limited": 429,
+	"license_required": 403, "api_key_limit": 409, "invalid_name": 400,
 }
 
 // 核对和管理请求不持有账号锁。换账号后发出的请求不能沿用之前的身份，迟到的响应也不能注销新会话。
@@ -20,7 +24,9 @@ func (c *Client) Authorized(ctx context.Context, uid, method, path string, body 
 	if s == nil || uid == "" || s.UID != uid {
 		return nil, signInRequired()
 	}
-	if (path != "/v1/license/check" && path != "/v1/license/activate" && !strings.HasPrefix(path, "/v1/admin/")) ||
+	// 核对 API 密钥的接口只接受调用密钥，不能带上客户端的登录会话。
+	keys := path == "/v1/api-keys" || method == "POST" && deleteAPIKey.MatchString(path)
+	if (!keys && path != "/v1/license/check" && path != "/v1/license/activate" && !strings.HasPrefix(path, "/v1/admin/")) ||
 		strings.ContainsAny(path, ".#%\\") || (method != "GET" && method != "POST") {
 		return nil, unavailable()
 	}
@@ -69,7 +75,7 @@ func (c *Client) Authorized(ctx context.Context, uid, method, path string, body 
 		c.mu.Unlock()
 		return nil, signInRequired()
 	}
-	if licenseErrors[f.Code] != res.StatusCode || f.Message == "" || strings.Contains(f.Message, s.Token) {
+	if authorizedErrors[f.Code] != res.StatusCode || f.Message == "" || strings.Contains(f.Message, s.Token) {
 		return nil, unavailable()
 	}
 	f.Status = res.StatusCode

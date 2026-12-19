@@ -13,7 +13,6 @@ type route struct {
 }
 
 var routes = map[string]route{
-	"/":                       {"离线使用说明", false},
 	"/health":                 {"服务状态及客户端版本", false},
 	"/openapi.json":           {"OpenAPI 3.1 接口说明", false},
 	"/v1/fields":              {"计算值目录", false},
@@ -31,6 +30,15 @@ var routes = map[string]route{
 	"/v1/detail/now":          {"当前北京时间的排盘步骤", false},
 	"/v1/batch":               {"批量排盘", true},
 	"/v1/range":               {"按固定间隔排盘", false},
+}
+
+func (h *handler) public(path string) bool {
+	switch path {
+	case "/health", "/openapi.json", "/v1/fields", "/v1/rules":
+		return true
+	}
+	_, ok := h.Pages[path]
+	return ok
 }
 
 func (h *handler) run(path string, p steps.Params) (any, error) {
@@ -90,13 +98,14 @@ func (h *handler) run(path string, p steps.Params) (any, error) {
 	if err := p.Check("", ""); err != nil {
 		return nil, err
 	}
+	if doc, ok := h.Pages[path]; ok {
+		return doc, nil
+	}
 	switch path {
-	case "/":
-		return page, nil
 	case "/health":
-		return map[string]any{"ok": true, "version": h.version}, nil
+		return map[string]any{"ok": true, "version": h.Version}, nil
 	case "/openapi.json":
-		return openAPI(h.version, h.port), nil
+		return h.openAPI(), nil
 	case "/v1/fields":
 		return steps.FieldsJSON, nil
 	case "/v1/rules":

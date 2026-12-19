@@ -10,6 +10,45 @@
 
 脚本按 `pnpm-lock.yaml` 安装依赖，构建前端，再以 `CGO_ENABLED=0`、`-tags webui` 和 `-H windowsgui` 生成嵌入网页的 `client\build\qmdj.exe`。版本默认取前端包的版本，可传 `-Version` 覆盖。未指定 `-AccountURL` 时账号服务保持未配置，首次使用无法登录。正式服务使用不含凭据、查询参数或片段的 HTTPS 根地址，客户端会追加 `/v1/auth/…`。
 
+## 官方排盘 API
+
+[官方 API](../docs/official-api.md) 和[本机 API](../docs/api-service.md) 共用计算代码。官方服务单独运行，使用账号服务核对密钥。它不需要打开客户端，也不会随客户端安装或发布。
+
+### Windows 构建与运行
+
+在仓库根目录运行以下命令。只需要 Go 1.27，版本号默认取前端包的版本，也可传 `-Version`。输出文件为 `client\build\qmdj-api.exe`，已嵌入说明页和排盘规则图解。
+
+```powershell
+.\client\scripts\build-api.ps1
+.\client\build\qmdj-api.exe --listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account https://qmdj-auth.lfen.ink
+```
+
+只能绑定回环地址。服务接受对外域名和监听地址本身作为 Host。启动时如端口已被占用，程序会向标准错误输出原因并以非零状态退出，不会重试。可访问 `http://127.0.0.1:33096/health` 核对版本，`/` 是接口说明，`/guide` 是排盘规则图解。
+
+### Windows 计划任务
+
+以下示例假设程序已放入 `%ProgramData%\QMDJ-API`，任务账号可以运行程序并写入该目录。在“任务计划程序”中选择“不管用户是否登录都要运行”，操作选择“启动程序”。完整命令为
+
+```bat
+"%ProgramData%\QMDJ-API\qmdj-api.exe" --listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account https://qmdj-auth.lfen.ink --log "%ProgramData%\QMDJ-API\access.log"
+```
+
+| 字段 | 填写内容 |
+| --- | --- |
+| 程序或脚本 | `%ProgramData%\QMDJ-API\qmdj-api.exe` |
+| 添加参数 | `--listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account https://qmdj-auth.lfen.ink --log "%ProgramData%\QMDJ-API\access.log"` |
+| 起始于 | `%ProgramData%\QMDJ-API` |
+
+前台运行按 Ctrl+C。计划任务运行时，用同一账号在 PowerShell 中发送停止通知，监听地址与启动时保持一致。
+
+```powershell
+& "$env:ProgramData\QMDJ-API\qmdj-api.exe" --listen 127.0.0.1:33096 --stop
+```
+
+停止通知使用 Windows 命名事件。服务停止接收新请求，在 5 秒内处理在途请求并尝试补报成功次数。等进程退出后再替换程序。直接结束任务可能丢失尚未上报的次数。服务只在内存中保留待报数据，账号服务断开时无法保证退出前补报成功。
+
+访问日志默认写到标准输出。指定 `--log` 后改写文件，日志目录需已存在。单份最多 10 MiB，保留当前文件和 `.1`、`.2` 两份旧文件。每行只记录 UTC 时间、匹配的接口、状态码、耗时和密钥编号。未识别的路径和未知编号记为 `-`。
+
 ## 本机联调
 
 在仓库根目录打开两个 PowerShell 窗口。第一个运行[本机账号服务](../cloud/auth-worker/README.md#本机联调)，保持窗口打开。

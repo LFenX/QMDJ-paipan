@@ -93,9 +93,11 @@ function parseMonthKey(key: string): { month: number; isLeapMonth: boolean } | n
 export interface PaipanPageProps {
   api: ApiClient
   active?: boolean
+  onOpenSettings?: () => void
+  onRequireSignIn?: () => void
 }
 
-export function PaipanPage({ api, active = true }: PaipanPageProps) {
+export function PaipanPage({ api, active = true, onOpenSettings, onRequireSignIn }: PaipanPageProps) {
   const [mode, setMode] = useState<InputMode>('solar')
   const [solar, setSolar] = useState<SolarFormState>(EMPTY_SOLAR)
   const [lunar, setLunar] = useState<LunarFormState>(EMPTY_LUNAR)
@@ -894,7 +896,14 @@ export function PaipanPage({ api, active = true }: PaipanPageProps) {
         onRefreshStale={() => void runPaipan()}
         onDismissError={() => setError('')}
         onDismissLunarNotice={() => setLunarNotice('')}
-        footerEnd={<ApiServiceControl api={api} active={active} />}
+        footerEnd={
+          <ApiServiceControl
+            api={api}
+            active={active}
+            onOpenSettings={onOpenSettings}
+            onRequireSignIn={onRequireSignIn}
+          />
+        }
       />
     </section>
   )

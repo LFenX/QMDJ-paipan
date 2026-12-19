@@ -13,12 +13,14 @@ import type {
   CalendarNowResponse,
   CreateAdminKeyRequest,
   CreateAdminKeyResponse,
+  CreateOfficialApiKeyResponse,
   GanzhiInput,
   License,
   LoginCodeRequest,
   LoginPasswordRequest,
   LunarInput,
   LunarYearResponse,
+  OfficialApiResponse,
   PaipanChart,
   RegisterRequest,
   ResetPasswordRequest,
@@ -52,6 +54,11 @@ export interface ApiClientOptions {
   onOwnerRequired?: () => void
 }
 
+export interface RequestOptions {
+  /** Keep 403 sign_in_required / license_required / owner_required local to the caller instead of redirecting globally. */
+  suppressAuthCallbacks?: boolean
+}
+
 export class ApiClient {
   private readonly token: string
   private readonly fetcher: typeof fetch
@@ -69,7 +76,7 @@ export class ApiClient {
     this.onOwnerRequired = options.onOwnerRequired
   }
 
-  async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  async request<T>(path: string, init: RequestInit = {}, options?: RequestOptions): Promise<T> {
     let response: Response
     try {
       const headers = new Headers(init.headers)
@@ -119,12 +126,14 @@ export class ApiClient {
 
       if (response.status === 401 || code === 'bad_token') {
         this.onBadToken?.()
-      } else if (response.status === 403 && code === 'sign_in_required') {
-        this.onSignInRequired?.()
-      } else if (response.status === 403 && code === 'license_required') {
-        this.onLicenseRequired?.()
-      } else if (response.status === 403 && code === 'owner_required') {
-        this.onOwnerRequired?.()
+      } else if (!options?.suppressAuthCallbacks) {
+        if (response.status === 403 && code === 'sign_in_required') {
+          this.onSignInRequired?.()
+        } else if (response.status === 403 && code === 'license_required') {
+          this.onLicenseRequired?.()
+        } else if (response.status === 403 && code === 'owner_required') {
+          this.onOwnerRequired?.()
+        }
       }
 
       throw new ApiError(message, response.status, code, retryAfterSeconds)
@@ -175,6 +184,46 @@ export class ApiClient {
       body: '{}',
       signal,
     })
+  }
+
+  getOfficial(signal?: AbortSignal): Promise<OfficialApiResponse> {
+    return this.request<OfficialApiResponse>('/official', { signal }, { suppressAuthCallbacks: true })
+  }
+
+  createOfficialKey(name: string, signal?: AbortSignal): Promise<CreateOfficialApiKeyResponse> {
+    return this.request<CreateOfficialApiKeyResponse>(
+      '/official/keys',
+      {
+        method: 'POST',
+        body: JSON.stringify({ name }),
+        signal,
+      },
+      { suppressAuthCallbacks: true },
+    )
+  }
+
+  deleteOfficialKey(id: string, signal?: AbortSignal): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(
+      `/official/keys/${encodeURIComponent(id)}/delete`,
+      {
+        method: 'POST',
+        body: '{}',
+        signal,
+      },
+      { suppressAuthCallbacks: true },
+    )
+  }
+
+  openOfficialDocs(signal?: AbortSignal): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(
+      '/official/open',
+      {
+        method: 'POST',
+        body: '{}',
+        signal,
+      },
+      { suppressAuthCallbacks: true },
+    )
   }
 
   getLicense(signal?: AbortSignal): Promise<License> {

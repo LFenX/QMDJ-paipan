@@ -213,6 +213,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
+	if r.URL.Path == "/api/official" || strings.HasPrefix(r.URL.Path, "/api/official/") {
+		defer s.syncSession()
+		return s.officialRoute(w, r)
+	}
 	if r.URL.Path == "/api/license" || r.URL.Path == "/api/license/activate" || strings.HasPrefix(r.URL.Path, "/api/admin/") {
 		defer s.syncSession()
 		return s.licenseRoute(w, r)

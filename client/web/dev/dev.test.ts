@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CalendarMockError, getCalendarNow, getLunarYear } from './calendar'
 import { MockAccountService } from './mockAccount'
 import { MockLicenseService } from './mockLicense'
+import { MockOfficialApiService } from './mockOfficial'
 import { MockApiService } from './mockService'
 
 describe('dev calendar mock', () => {
@@ -249,5 +250,51 @@ describe('dev account mock covers all client-api.md error codes', () => {
     const usage = lic.getUsage(7)
     expect(usage.status).toBe(200)
     expect((usage.body as { days: unknown[] }).days).toHaveLength(7)
+  })
+
+  it('simulates official API key list, create, validation, 5-key limit, delete, and docs open', () => {
+    const svc = new MockOfficialApiService({ keys: [] })
+    expect(svc.list()).toMatchObject({
+      status: 200,
+      body: { url: 'https://qmdj.lfen.ink', keys: [] },
+    })
+
+    expect(svc.create({ name: '   ' })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_name' } },
+    })
+    expect(svc.create({ name: 'a'.repeat(41) })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_name' } },
+    })
+
+    let firstId = ''
+    for (let i = 1; i <= 5; i++) {
+      const created = svc.create({ name: `脚本 ${i}` })
+      expect(created.status).toBe(200)
+      const body = created.body as { key: string; record: { id: string; tail: string } }
+      expect(body.key).toMatch(/^qmdj-sk-[A-Za-z0-9_-]{43}$/)
+      expect(body.key.endsWith(body.record.tail)).toBe(true)
+      if (i === 1) firstId = body.record.id
+    }
+
+    expect(svc.create({ name: '第 6 个' })).toMatchObject({
+      status: 409,
+      body: { error: { code: 'api_key_limit' } },
+    })
+
+    expect(svc.delete(firstId)).toEqual({ status: 200, body: { ok: true } })
+    expect(svc.delete(firstId)).toMatchObject({
+      status: 404,
+      body: { error: { code: 'not_found' } },
+    })
+
+    expect(svc.open()).toEqual({ status: 200, body: { ok: true } })
+    expect(svc.openCount).toBe(1)
+    svc.applyConfig({ open_failed: true })
+    expect(svc.open()).toMatchObject({
+      status: 500,
+      body: { error: { code: 'open_failed' } },
+    })
   })
 })
