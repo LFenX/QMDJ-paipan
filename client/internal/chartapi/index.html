@@ -159,7 +159,7 @@ async function send(){
  el('status').textContent='计算中…';
  try{
    const body=el('body').value;
-   try{JSON.parse(body)}catch{throw Error('请求体不是有效的 JSON，请检查括号和引号。')}
+   try{JSON.parse(body)}catch(e){throw Error('请求体不是有效的 JSON，请检查括号和引号。')}
    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body});
    const raw=await r.text();
    if(path!==el('path').value)return;
@@ -186,10 +186,10 @@ async function start(){
    const q=el('search').value.trim().toLowerCase();
    const rows=fields.filter(f=>(f.path+f.meaning+f.type).toLowerCase().includes(q));
    el('count').textContent=rows.length+' / '+fields.length;
-   el('rows').replaceChildren();
+   el('rows').textContent='';
    for(const f of rows){
      const row=el('rows').insertRow();
-     for(const value of [f.path,f.type+(f.nullable?' · 可空':''),f.meaning,JSON.stringify(f.example)])row.insertCell().textContent=value??'—';
+     for(const value of [f.path,f.type+(f.nullable?' · 可空':''),f.meaning,JSON.stringify(f.example)])row.insertCell().textContent=value==null?'—':value;
    }
    el('rows').parentElement.parentElement.scrollTop=0;
  }
