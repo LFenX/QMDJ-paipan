@@ -4,11 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
-import type { AdminKey, AdminKeyState, AdminUsage, AdminUsageUser } from '../api/types'
+import type { AdminKey, AdminKeyState, AdminUsage, AdminUsageUser, AppPlatform } from '../api/types'
+import { copyText } from '../clipboard'
 import { DailyDurationChart } from '../components/DailyDurationChart'
 import { Glyph } from '../components/Glyph'
 import {
-  copyToClipboard,
   formatBeijingDateTime,
   formatDuration,
   formatRemainingDays,
@@ -61,10 +61,11 @@ function formatDeviceOs(os: string): string {
 export interface AdminPageProps {
   api: ApiClient
   isOwner: boolean
+  platform?: AppPlatform
   initialTab?: AdminTab
 }
 
-export function AdminPage({ api, isOwner, initialTab = 'keys' }: AdminPageProps) {
+export function AdminPage({ api, isOwner, platform = 'windows', initialTab = 'keys' }: AdminPageProps) {
   const [tab, setTab] = useState<AdminTab>(initialTab)
 
   // Keys tab state
@@ -241,12 +242,13 @@ export function AdminPage({ api, isOwner, initialTab = 'keys' }: AdminPageProps)
     }
   }
 
-  const handleCopyFresh = async () => {
+  const handleCopyFresh = () => {
     if (!freshKey) return
-    const ok = await copyToClipboard(freshKey.key)
-    if (ok) {
-      setCopiedFresh(true)
-    }
+    void copyText(freshKey.key).then((ok) => {
+      if (ok) {
+        setCopiedFresh(true)
+      }
+    })
   }
 
   const handleExtendSubmit = async (id: string) => {
@@ -518,7 +520,7 @@ export function AdminPage({ api, isOwner, initialTab = 'keys' }: AdminPageProps)
                     <button
                       type="button"
                       className="qm-btn small primary"
-                      onClick={() => void handleCopyFresh()}
+                      onClick={handleCopyFresh}
                     >
                       <Glyph name={copiedFresh ? 'check' : 'copy'} size={14} />
                       <span>{copiedFresh ? STRINGS.apiServiceCopied : STRINGS.apiServiceCopy}</span>
@@ -868,7 +870,7 @@ export function AdminPage({ api, isOwner, initialTab = 'keys' }: AdminPageProps)
 
               <div className="qm-card qm-admin-card">
                 <h2 className="qm-h2">{STRINGS.adminUsageChartTitle}</h2>
-                <DailyDurationChart days={usage.days} />
+                <DailyDurationChart days={usage.days} platform={platform} />
               </div>
 
               <div className="qm-card qm-admin-card">

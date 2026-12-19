@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
 import { useEffect, useId, useRef, useState } from 'react'
+import type { AppPlatform } from '../api/types'
 import { critterKeys, critterSrc } from '../critters'
 import { STRINGS } from '../strings'
 import { Glyph } from './Glyph'
@@ -256,7 +257,7 @@ function readAsDataUrl(file: Blob): Promise<string> {
  * base64 data URL under 64 KB to satisfy client/internal/account/avatar.go.
  * Small GIFs (<= 44 KB raw) are preserved as-is so animation stays intact.
  */
-export async function shrinkAvatar(file: File): Promise<string> {
+export async function shrinkAvatar(file: File, platform: AppPlatform = 'windows'): Promise<string> {
   if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) {
     throw new Error(STRINGS.avatarErrFileType)
   }
@@ -276,7 +277,9 @@ export async function shrinkAvatar(file: File): Promise<string> {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 160
   const context = canvas.getContext('2d')
-  if (!context) throw new Error(STRINGS.avatarErrNoCanvas)
+  if (!context) {
+    throw new Error(platform === 'android' ? STRINGS.avatarErrNoCanvasAndroid : STRINGS.avatarErrNoCanvas)
+  }
   context.drawImage(
     image,
     (image.naturalWidth - side) / 2,
@@ -300,6 +303,7 @@ export interface AvatarPickerProps {
   value?: string
   seed?: string
   title?: string
+  platform?: AppPlatform
   save: (avatar: string) => Promise<unknown>
   close: () => void
   processUpload?: (file: File) => Promise<string>
@@ -313,9 +317,10 @@ export function AvatarPicker({
   value = '',
   seed = '',
   title = STRINGS.avatarDialogTitle,
+  platform = 'windows',
   save,
   close,
-  processUpload = shrinkAvatar,
+  processUpload,
 }: AvatarPickerProps) {
   const titleId = useId()
   const dialogRef = useRef<HTMLDivElement | null>(null)
@@ -438,7 +443,7 @@ export function AvatarPicker({
                       event.target.value = ''
                       if (!picked) return
                       setError('')
-                      processUpload(picked)
+                      ;(processUpload ? processUpload(picked) : shrinkAvatar(picked, platform))
                         .then(setChosen)
                         .catch((err: unknown) =>
                           setError(err instanceof Error ? err.message : STRINGS.avatarErrUploadGeneric),

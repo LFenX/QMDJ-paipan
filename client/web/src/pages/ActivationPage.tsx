@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
-import type { License } from '../api/types'
+import type { AppPlatform, License } from '../api/types'
 import { Glyph } from '../components/Glyph'
 import { LicenseKeyInput } from '../components/LicenseKeyInput'
 import {
@@ -16,6 +16,7 @@ import { STRINGS } from '../strings'
 export interface ActivationPageProps {
   api: ApiClient
   license: License
+  platform?: AppPlatform
   onLicenseUpdated: (license: License) => void
 }
 
@@ -45,7 +46,12 @@ function resolveReason(state: License['state']): string {
   }
 }
 
-export function ActivationPage({ api, license, onLicenseUpdated }: ActivationPageProps) {
+export function ActivationPage({
+  api,
+  license,
+  platform = 'windows',
+  onLicenseUpdated,
+}: ActivationPageProps) {
   const [keyInput, setKeyInput] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [rechecking, setRechecking] = useState(false)
@@ -194,7 +200,7 @@ export function ActivationPage({ api, license, onLicenseUpdated }: ActivationPag
 
         <div className="qm-activate-foot">
           <p>{STRINGS.licenseSettingsHint}</p>
-          <p>{STRINGS.licensePrivacyFoot}</p>
+          <p>{platform === 'android' ? STRINGS.licensePrivacyFootAndroid : STRINGS.licensePrivacyFoot}</p>
         </div>
       </div>
     </section>

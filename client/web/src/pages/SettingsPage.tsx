@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
+import { resolvePlatform } from '../api/types'
 import type { Account, AppInfo, License } from '../api/types'
 import { Avatar, AvatarPicker } from '../components/Avatar'
 import { Glyph } from '../components/Glyph'
@@ -617,7 +618,11 @@ export function SettingsPage({
         </div>
       </div>
 
-      <UpdateSettings updates={updates} version={appInfo?.version} />
+      <UpdateSettings
+        updates={updates}
+        version={appInfo?.version}
+        platform={resolvePlatform(appInfo?.platform)}
+      />
       <div className="qm-settings-section">
         <h2 className="qm-settings-section-title">{STRINGS.settingsSecAbout}</h2>
         <div className="qm-card qm-settings-card">
@@ -645,6 +650,7 @@ export function SettingsPage({
         <AvatarPicker
           value={account.avatar || ''}
           seed={account.email}
+          platform={resolvePlatform(appInfo?.platform)}
           save={async (avatar) => {
             const updated = await api.updateAvatar({ avatar })
             onAccountUpdated(updated)

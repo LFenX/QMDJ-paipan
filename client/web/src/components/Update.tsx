@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { ApiClient } from '../api/client'
-import type { Update, UpdateAction } from '../api/types'
+import { resolvePlatform } from '../api/types'
+import type { AppPlatform, Update, UpdateAction } from '../api/types'
 import { pad2 } from '../paipan/constants'
 import { STRINGS as S } from '../strings'
 import { Glyph } from './Glyph'
@@ -10,6 +11,7 @@ import { Glyph } from './Glyph'
 export type Updates = {
   status: Update | null
   act: (action: UpdateAction) => void
+  platform?: AppPlatform
 }
 
 const IDLE_POLL_MS = 5000
@@ -42,10 +44,18 @@ export function formatCheckedAt(checkedAtMs: number): string {
   return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`
 }
 
-function errorTitle(s: Update): string {
+function errorTitle(s: Update, platform: AppPlatform): string {
   if (s.during === 'check') return S.updatesCheckFailed
-  if (s.during === 'apply') return S.updatesApplyFailed
+  if (s.during === 'apply') {
+    return platform === 'android' ? S.updatesApplyFailedAndroid : S.updatesApplyFailed
+  }
   return S.updatesDownloadFailed
+}
+
+function errorFallbackDetail(s: Update, platform: AppPlatform): string {
+  if (s.message) return s.message
+  if (s.during === 'apply' && platform === 'android') return S.updatesAndroidPermissionHint
+  return S.updatesRetry
 }
 
 function phaseKey(s: Update): string {
@@ -54,7 +64,8 @@ function phaseKey(s: Update): string {
 }
 
 // Keep screen-reader announcements keyed to phase/version changes so download byte ticks stay quiet.
-function statusAnnouncement(s: Update): string {
+function statusAnnouncement(s: Update, platform: AppPlatform): string {
+  const isAndroid = platform === 'android'
   switch (s.state) {
     case 'dev':
       return S.updatesDev
@@ -63,26 +74,35 @@ function statusAnnouncement(s: Update): string {
     case 'checking':
       return S.updatesChecking
     case 'none':
-      return S.updatesNone
+      return isAndroid ? S.updatesNoneAndroid : S.updatesNone
     case 'available':
       return S.updatesAvailable(s.version)
     case 'downloading':
       return isVerifyingUpdate(s) ? S.updatesVerifying : S.updatesDownloading(s.version)
     case 'ready':
-      return `${S.updatesReady(s.version)}，${S.updatesReadyDesc}`
+      return `${S.updatesReady(s.version)}，${isAndroid ? S.updatesReadyDescAndroid : S.updatesReadyDesc}`
     case 'applying':
-      return S.updatesApplying
+      return isAndroid ? S.updatesApplyingAndroid : S.updatesApplying
     case 'error': {
-      const title = errorTitle(s)
-      return s.message ? `${title}：${s.message}` : title
+      const title = errorTitle(s, platform)
+      const detail = errorFallbackDetail(s, platform)
+      return detail ? `${title}：${detail}` : title
     }
   }
 }
 
-function actionFor(s: Update): { action: UpdateAction; label: string; quiet?: boolean } | null {
+function actionFor(
+  s: Update,
+  platform: AppPlatform,
+): { action: UpdateAction; label: string; quiet?: boolean } | null {
   if (s.state === 'available') return { action: 'download', label: S.updatesDownload }
   if (s.state === 'downloading') return { action: 'cancel', label: S.updatesCancel, quiet: true }
-  if (s.state === 'ready') return { action: 'apply', label: S.updatesApply }
+  if (s.state === 'ready') {
+    return {
+      action: 'apply',
+      label: platform === 'android' ? S.updatesApplyAndroid : S.updatesApply,
+    }
+  }
   if (s.state === 'error' && s.during !== 'check') return { action: 'download', label: S.updatesRetry }
   return null
 }
@@ -94,7 +114,11 @@ function iconFor(s: Update): 'download' | 'check' | 'refresh' {
 }
 
 // One shared update poller across the app: 5s idle, 500ms while busy, immediate read on window focus.
-export function useUpdates(api: ApiClient, enabled: boolean): Updates {
+export function useUpdates(
+  api: ApiClient,
+  enabled: boolean,
+  platform: AppPlatform = 'windows',
+): Updates {
   const [status, setStatus] = useState<Update | null>(null)
   const issue = useRef<Updates['act'] | null>(null)
 
@@ -160,10 +184,19 @@ export function useUpdates(api: ApiClient, enabled: boolean): Updates {
     }
   }, [api, enabled])
 
-  return { status, act: (action) => issue.current?.(action) }
+  return { status, act: (action) => issue.current?.(action), platform }
 }
 
-function UpdateContent({ status: s, act }: { status: Update; act: Updates['act'] }) {
+function UpdateContent({
+  status: s,
+  act,
+  platform,
+}: {
+  status: Update
+  act: Updates['act']
+  platform: AppPlatform
+}) {
+  const isAndroid = platform === 'android'
   const verifying = isVerifyingUpdate(s)
   const downloading = s.state === 'downloading'
   const knownSize = s.size > 0
@@ -171,6 +204,9 @@ function UpdateContent({ status: s, act }: { status: Update; act: Updates['act']
     downloading && !verifying && knownSize
       ? Math.min(100, Math.floor((s.done / s.size) * 100))
       : null
+  const readyDesc = isAndroid ? S.updatesReadyDescAndroid : S.updatesReadyDesc
+  const applyingDesc = isAndroid ? S.updatesApplyingDescAndroid : S.updatesApplyingDesc(s.version)
+  const errDetail = errorFallbackDetail(s, platform)
 
   return (
     <div className="qm-upd-body">
@@ -231,28 +267,28 @@ function UpdateContent({ status: s, act }: { status: Update; act: Updates['act']
       {s.state === 'ready' && (
         <>
           <b>{S.updatesReady(s.version)}</b>
-          <small title={S.updatesReadyDesc}>{S.updatesReadyDesc}</small>
+          <small title={readyDesc}>{readyDesc}</small>
         </>
       )}
 
       {s.state === 'applying' && (
         <>
-          <b>{S.updatesApplying}</b>
-          <small title={S.updatesApplyingDesc(s.version)}>{S.updatesApplyingDesc(s.version)}</small>
+          <b>{isAndroid ? S.updatesApplyingAndroid : S.updatesApplying}</b>
+          <small title={applyingDesc}>{applyingDesc}</small>
         </>
       )}
 
       {s.state === 'error' && (
         <>
-          <b>{errorTitle(s)}</b>
-          <small title={s.message || S.updatesRetry}>{s.message || S.updatesRetry}</small>
+          <b>{errorTitle(s, platform)}</b>
+          <small title={errDetail}>{errDetail}</small>
         </>
       )}
 
       {s.state === 'dev' && <b>{S.updatesDev}</b>}
       {s.state === 'idle' && <b>{S.updatesIdle}</b>}
       {s.state === 'checking' && <b>{S.updatesChecking}</b>}
-      {s.state === 'none' && <b>{S.updatesNone}</b>}
+      {s.state === 'none' && <b>{isAndroid ? S.updatesNoneAndroid : S.updatesNone}</b>}
     </div>
   )
 }
@@ -261,7 +297,8 @@ function UpdateContent({ status: s, act }: { status: Update; act: Updates['act']
 export function UpdateBar({ updates }: { updates: Updates }) {
   const s = updates.status
   if (!isActionableUpdate(s)) return null
-  const btn = actionFor(s)
+  const platform = resolvePlatform(updates.platform)
+  const btn = actionFor(s, platform)
 
   return (
     <div
@@ -271,10 +308,10 @@ export function UpdateBar({ updates }: { updates: Updates }) {
       aria-label={S.updatesRegionAria}
     >
       <span className="qm-sr-only" role="status" aria-live="polite">
-        {statusAnnouncement(s)}
+        {statusAnnouncement(s, platform)}
       </span>
       <Glyph name={iconFor(s)} size={16} className="qm-upd-ic" />
-      <UpdateContent status={s} act={updates.act} />
+      <UpdateContent status={s} act={updates.act} platform={platform} />
       {btn && (
         <button
           type="button"
@@ -292,7 +329,8 @@ export function UpdateBar({ updates }: { updates: Updates }) {
 export function UpdateCard({ updates, narrow }: { updates: Updates; narrow: boolean }) {
   const s = updates.status
   if (!isActionableUpdate(s)) return null
-  const btn = actionFor(s)
+  const platform = resolvePlatform(updates.platform)
+  const btn = actionFor(s, platform)
 
   return (
     <aside
@@ -301,10 +339,10 @@ export function UpdateCard({ updates, narrow }: { updates: Updates; narrow: bool
     >
       <div className="qm-upd is-card" data-state={phaseKey(s)}>
         <span className="qm-sr-only" role="status" aria-live="polite">
-          {statusAnnouncement(s)}
+          {statusAnnouncement(s, platform)}
         </span>
         <Glyph name={iconFor(s)} size={16} className="qm-upd-ic" />
-        <UpdateContent status={s} act={updates.act} />
+        <UpdateContent status={s} act={updates.act} platform={platform} />
         {btn && (
           <button
             type="button"
@@ -319,8 +357,17 @@ export function UpdateCard({ updates, narrow }: { updates: Updates; narrow: bool
   )
 }
 
-export function UpdateSettings({ updates, version }: { updates?: Updates; version?: string }) {
+export function UpdateSettings({
+  updates,
+  version,
+  platform,
+}: {
+  updates?: Updates
+  version?: string
+  platform?: AppPlatform
+}) {
   const s = updates?.status
+  const resolvedPlatform = resolvePlatform(platform ?? updates?.platform)
   const current = s?.current || version
   const display = current && /^\d/.test(current) ? 'v' + current : current || '–'
   const showAutoMeta = Boolean(s && s.state !== 'dev')
@@ -328,7 +375,7 @@ export function UpdateSettings({ updates, version }: { updates?: Updates; versio
     s?.checked_at && s.checked_at > 0
       ? S.updatesLastChecked(formatCheckedAt(s.checked_at))
       : S.updatesNeverChecked
-  const btn = s ? actionFor(s) : null
+  const btn = s ? actionFor(s, resolvedPlatform) : null
 
   return (
     <section className="qm-settings-section" aria-labelledby="updates-title">
@@ -368,12 +415,12 @@ export function UpdateSettings({ updates, version }: { updates?: Updates; versio
           <div className="qm-setting-row">
             <div className="qm-update-line" data-state={phaseKey(s)}>
               <span className="qm-sr-only" role="status" aria-live="polite">
-                {statusAnnouncement(s)}
+                {statusAnnouncement(s, resolvedPlatform)}
               </span>
               <span className="qm-update-icon" aria-hidden="true">
                 <Glyph name={iconFor(s)} size={16} />
               </span>
-              <UpdateContent status={s} act={updates.act} />
+              <UpdateContent status={s} act={updates.act} platform={resolvedPlatform} />
               {btn && (
                 <button
                   type="button"
