@@ -1,61 +1,31 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
 .qm-shell {
-  min-height: 100vh;
-  display: grid;
-  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  width: var(--col);
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 0 40px rgb(0 0 0 / 6%);
 }
 
-/* ---------- Top Menu Bar (adapted from lgmon controls.css) ---------- */
+/* ---------- Top Bar (matching docs/design/排盘页.html & lgmon surface) ---------- */
 .qm-topbar {
   position: sticky;
   top: 0;
   z-index: 50;
   height: var(--topbar-h);
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 16px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--card) 98%, var(--side)) 0%,
-    var(--side) 100%
-  );
+  gap: 12px;
+  padding: 0 var(--gap);
+  background: var(--side);
   border-bottom: 1px solid var(--line);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 72%),
-    0 1px 2px rgb(20 20 19 / 3%),
-    0 8px 20px -16px rgb(20 20 19 / 18%);
   min-width: 0;
-}
-
-:root[data-theme='dark'] .qm-topbar {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--card) 82%, var(--side)) 0%,
-    var(--side) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 6%),
-    0 8px 22px -14px rgb(0 0 0 / 65%);
-}
-
-.qm-tb-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  min-width: 0;
-}
-
-.qm-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 6px 3px 2px;
-  border-radius: 9px;
-  color: var(--text);
-  text-decoration: none;
 }
 
 .qm-wordmark {
@@ -66,19 +36,7 @@
   line-height: 1;
   color: var(--text);
   white-space: nowrap;
-}
-
-.qm-brand-sub {
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.qm-tb-sep {
-  width: 1px;
-  height: 18px;
   flex: none;
-  background: color-mix(in srgb, var(--line-2) 78%, transparent);
 }
 
 /* Recessed segmented menu track matching lgmon's .lm-mb-nav */
@@ -87,9 +45,9 @@
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--fill) 76%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--fill);
   flex: none;
 }
 
@@ -100,11 +58,11 @@
 .qm-tb-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 11px;
+  justify-content: center;
+  height: 26px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-2);
   font: 500 13px/1 var(--sans);
@@ -115,18 +73,9 @@
     box-shadow 0.14s ease;
 }
 
-.qm-tb-item .qm-glyph {
-  color: var(--muted);
-  transition: color 0.14s ease;
-}
-
 .qm-tb-item:hover {
   background: color-mix(in srgb, var(--card) 58%, transparent);
   color: var(--text);
-}
-
-.qm-tb-item:hover .qm-glyph {
-  color: var(--text-2);
 }
 
 .qm-tb-item[aria-current='page'] {
@@ -135,7 +84,7 @@
   font-weight: 600;
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--line) 88%, transparent),
-    0 1px 3px rgb(20 20 19 / 8%);
+    0 1px 2px rgb(20 20 19 / 6%);
 }
 
 :root[data-theme='dark'] .qm-tb-item[aria-current='page'] {
@@ -147,8 +96,58 @@
     0 1px 3px rgb(0 0 0 / 35%);
 }
 
-.qm-tb-item[aria-current='page'] .qm-glyph {
-  color: var(--accent);
+.qm-tb-offline {
+  margin-left: auto;
+  flex: none;
+}
+
+.qm-clock {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  font: 600 14px/1.3 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  flex: none;
+}
+
+.qm-tb-offline + .qm-clock {
+  margin-left: 0;
+}
+
+.qm-clock i {
+  font-style: normal;
+}
+
+.qm-clock small {
+  font: 400 12px/1.3 var(--sans);
+  color: var(--muted);
+  margin-right: 7px;
+}
+
+.qm-tb-avatar {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--fill-2);
+  color: var(--text-2);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  transition:
+    border-color 0.14s ease,
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.qm-tb-avatar:hover {
+  border-color: var(--line-2);
+  background: var(--card);
+  color: var(--text);
 }
 
 .qm-tb-right {
@@ -157,45 +156,6 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-
-.qm-account-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  max-width: 240px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--card) 82%, transparent);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-  min-width: 0;
-}
-
-.qm-account-pill.is-signed {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
-}
-
-button.qm-account-pill {
-  transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    color 0.14s ease;
-}
-
-button.qm-account-pill:hover {
-  background: var(--fill);
-  border-color: var(--line-2);
-  color: var(--text);
-}
-
-.qm-account-email {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .qm-status-dot {
@@ -214,28 +174,40 @@ button.qm-account-pill:hover {
   background: var(--pending);
 }
 
-.qm-tb-version {
-  font-size: 11.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
 /* ---------- Main Canvas & Pages ---------- */
 .qm-main {
+  flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
   overflow-x: clip;
+}
+
+.qm-paipan-host {
+  width: 100%;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.qm-banner-wrap {
+  margin: 10px var(--gap) 0;
+}
+
+.qm-banner-dismiss {
+  flex: none;
 }
 
 .qm-page {
   width: 100%;
   max-width: 1080px;
   margin: 0 auto;
-  padding: 28px 28px 48px;
+  padding: 24px var(--gap) 40px;
 }
 
 .qm-page.is-narrow {
   max-width: 480px;
-  padding-top: 44px;
+  padding-top: 40px;
 }
 
 .qm-page-head {
@@ -288,7 +260,7 @@ button.qm-account-pill:hover {
 }
 
 .qm-state-screen {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 24px;
@@ -309,25 +281,15 @@ button.qm-account-pill:hover {
   margin-top: 4px;
 }
 
-/* Keep layout unclipped at 900x640 and 150% DPI/zoom (~600-740px CSS width). */
-@media (max-width: 780px) {
-  .qm-topbar {
-    padding: 0 12px;
-    gap: 8px;
-  }
-
-  .qm-brand-sub,
-  .qm-tb-version {
+@media (max-width: 660px) {
+  .qm-topbar:has(.qm-tb-offline) .qm-clock small {
     display: none;
   }
+}
 
-  .qm-account-pill {
-    max-width: 150px;
-    padding: 0 8px;
-  }
-
+@media (max-width: 780px) {
   .qm-page {
-    padding: 20px 16px 36px;
+    padding: 20px var(--gap) 32px;
   }
 
   .qm-page.is-narrow {
@@ -336,15 +298,5 @@ button.qm-account-pill:hover {
 
   .qm-title {
     font-size: 24px;
-  }
-}
-
-@media (max-width: 580px) {
-  .qm-tb-sep {
-    display: none;
-  }
-
-  .qm-account-pill {
-    max-width: 112px;
   }
 }

@@ -104,7 +104,7 @@ describe('App shell & auth integration', () => {
     }
   })
 
-  it('loads signed-in state, renders top bar, and toggles dark/light theme', async () => {
+  it('loads signed-in state, renders Beijing clock and avatar tooltip in top bar without showing email, and toggles theme from login and settings', async () => {
     const user = userEvent.setup()
     const client = createMockClient({ signedIn: true })
 
@@ -113,16 +113,25 @@ describe('App shell & auth integration', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: STRINGS.paipanPageTitle })).toBeInTheDocument()
     })
-    expect(screen.getByText('demo@example.com')).toBeInTheDocument()
-    expect(screen.getByText('v0.1.0')).toBeInTheDocument()
+    const topBar = screen.getByRole('banner', { name: STRINGS.topBarAria })
+    expect(within(topBar).getByLabelText(STRINGS.paipanClockAria)).toBeInTheDocument()
+    const avatarBtn = within(topBar).getByRole('button', {
+      name: STRINGS.accountPillAria('demo@example.com'),
+    })
+    expect(avatarBtn).toHaveAttribute('title', 'demo@example.com')
+    expect(within(topBar).queryByText('demo@example.com')).not.toBeInTheDocument()
     expect(document.documentElement.dataset.theme).toBe('light')
 
-    await user.click(screen.getByRole('button', { name: STRINGS.themeToDark }))
+    await user.click(avatarBtn)
+    expect(screen.getByRole('heading', { name: STRINGS.settingsPageTitle })).toBeInTheDocument()
+    expect(screen.getByText('v0.1.0')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: STRINGS.themeDarkLabel }))
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(document.cookie).toContain('qmdj-theme=dark')
     expect(localStorage.length).toBe(0)
 
-    await user.click(screen.getByRole('button', { name: STRINGS.themeToLight }))
+    await user.click(screen.getByRole('button', { name: STRINGS.themeLightLabel }))
     expect(document.documentElement.dataset.theme).toBe('light')
     expect(document.cookie).toContain('qmdj-theme=light')
     expect(localStorage.length).toBe(0)
