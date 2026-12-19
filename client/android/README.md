@@ -76,7 +76,8 @@ adb -s $serial shell am start -W -n ink.lfen.qmdj/.MainActivity
 
 - Android 15 从 [0.2.0 检查更新](screenshots/api-35-update-offer.png)。清单摘要正确但签名不同时，[下载后拒绝安装](screenshots/api-35-update-refused.png)。换回同签名的 0.2.1 后重试，在[系统确认页](screenshots/api-35-update-system.png)完成覆盖安装。登录与激活状态保留，今日与累计时长在升级前后均显示 3 分，[可直接排盘](screenshots/api-35-update-board.png)。
 - 在同一测试应用内清除两把临时 Keystore 密钥，确认三个密文文件保持原样。冷启动后进入[登录页](screenshots/api-35-recovery-login.png)。用同一测试账号重新登录、激活，结束进程再打开，[仍可排盘](screenshots/api-35-recovery-board.png)。模拟密钥丢失会产生新设备编号，这次测试许可有空余设备名额。
-- Android 8.0 和 Android 15 另用最小测试应用运行同一套安装代码。两台均拒绝同版本、损坏文件和超出缓存目录的路径。新版包可以打开[系统确认页](screenshots/api-26-update-confirm.png)，取消后可以再试。
+- Android 8.0 核对了[暂无安卓更新](screenshots/api-26-update-none.png)、检查、网络错误、发现新版、下载、校验、签名拒绝和重试。点击[安装更新](screenshots/api-26-update-ready.png)后，应用[提示系统权限要求](screenshots/api-26-update-install.png)。在[系统确认页](screenshots/api-26-update-confirm.png)同意后，[成功覆盖安装](screenshots/api-26-update-installed.png)，重开可直接排盘。
+- 两台模拟器另用最小测试应用运行同一套安装代码。两台均拒绝同版本、损坏文件和超出缓存目录的路径。取消系统安装后可以再试。
 
 ## 发布配置
 
