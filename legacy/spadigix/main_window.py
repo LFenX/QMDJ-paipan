@@ -39,7 +39,9 @@ class TimeInfoApp(QMainWindow):
         self.setWindowTitle(TITLE)
         self.setWindowIcon(icon("TTB.jpg"))
         self.setGeometry(310, 30, 838, 800)
-        self.setMinimumSize(20, 20)
+        # 窗口太小时滚动条会占满视口。保留工具栏、输入区和第一排宫位的空间。
+        available = self.screen().availableGeometry()
+        self.setMinimumSize(min(self.width(), available.width()), min(self.height() // 2, available.height()))
         palette = QPalette()
         palette.setColor(QPalette.ColorRole.Window, QColor("white"))
         self.setPalette(palette)
@@ -57,6 +59,12 @@ class TimeInfoApp(QMainWindow):
         layout.addWidget(self.info_label)
         scroll = QScrollArea()
         scroll.setWidget(content)
+        # 保留原来的自然尺寸。垂直滚动条出现时让时钟先让出空白，避免右侧按钮被遮住。
+        content.setMaximumSize(content.size())
+        self.time_label.setMinimumWidth(250)
+        self.time_buttons.setFixedWidth(self.time_buttons.widget(0).minimumWidth())
+        self.stacked_widget.setMinimumWidth(self.lunar_output1.width())
+        scroll.setWidgetResizable(True)
         self.setCentralWidget(scroll)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_time)

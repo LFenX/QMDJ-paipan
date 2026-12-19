@@ -55,7 +55,7 @@ def clean_env(work):
                 USERPROFILE=str(work), TEMP=str(work), TMP=str(work), APPDATA=str(work), LOCALAPPDATA=str(work))
 
 
-def modules(process, work):
+def modules(process, work, *, login=True):
     windows = Path(os.environ["SystemRoot"])
     packaged, external = set(), set()
     for proc in [process, *process.children()]:
@@ -74,7 +74,9 @@ def modules(process, work):
         finally:
             handle.Close()
     required = {"msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dll", "vcruntime140_1.dll",
-                "python312.dll", "qt6core.dll", "qt6widgets.dll", "qt6gui.dll", "win32crypt.pyd", "pywintypes312.dll"}
+                "python312.dll", "qt6core.dll", "qt6widgets.dll", "qt6gui.dll"}
+    if login:
+        required.update({"win32crypt.pyd", "pywintypes312.dll"})
     if required - packaged:
         raise AssertionError(f"未从包内加载 {required - packaged}")
     print("包内", " ".join(sorted(packaged)))
@@ -107,23 +109,27 @@ def check_board(handle):
     bench.chart_times(handle, 2)
     row = next(r for r in rows("solar.jsonl") if r["solar"] == bench.CASES[0])
     expected = list(boxes(row["board"]).values())
-    items, _ = bench.controls(handle, "一键排盘")
+    actual = read_board(bench.controls(handle, "一键排盘")[0], row["header"])
+    if actual != expected:
+        raise AssertionError(f"读取 {len(actual)} 格，与黄金样本不符")
+    print("标题和 50 个格子均匹配")
+
+
+def read_board(items, header):
     # Qt 按宫位创建控件，标题以后的非空输出依次对应黄金样本的 50 格。
     actual = []
     reading = False
     for item in items:
         if item.CurrentClassName == "QLineEdit":
             value = item.GetCurrentPropertyValue(bench.ui.UIA_ValueValuePropertyId)
-            if value == row["header"]:
+            if value == header:
                 reading = True
             elif reading and value:
                 actual.append(value)
         elif reading and item.CurrentClassName == "QTextBrowser":
             text = item.GetCurrentPattern(bench.ui.UIA_TextPatternId).QueryInterface(bench.ui.IUIAutomationTextPattern)
             actual.append(text.DocumentRange.GetText(-1).replace("\r\n", "\n"))
-    if actual != expected:
-        raise AssertionError(f"读取 {len(actual)} 格，与黄金样本不符")
-    print("标题和 50 个格子均匹配")
+    return actual
 
 
 def verify(exe, desktop, credentials, *, signup=False):
