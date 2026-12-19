@@ -138,3 +138,78 @@ test('名称有边界，并发争抢第五个名额时只成功一次，删除�
   assert.equal(db.raw.prepare('SELECT count(*) AS n FROM api_keys').get()!.n, 1)
   assert.equal((await list(user.token)).length, 1)
 })
+
+test('缺失、格式错误、未知和已删除密钥一律拒绝，格式不符不查库', async t => {
+  const { db, owner, env, create, check, remove, call } = await setup(t)
+  const { key, record } = await create(owner.token)
+  const unknown = randomToken('qmdj-sk-')
+  const denied = await check(unknown, 0, 401)
+  assert.equal(denied.error.code, 'invalid_api_key')
+  assert.deepEqual(await call(key, root + '/check?key=ignored', { calls: 1 }, 401), denied)
+  let queries = 0
+  env.DB = { prepare() { queries++; throw new Error('格式不符不应查库') } } as unknown as D1Database
+  for (const bad of ['', owner.token, 'bad', key + 'A', key.slice(0, -1), key.slice(0, -1) + '+', key.toUpperCase()]) {
+    assert.deepEqual(await check(bad, 1, 401), denied)
+  }
+  assert.equal(queries, 0)
+  env.DB = db as unknown as D1Database
+  await remove(owner.token, record.id)
+  for (const value of [key, unknown, 'bad']) {
+    assert.deepEqual(await check(value, 2, 401), denied)
+    for (const calls of [undefined, null, 0, -1, '1', 100001]) {
+      assert.deepEqual(await check(value, calls, 401), denied)
+    }
+    assert.deepEqual(await call(value, root + '/check', [], 401), denied)
+  }
+})
+
+test('只接受 0 至 100000 的整数，补报次数并发累加且时间不倒退', async t => {
+  const { db, owner, create, check, list, setTime } = await setup(t)
+  const { key, record } = await create(owner.token)
+  for (const calls of [undefined, null, '1', -1, 0.5, 100001, true, [], {}]) {
+    assert.equal((await check(key, calls, 400)).error.code, 'bad_request')
+  }
+  const writes = () => db.raw.prepare('SELECT total_changes() AS n').get()!.n
+  const before = writes()
+  assert.deepEqual(await check(key, 0), { id: record.id })
+  assert.equal(writes(), before)
+  assert.deepEqual(await list(owner.token), [record])
+  setTime(start + 1000)
+  const results = await Promise.all([1, 100000, 12, 8].map(n => check(key, n)))
+  for (const r of results) assert.deepEqual(r, { id: record.id })
+  setTime(start + 500)
+  await check(key, 1)
+  setTime(start + 2000)
+  await check(key, 0)
+  assert.deepEqual(await list(owner.token), [{ ...record, calls: 100022, last_used: start + 1000 }])
+})
+
+test('已有许可的账号库可重复升级，升级前后的数据不丢失', () => {
+  const sql = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8')
+  const before = sql.split('CREATE TABLE IF NOT EXISTS api_keys')[0]
+  assert.ok(before.length < sql.length)
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec(before)
+    db.prepare('INSERT INTO users(id, email, created_at, updated_at) VALUES (?, ?, ?, ?)').run('u', ownerEmail, start, start)
+    db.prepare('INSERT INTO sessions VALUES (?, ?, 1, ?, ?)').run(randomHex(32), 'u', start, start + DAY)
+    const license = grant(db, 'u')
+    db.prepare(
+      "INSERT INTO license_devices VALUES ('u', 'dev-a', ?, 0, '测试手机', 'android', '0.3.0', ?, ?)",
+    ).run(license, start, start)
+    db.exec("INSERT INTO license_usage VALUES ('u', 'dev-a', '2026-12-20', 3, 2, 1)")
+    const history = () => ['users', 'sessions', 'license_keys', 'license_devices', 'license_usage'].map(table =>
+      db.prepare('SELECT * FROM ' + table).all())
+    const original = history()
+    db.exec(sql)
+    db.prepare(
+      "INSERT INTO api_keys(id, user_id, key_hash, name, tail, created_at) VALUES ('a', 'u', ?, '测试', ?, ?)",
+    ).run(randomHex(32), randomHex(2), start)
+    db.exec(sql)
+    assert.deepEqual(history(), original)
+    assert.equal(db.prepare('SELECT name FROM api_keys').get()!.name, '测试')
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
+  } finally {
+    db.close()
+  }
+})

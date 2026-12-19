@@ -46,20 +46,27 @@ async function check(request: Request, env: Env, now: number, read: (req: Reques
   const key = /^Bearer (\S+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
   if (!key || !/^qmdj-sk-[A-Za-z0-9_-]{43}$/.test(key) || new URL(request.url).search) throw invalidKey()
   const hash = await sha256Hex(key)
-  const { calls } = await read(request)
-  const valid = typeof calls === 'number' && Number.isInteger(calls) && calls >= 0 && calls <= 100000
-  if (valid) {
-    // 并发补报只能累加，晚到的请求也不能让最近使用时间倒退。
-    const result = await env.DB.prepare(
-      `UPDATE api_keys SET calls = calls + ?, last_used = MAX(last_used, ?)
-       WHERE key_hash = ? AND EXISTS (SELECT 1 FROM users u WHERE u.id = api_keys.user_id AND ${allowed})
-       RETURNING id`,
-    ).bind(calls, calls ? now : 0, hash, ownerEmail(env), now).first()
+  try {
+    const { calls } = await read(request)
+    if (typeof calls !== 'number' || !Number.isInteger(calls) || calls < 0 || calls > 100000) {
+      throw invalid('调用次数必须是 0 到 100000 之间的整数')
+    }
+    const owner = ownerEmail(env)
+    const match = `key_hash = ? AND EXISTS (SELECT 1 FROM users u WHERE u.id = api_keys.user_id AND ${allowed})`
+    // 单纯核对无需写库。并发补报只能累加，晚到的请求不能让最近使用时间倒退。
+    const result = calls === 0
+      ? await env.DB.prepare(`SELECT id FROM api_keys WHERE ${match}`).bind(hash, owner, now).first()
+      : await env.DB.prepare(
+          `UPDATE api_keys SET calls = calls + ?, last_used = MAX(last_used, ?) WHERE ${match} RETURNING id`,
+        ).bind(calls, now, hash, owner, now).first()
     if (result) return result
+    throw licenseRequired()
+  } catch (err) {
+    // 请求体错误也不能让无效密钥收到不同的答复；成功路径无需额外读取。
+    if (err instanceof RequestError &&
+        !await env.DB.prepare('SELECT 1 FROM api_keys WHERE key_hash = ?').bind(hash).first()) throw invalidKey()
+    throw err
   }
-  if (!await env.DB.prepare('SELECT 1 FROM api_keys WHERE key_hash = ?').bind(hash).first()) throw invalidKey()
-  if (!valid) throw invalid('调用次数必须是 0 到 100000 之间的整数')
-  throw licenseRequired()
 }
 
 export async function apiKeyRequest(request: Request, env: Env, now: number, read: (req: Request) => Promise<Input>) {
@@ -76,7 +83,7 @@ export async function apiKeyRequest(request: Request, env: Env, now: number, rea
     }
     if (post) return create(env, user.id, (await read(request)).name, now)
   }
-  const match = /^\/v1\/api-keys\/([a-z0-9_-]+)\/delete$/i.exec(path)
+  const match = /^\/v1\/api-keys\/([0-9a-f]{32})\/delete$/i.exec(path)
   if (!post || !match) throw notFound()
   await read(request)
   const result = await env.DB.prepare('DELETE FROM api_keys WHERE id = ? AND user_id = ?').bind(match[1], user.id).run()
