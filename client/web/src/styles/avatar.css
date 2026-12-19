@@ -296,13 +296,46 @@
   box-shadow: 0 0 0 2px var(--card);
 }
 
-@media (max-width: 560px) {
+@media (max-width: 559px) {
   .qm-overlay {
-    padding-block: 12px;
+    align-items: end;
+    padding: max(12px, var(--safe-top)) 0 0;
+    overflow: hidden;
+    touch-action: none;
   }
 
   .qm-dialog {
-    max-height: calc(100dvh - 24px);
+    width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - max(12px, var(--safe-top)));
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+  }
+
+  .qm-dialog > header {
+    padding: 14px 12px 6px 16px;
+  }
+
+  .qm-dialog > header h2 {
+    font-size: 19px;
+  }
+
+  .qm-dialog > header .qm-btn.icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .qm-dialog .qm-dialog-body {
+    padding: 10px 14px 14px;
+    gap: 12px;
+  }
+
+  .qm-dialog > footer {
+    padding: 10px 14px max(12px, var(--safe-bottom));
+  }
+
+  .qm-dialog > footer .qm-btn {
+    height: 42px;
+    padding: 0 18px;
   }
 
   .qm-avatar-picker {
@@ -315,8 +348,8 @@
   }
 
   .qm-avatar-picker-now .qm-avatar {
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
   }
 
   .qm-avatar-picker-now-t > span {
@@ -324,21 +357,28 @@
   }
 
   .qm-avatar-picker-now-acts {
-    margin-top: 2px;
+    margin-top: 4px;
+  }
+
+  .qm-avatar-picker-now-acts .qm-btn {
+    height: 40px;
+    padding: 0 12px;
   }
 
   .qm-avatar-picker-tabs button {
-    padding-inline: 9px;
+    height: 40px;
+    padding-inline: 12px;
   }
 
   .qm-avatar-picker-grid {
-    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
     gap: 8px;
     max-height: none;
+    overscroll-behavior: contain;
   }
 
   .qm-avatar-picker-grid .qm-avatar {
-    width: 46px;
-    height: 46px;
+    width: 48px;
+    height: 48px;
   }
 }

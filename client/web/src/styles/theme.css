@@ -115,6 +115,10 @@
 }
 
 :root {
+  --safe-top: var(--android-inset-top, env(safe-area-inset-top, 0px));
+  --safe-right: var(--android-inset-right, env(safe-area-inset-right, 0px));
+  --safe-bottom: var(--android-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--android-inset-left, env(safe-area-inset-left, 0px));
   --chrome: 270px;
   --gap: 24px;
   --edge: min(100vw - 2 * var(--gap), 100dvh - var(--chrome));
@@ -131,7 +135,7 @@
 @media (max-width: 559px) {
   :root {
     --gap: 10px;
-    --edge: calc(100vw - 20px);
+    --edge: calc(100vw - 2 * var(--gap) - var(--safe-left) - var(--safe-right));
     --col: 100vw;
   }
 }

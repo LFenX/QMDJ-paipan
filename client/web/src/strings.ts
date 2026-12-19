@@ -109,6 +109,8 @@ export const STRINGS = {
   paipanStepPrev: (label: string) => `上一项（${label}）`,
   paipanStepNext: (label: string) => `下一项（${label}）`,
   paipanToggleOptions: (label: string) => `展开或收起${label}选项`,
+  paipanSheetTitle: (label: string) => `选择${label}`,
+  paipanSheetSearchPlaceholder: (label: string) => `输入筛选${label}`,
   paipanNoMatch: '无匹配项',
   paipanLunarLoading: '读取中…',
   paipanLeapFallback: (year: number, leapName: string, normalName: string) =>
