@@ -169,7 +169,7 @@ func TestTransfer(t *testing.T) {
 				if data, err := os.ReadFile(path); err != nil || string(data) != "file" {
 					t.Fatal("only verified bytes may survive", err)
 				}
-				prune(t.Context(), dir)
+				prune(t.Context(), dir, "1.2.3")
 			}
 			if files, _ := os.ReadDir(dir); len(files) != 0 {
 				t.Fatal("leftover", files)
@@ -225,7 +225,7 @@ func TestReverifyAndPrune(t *testing.T) {
 	if err := verified(file, hash("test"), start); !errors.Is(err, errHash) || calls != 1 {
 		t.Fatal(err, calls)
 	}
-	prune(t.Context(), dir)
+	prune(t.Context(), dir, "0.2.0")
 	if _, err := os.Stat(keep); err != nil {
 		t.Fatal(err)
 	}
