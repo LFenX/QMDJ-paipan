@@ -1,0 +1,233 @@
+package chartapi
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/LFenX/QMDJ-paipan/client/internal/paipan"
+)
+
+type Status struct {
+	Running  bool   `json:"running"`
+	Port     int    `json:"port"`
+	URL      string `json:"url"`
+	Requests int64  `json:"requests"`
+	Error    string `json:"error"`
+}
+
+type settings struct {
+	Port    int  `json:"port"`
+	Enabled bool `json:"enabled"`
+}
+
+type Service struct {
+	mu                         sync.Mutex
+	version, path              string
+	access                     func() string
+	open                       func(string) error
+	config                     settings
+	server                     *http.Server
+	listener                   net.Listener
+	cancel                     context.CancelFunc
+	message                    string
+	authorized, paused, closed bool
+	requests                   atomic.Int64
+	slots                      chan struct{}
+}
+
+func New(version, path string, access func() string, open func(string) error) *Service {
+	s := &Service{version: version, path: path, access: access, open: open, slots: make(chan struct{}, 4)}
+	var saved settings
+	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &saved) == nil && validPort(saved.Port) {
+		s.config = saved
+	} else {
+		s.config.Port = 8765
+	}
+	return s
+}
+
+func validPort(port int) bool { return port >= 1024 && port <= 65535 }
+
+func (s *Service) save(cfg settings) error {
+	if s.config == cfg {
+		return nil
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".service-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if closeErr := tmp.Close(); err != nil {
+		return err
+	} else if closeErr != nil {
+		return closeErr
+	}
+	if err = os.Rename(tmp.Name(), s.path); err != nil {
+		return err
+	}
+	s.config = cfg
+	return nil
+}
+
+func (s *Service) Status() Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.status()
+}
+
+func (s *Service) status() Status {
+	st := Status{Port: s.config.Port, Running: s.server != nil, Requests: s.requests.Load(), Error: s.message}
+	if st.Running {
+		st.URL = "http://" + s.server.Addr
+	}
+	return st
+}
+
+func (s *Service) Action(action string, port *int) (Status, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := denied(s.access()); err != nil {
+		return Status{}, err
+	}
+	if s.closed || s.paused {
+		return Status{}, problem("busy", "正在更新，请稍后重试")
+	}
+	s.authorized = true
+	switch action {
+	case "start":
+		dst := s.config.Port
+		if port != nil {
+			dst = *port
+		}
+		if !validPort(dst) {
+			return Status{}, problem("invalid_port", "端口必须是 1024 到 65535 的整数")
+		}
+		if err := s.start(dst); err != nil {
+			return Status{}, err
+		}
+	case "stop":
+		if err := s.save(settings{Port: s.config.Port}); err != nil {
+			return Status{}, problem("storage_error", "无法保存 API 服务设置")
+		}
+		s.stop()
+		s.message = ""
+	case "open":
+		if s.server != nil && (s.open == nil || s.open(s.status().URL) != nil) {
+			return Status{}, problem("open_failed", "无法打开浏览器，请复制服务地址访问")
+		}
+	case "status":
+	default:
+		return Status{}, problem("not_found", "没有这个接口")
+	}
+	return s.status(), nil
+}
+
+func (s *Service) start(port int) *paipan.InputError {
+	if s.server != nil && port == s.config.Port {
+		return nil
+	}
+	number := strconv.Itoa(port)
+	// 先绑定新端口并保存设置，失败时现有服务仍然可用。
+	address := "127.0.0.1:" + number
+	listener, err := net.Listen("tcp4", address)
+	if err != nil {
+		return problem("port_in_use", "端口 "+number+" 已被占用或不可用，请换一个端口")
+	}
+	if err = s.save(settings{Port: port, Enabled: true}); err != nil {
+		listener.Close()
+		return problem("storage_error", "无法保存 API 服务设置")
+	}
+	s.stop()
+	s.message = ""
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	server := &http.Server{
+		Addr: address, Handler: &handler{version: s.version, port: number, access: s.access,
+			success: func() { s.requests.Add(1) }, now: time.Now, slots: s.slots},
+		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 45 * time.Second,
+		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
+		ErrorLog:    log.New(io.Discard, "", 0),
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
+	s.server = server
+	s.listener = listener
+	go func() {
+		err := server.Serve(listener)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.server == server && err != http.ErrServerClosed {
+			s.stop()
+			s.message = "API 服务已中断，请重新开启"
+		}
+	}()
+	return nil
+}
+
+func (s *Service) stop() {
+	if s.server != nil {
+		s.cancel()
+		// 快速开关时 Serve 可能尚未接管监听器，先确保端口立即释放。
+		s.listener.Close()
+		s.server.Close()
+		s.server = nil
+	}
+}
+
+// 登录状态变化只暂停或恢复监听，开关只由用户修改。
+func (s *Service) Sync() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.paused {
+		return
+	}
+	allowed := s.access() == ""
+	if allowed == s.authorized {
+		return
+	}
+	s.authorized = allowed
+	if !allowed {
+		s.stop()
+		return
+	}
+	if s.config.Enabled {
+		if err := s.start(s.config.Port); err != nil {
+			s.message = err.Message
+		}
+	}
+}
+
+func (s *Service) Pause() (func(), error) {
+	s.mu.Lock()
+	s.paused = true
+	s.authorized = false
+	s.stop()
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		s.paused = false
+		s.mu.Unlock()
+		s.Sync()
+	}, nil
+}
+
+func (s *Service) Close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.closed = true
+	s.stop()
+}

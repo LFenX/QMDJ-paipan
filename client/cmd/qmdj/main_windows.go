@@ -12,6 +12,7 @@ import (
 	"github.com/LFenX/QMDJ-paipan/client"
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
 	"github.com/LFenX/QMDJ-paipan/client/internal/api"
+	"github.com/LFenX/QMDJ-paipan/client/internal/chartapi"
 	"github.com/LFenX/QMDJ-paipan/client/internal/update"
 	"github.com/LFenX/QMDJ-paipan/client/internal/webwindow"
 )
@@ -53,7 +54,20 @@ func run() error {
 	accounts := account.NewWithAvatars(accountURL, account.ProtectedFile(filepath.Join(dir, "account.dat")), filepath.Join(dir, "avatars"))
 	updates := update.New(version, filepath.Join(dir, "updates"), webwindow.RequestClose)
 	defer updates.Close()
-	s, err := api.Start(version, accounts, client.Assets(), updates)
+	service := chartapi.New(version, filepath.Join(dir, "service.json"), func() string {
+		if !accounts.SignedIn() {
+			return "sign_in_required"
+		}
+		return ""
+	}, func(address string) error {
+		target, err := windows.UTF16PtrFromString(address)
+		if err != nil {
+			return err
+		}
+		return windows.ShellExecute(0, nil, target, nil, nil, windows.SW_SHOWNORMAL)
+	})
+	updates.BeforeInstall(service.Pause)
+	s, err := api.Start(version, accounts, client.Assets(), updates, api.WithService(service))
 	if err != nil {
 		return errors.New("无法启动本机接口，请重新打开程序")
 	}

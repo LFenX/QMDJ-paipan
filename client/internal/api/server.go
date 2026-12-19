@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
+	"github.com/LFenX/QMDJ-paipan/client/internal/chartapi"
 	"github.com/LFenX/QMDJ-paipan/client/internal/paipan"
 	"github.com/LFenX/QMDJ-paipan/client/internal/update"
 )
@@ -27,11 +28,18 @@ type Server struct {
 	version  string
 	accounts *account.Client
 	updates  *update.Manager
+	service  *chartapi.Service
 	assets   http.Handler
 	now      func() time.Time
 }
 
-func Start(version string, accounts *account.Client, assets http.Handler, updates *update.Manager) (*Server, error) {
+type Option func(*Server)
+
+func WithService(service *chartapi.Service) Option {
+	return func(s *Server) { s.service = service }
+}
+
+func Start(version string, accounts *account.Client, assets http.Handler, updates *update.Manager, options ...Option) (*Server, error) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -41,6 +49,12 @@ func Start(version string, accounts *account.Client, assets http.Handler, update
 	s := &Server{
 		host: ln.Addr().String(), token: base64.RawURLEncoding.EncodeToString(key[:]),
 		version: version, accounts: accounts, assets: assets, updates: updates, now: time.Now,
+	}
+	for _, option := range options {
+		option(s)
+	}
+	if s.service != nil {
+		s.service.Sync()
 	}
 	s.server = &http.Server{
 		Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
@@ -56,6 +70,9 @@ func (s *Server) StartURL() string {
 }
 
 func (s *Server) Close() error {
+	if s.service != nil {
+		s.service.Close()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if err := s.server.Shutdown(ctx); err != nil {
@@ -104,7 +121,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var problem *account.Error
 	switch {
 	case errors.As(err, &input):
-		reject(w, 400, input.Code, input.Message)
+		reject(w, chartapi.StatusCode(input.Code), input.Code, input.Message)
 	case errors.As(err, &problem):
 		if problem.RetryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.Itoa(problem.RetryAfter))
@@ -117,6 +134,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/service", "POST /api/service/start", "POST /api/service/stop", "POST /api/service/open":
+		if s.service == nil {
+			break
+		}
+		if r.Method == http.MethodGet {
+			return s.service.Action("status", nil)
+		}
+		action := strings.TrimPrefix(r.URL.Path, "/api/service/")
+		var in struct {
+			Port *int `json:"port"`
+		}
+		if action == "start" {
+			if err := decode(w, r, &in, fields{optional: "port"}); err != nil {
+				return nil, &account.Error{Status: 400, Code: "invalid_port", Message: "端口必须是 1024 到 65535 的整数"}
+			}
+		} else if err := decode(w, r, &in, fields{}); err != nil {
+			return nil, err
+		}
+		return s.service.Action(action, in.Port)
 	case "GET /api/update":
 		return s.updates.Status(), nil
 	case "POST /api/update/check", "POST /api/update/download", "POST /api/update/cancel", "POST /api/update/apply", "POST /api/update/notes":
@@ -127,6 +163,9 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 	case "GET /api/app":
 		return map[string]any{"version": s.version, "account_service_configured": s.accounts.Configured()}, nil
 	case "GET /api/account":
+		if s.service != nil {
+			defer s.service.Sync()
+		}
 		return s.accounts.Status(r.Context()), nil
 	case "POST /api/account/avatar":
 		if !s.accounts.SignedIn() {
@@ -154,6 +193,9 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 			var form account.Form
 			if err := decode(w, r, &form, fields); err != nil {
 				return nil, err
+			}
+			if s.service != nil {
+				defer s.service.Sync()
 			}
 			return s.accounts.Submit(r.Context(), strings.TrimPrefix(r.URL.Path, "/api/account/"), form)
 		}
