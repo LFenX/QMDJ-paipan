@@ -136,16 +136,17 @@ func parametersForGET(props object, required []string) []object {
 
 func (h *handler) openAPI() object {
 	paths := object{}
-	for path, route := range routes {
+	for path, route := range h.routes {
 		props, required := argumentSchema(path)
 		pathItem := object{}
 		paths[path] = pathItem
 		mime := "application/json"
 		out := object{"type": "object"}
-		switch path {
-		case "/":
+		if _, ok := h.Pages[path]; ok {
 			mime = "text/html"
 			out = object{"type": "string"}
+		}
+		switch path {
 		case "/v1/fields":
 			out = list(object{"type": "object"})
 		case "/health":
@@ -164,7 +165,7 @@ func (h *handler) openAPI() object {
 		}
 		pathItem["post"] = object{"summary": route.summary, "requestBody": object{"required": len(required) != 0,
 			"content": object{"application/json": object{"schema": schema(props, required...)}}}, "responses": responses}
-		if h.Bearer && public(path) {
+		if h.Bearer && h.public(path) {
 			for _, operation := range pathItem {
 				operation.(object)["security"] = []object{}
 			}

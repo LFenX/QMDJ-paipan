@@ -23,8 +23,9 @@ func localService() *Service {
 }
 
 func localHandler() *handler {
-	return &handler{Options: localService().options("8765"),
-		now: func() time.Time { return time.Date(2026, 12, 19, 16, 10, 0, 0, time.UTC) }}
+	h := NewHandler(localService().options("8765")).(*handler)
+	h.now = func() time.Time { return time.Date(2026, 12, 19, 16, 10, 0, 0, time.UTC) }
+	return h
 }
 
 func send(h *handler, method, path, body string) *httptest.ResponseRecorder {
@@ -251,10 +252,10 @@ func TestOfflineCatalog(t *testing.T) {
 	h := localHandler()
 	out := decoded(t, send(h, "GET", "/openapi.json", ""), 200)
 	paths := out["paths"].(map[string]any)
-	if len(paths) != len(routes) || out["openapi"] != "3.1.0" {
+	if len(paths) != len(h.routes) || out["openapi"] != "3.1.0" {
 		t.Fatal("接口说明不完整")
 	}
-	for path, r := range routes {
+	for path, r := range h.routes {
 		item := paths[path].(map[string]any)
 		if item["post"] == nil || (item["get"] == nil) != r.postOnly {
 			t.Fatal(path)

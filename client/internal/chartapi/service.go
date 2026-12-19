@@ -172,9 +172,13 @@ func (s *Service) Action(action string, port *int) (Status, error) {
 
 func (s *Service) options(port string) Options {
 	return Options{
-		Version: s.version, Origin: "http://127.0.0.1:" + port, Home: page, Policy: PagePolicy,
-		AllowHost: func(host string) bool {
-			return host == "127.0.0.1:"+port || strings.EqualFold(host, "localhost:"+port)
+		Version: s.version, Origin: "http://127.0.0.1:" + port, Policy: PagePolicy,
+		Pages: map[string]Page{"/": {Content: page, Summary: "离线使用说明"}},
+		Validate: func(_ http.ResponseWriter, r *http.Request) error {
+			if r.Host != "127.0.0.1:"+port && !strings.EqualFold(r.Host, "localhost:"+port) {
+				return problem("invalid_host", "请使用本机地址和当前服务端口")
+			}
+			return nil
 		},
 		Begin: func(http.ResponseWriter, *http.Request, bool) (func(bool), error) {
 			if err := denied(s.access()); err != nil {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -19,23 +20,33 @@ const maxBody = 1 << 20
 
 const PagePolicy = "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
+type Page struct {
+	Content       []byte
+	Summary, ETag string
+}
+
 type Options struct {
 	Version, Origin string
-	Home            []byte
+	Pages           map[string]Page
 	Policy          string
 	Bearer          bool
-	AllowHost       func(string) bool
+	Validate        func(http.ResponseWriter, *http.Request) error
 	// 只在写完响应后计数。出错、取消或提前返回仍需归还并发名额。
 	Begin func(w http.ResponseWriter, r *http.Request, public bool) (finish func(success bool), err error)
 }
 
 type handler struct {
 	Options
-	now func() time.Time
+	routes map[string]route
+	now    func() time.Time
 }
 
 func NewHandler(options Options) http.Handler {
-	return &handler{Options: options, now: time.Now}
+	catalog := maps.Clone(routes)
+	for path, p := range options.Pages {
+		catalog[path] = route{summary: p.Summary}
+	}
+	return &handler{Options: options, routes: catalog, now: time.Now}
 }
 
 func problem(code, message string) *paipan.InputError {
@@ -93,26 +104,30 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	header.Set("Cache-Control", "no-store")
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Referrer-Policy", "no-referrer")
-	if !h.AllowHost(r.Host) {
-		reject(w, problem("invalid_host", "请使用本机地址和当前服务端口"))
-		return
-	}
 	path := r.URL.Path
-	if h.Bearer || strings.HasPrefix(path, "/v1/") || path == "/health" || path == "/openapi.json" {
-		header.Set("Access-Control-Allow-Origin", "*")
-	}
 	if h.Bearer {
+		header.Set("Access-Control-Allow-Origin", "*")
 		header.Set("Access-Control-Expose-Headers", "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After")
 	}
-	route, ok := routes[path]
+	if err := h.Validate(w, r); err != nil {
+		reject(w, err)
+		return
+	}
+	if !h.Bearer && (strings.HasPrefix(path, "/v1/") || path == "/health" || path == "/openapi.json") {
+		header.Set("Access-Control-Allow-Origin", "*")
+	}
+	route, ok := h.routes[path]
 	if !ok {
 		reject(w, problem("not_found", "没有这个接口"))
 		return
 	}
 	r.Pattern = path
+	cacheable := h.Pages[path].ETag != ""
 	methods := "GET, POST, OPTIONS"
 	if route.postOnly {
 		methods = "POST, OPTIONS"
+	} else if cacheable {
+		methods = "GET, HEAD, POST, OPTIONS"
 	}
 	if r.Method == http.MethodOptions {
 		header.Set("Allow", methods)
@@ -130,12 +145,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if r.Method != http.MethodPost && (r.Method != http.MethodGet || route.postOnly) {
+	if r.Method != http.MethodPost && (r.Method != http.MethodGet || route.postOnly) && !(cacheable && r.Method == http.MethodHead) {
 		header.Set("Allow", methods)
 		reject(w, problem("method_not_allowed", "不支持这种请求方式"))
 		return
 	}
-	finish, err := h.Begin(w, r, public(path))
+	finish, err := h.Begin(w, r, h.public(path))
 	if err != nil {
 		reject(w, err)
 		return
@@ -161,10 +176,18 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch v := result.(type) {
-	case []byte:
+	case Page:
 		header.Set("Content-Type", "text/html; charset=utf-8")
 		header.Set("Content-Security-Policy", h.Policy)
-		_, err = w.Write(v)
+		if v.ETag != "" {
+			header.Set("Cache-Control", "no-cache")
+			header.Set("ETag", v.ETag)
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(v.Content))
+				return
+			}
+		}
+		_, err = w.Write(v.Content)
 	case *series:
 		err = v.write(r.Context(), w)
 	default:
@@ -174,7 +197,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func parameters(w http.ResponseWriter, r *http.Request) (steps.Params, error) {
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		if r.ContentLength != 0 {
 			return nil, bad("GET 请求请使用查询参数")
 		}
