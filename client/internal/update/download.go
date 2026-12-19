@@ -39,8 +39,8 @@ func (s source) download(ctx context.Context, dir, version, want string, progres
 		}
 		var file string
 		file, err = s.transfer(ctx, url, dir, version, want, progress)
-		// 只有网络或转发失败才换来源，校验失败时不能继续尝试运行文件。
-		if err == nil || errors.Is(err, errHash) || errors.Is(err, errWrite) {
+		// transfer 返回前已删除不合格的临时文件，直连时仍使用同一份 GitHub 校验值。
+		if err == nil || errors.Is(err, errWrite) {
 			return file, err
 		}
 	}

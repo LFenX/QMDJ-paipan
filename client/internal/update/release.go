@@ -43,7 +43,7 @@ type source struct {
 }
 
 func newSource() source {
-	return source{client: http.Client{CheckRedirect: assetRedirect}, stall: time.Minute}
+	return source{client: http.Client{Transport: updateTransport(), CheckRedirect: assetRedirect}, stall: time.Minute}
 }
 
 func assetRedirect(r *http.Request, via []*http.Request) error {
@@ -101,6 +101,16 @@ func (s source) latest(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	return version, nil
+}
+
+func (s source) preferNewer(ctx context.Context, known string) string {
+	// 这次查询只用于跳过中间版本，网络不稳定时仍可继续使用已知版本。
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if v, err := s.latest(ctx); err == nil && newer(v, known) {
+		return v
+	}
+	return known
 }
 
 func (s source) checksum(ctx context.Context, version string) (string, error) {

@@ -84,7 +84,7 @@ func TestCancellationAndRetry(t *testing.T) {
 		case 1:
 			close(requested)
 			<-r.Context().Done()
-		case 2:
+		case 2, 3:
 			return reply(r, "damaged", 200)
 		}
 		return reply(r, v, 200)
@@ -115,7 +115,7 @@ func TestCancellationAndRetry(t *testing.T) {
 		t.Fatal(entries)
 	}
 	m.Action("download")
-	if st := waitFor(t, m, "ready"); st.Done != 5 || count.Load() != 3 {
+	if st := waitFor(t, m, "ready"); st.Done != 5 || count.Load() != 4 {
 		t.Fatal(st, count.Load())
 	}
 	m.Action("check")

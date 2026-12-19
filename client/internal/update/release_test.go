@@ -96,7 +96,8 @@ func TestTransfer(t *testing.T) {
 		want  error
 		calls int
 	}{
-		{"missing", errMissing, 2}, {"short", errDownload, 2}, {"bad", errHash, 1}, {"fallback", nil, 2}, {"ok", nil, 1},
+		{"missing", errMissing, 2}, {"short", errDownload, 2}, {"bad", errHash, 2},
+		{"corrupt-proxy", nil, 2}, {"fallback", nil, 2}, {"ok", nil, 1},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			dir := t.TempDir()
@@ -108,7 +109,16 @@ func TestTransfer(t *testing.T) {
 					t.Fatal("wrong order")
 				}
 				resp := reply(r, "file", 200)
+				if calls == 2 {
+					if files, _ := os.ReadDir(dir); len(files) != 0 {
+						t.Fatal("retained bad copy before direct download")
+					}
+				}
 				switch tc.mode {
+				case "corrupt-proxy":
+					if calls == 1 {
+						return reply(r, "corrupt", 200), nil
+					}
 				case "fallback":
 					if calls == 1 {
 						resp.StatusCode = 502
@@ -133,8 +143,8 @@ func TestTransfer(t *testing.T) {
 				if done != 4 || (tc.mode == "ok" && total != 0) {
 					t.Fatal(done, total)
 				}
-				if _, err := os.Stat(path); err != nil {
-					t.Fatal(err)
+				if data, err := os.ReadFile(path); err != nil || string(data) != "file" {
+					t.Fatal("only verified bytes may survive", err)
 				}
 				prune(t.Context(), dir)
 			}

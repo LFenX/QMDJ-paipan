@@ -4,7 +4,6 @@ package update
 
 import (
 	"context"
-	"errors"
 	"os"
 	"strings"
 	"sync"
@@ -22,19 +21,20 @@ type Status struct {
 }
 
 type Manager struct {
-	mu        sync.Mutex
-	ctx       context.Context
-	stop      context.CancelFunc
-	pending   sync.WaitGroup
-	source    source
-	dir       string
-	status    Status
-	checked   time.Time
-	path, sum string
-	cancel    context.CancelFunc
-	start     func(path, want string) error
-	notes     func(url string)
-	notesAt   time.Time
+	mu          sync.Mutex
+	ctx         context.Context
+	stop        context.CancelFunc
+	pending     sync.WaitGroup
+	source      source
+	dir         string
+	status      Status
+	checked     time.Time
+	path, sum   string
+	cancel      context.CancelFunc
+	cancelCheck context.CancelFunc
+	start       func(path, want string) error
+	notes       func(url string)
+	notesAt     time.Time
 }
 
 func New(current, dir string, exit func()) *Manager {
@@ -68,7 +68,9 @@ func (m *Manager) Run() {
 			case <-m.ctx.Done():
 				return
 			case <-ticker.C:
-				m.Action("check")
+				m.mu.Lock()
+				m.check(true)
+				m.mu.Unlock()
 			}
 		}
 	})
@@ -85,7 +87,7 @@ func (m *Manager) Focus() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if time.Since(m.checked) > 10*time.Minute {
-		m.action("check")
+		m.check(true)
 	}
 }
 
@@ -118,13 +120,7 @@ func (m *Manager) action(action string) {
 			go m.notes(page(v))
 		}
 	case "check":
-		switch state {
-		case "idle", "none", "available", "ready", "error":
-			m.status.State = "checking"
-			m.status.During, m.status.Message = "", ""
-			m.checked = time.Now()
-			m.pending.Go(m.check)
-		}
+		m.check(false)
 	case "cancel":
 		if state == "downloading" {
 			m.cancel()
@@ -136,8 +132,10 @@ func (m *Manager) action(action string) {
 		}
 	case "apply":
 		if state == "ready" {
+			m.stopCheck()
 			m.status.State = "applying"
-			m.pending.Go(m.apply)
+			current := m.status.Version
+			m.pending.Go(func() { m.apply(current) })
 		}
 	}
 }
@@ -159,30 +157,63 @@ func (m *Manager) fail(during string, err error) {
 	m.status.During, m.status.Message = during, err.Error()
 }
 
-func (m *Manager) check() {
-	v, err := m.source.latest(m.ctx)
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.checked = time.Now()
-	switch {
-	case err != nil:
-		m.fail("check", err)
-	case !newer(v, m.status.Current):
-		m.reset("none", "")
-	case v == m.status.Version && m.path != "":
-		m.status.State = "ready"
-	default:
-		m.reset("available", v)
+func (m *Manager) stopCheck() {
+	if m.cancelCheck != nil {
+		m.cancelCheck()
+		m.cancelCheck = nil
 	}
 }
 
+func (m *Manager) check(background bool) {
+	if m.ctx.Err() != nil || m.cancelCheck != nil {
+		return
+	}
+	switch m.status.State {
+	case "idle", "none", "available", "ready", "error":
+	default:
+		return
+	}
+	before := m.status
+	// 切回窗口经常是为了点击下载或重启，刷新期间仍要接受这些操作。
+	if !background || before.Version == "" {
+		m.status.State = "checking"
+		m.status.During, m.status.Message = "", ""
+	}
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.cancelCheck = cancel
+	m.checked = time.Now()
+	m.pending.Go(func() {
+		defer cancel()
+		v, err := m.source.latest(ctx)
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		// 点击操作已接管时，迟到的检查结果不能覆盖下载或安装状态。
+		if ctx.Err() != nil {
+			return
+		}
+		m.cancelCheck = nil
+		m.checked = time.Now()
+		switch {
+		case before.Version != "" && (err != nil || !newer(v, before.Version)):
+			m.status = before
+		case err != nil:
+			m.fail("check", err)
+		case !newer(v, before.Current):
+			m.reset("none", "")
+		default:
+			m.reset("available", v)
+		}
+	})
+}
+
 func (m *Manager) beginDownload(version string) {
+	m.stopCheck()
 	m.reset("downloading", version)
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
 	m.pending.Go(func() {
 		defer cancel()
-		if err := m.download(ctx); err != nil {
+		if err := m.download(ctx, version); err != nil {
 			m.mu.Lock()
 			defer m.mu.Unlock()
 			if ctx.Err() == nil {
@@ -192,14 +223,8 @@ func (m *Manager) beginDownload(version string) {
 	})
 }
 
-var errChanged = errors.New("该版本已不再发布，请重新检查更新。")
-
-func (m *Manager) download(ctx context.Context) error {
-	// 用户看到的版本可能已过期，下载前和校验后各检查一次。
-	v, err := m.source.latest(ctx)
-	if err != nil {
-		return err
-	}
+func (m *Manager) download(ctx context.Context, known string) error {
+	v := m.source.preferNewer(ctx, known)
 	progress := func(done, size int64) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -213,10 +238,6 @@ func (m *Manager) download(ctx context.Context) error {
 			m.mu.Unlock()
 			return ctx.Err()
 		}
-		if !newer(v, m.status.Current) || newer(m.status.Version, v) {
-			m.mu.Unlock()
-			return errChanged
-		}
 		m.reset("downloading", v)
 		m.mu.Unlock()
 		sum, err := m.source.checksum(ctx, v)
@@ -227,12 +248,8 @@ func (m *Manager) download(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		next, err := m.source.latest(ctx)
-		if err != nil || next != v {
+		if next := m.source.preferNewer(ctx, v); next != v {
 			os.Remove(path)
-			if err != nil {
-				return err
-			}
 			v = next
 			continue
 		}
@@ -250,31 +267,23 @@ func (m *Manager) download(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (m *Manager) apply() {
-	v, err := m.source.latest(m.ctx)
+func (m *Manager) apply(version string) {
+	v := m.source.preferNewer(m.ctx, version)
 	m.mu.Lock()
-	if err == nil && newer(v, m.status.Version) {
+	if m.ctx.Err() != nil {
+		m.mu.Unlock()
+		return
+	}
+	if v != version {
 		// 下载期间用户可能已恢复输入。换包后仍要由用户确认重启。
 		m.beginDownload(v)
 		m.mu.Unlock()
 		return
 	}
+	// 下载前已从 GitHub 取得校验值，断网时也可锁定并复核本地文件。
 	path, want := m.path, m.sum
-	if err == nil && v != m.status.Version {
-		err = errChanged
-	}
 	m.mu.Unlock()
-	if err == nil {
-		var current string
-		current, err = m.source.checksum(m.ctx, v)
-		if err == nil && current != want {
-			err = errHash
-		}
-	}
-	if err == nil && m.ctx.Err() == nil {
-		err = m.start(path, want)
-	}
-	if err != nil {
+	if err := m.start(path, want); err != nil {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.fail("apply", err)

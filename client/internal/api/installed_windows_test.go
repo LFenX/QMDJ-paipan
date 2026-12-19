@@ -68,7 +68,7 @@ func TestInstalledUpdate(t *testing.T) {
 			http.Redirect(w, r, "https://github.com"+prefix+"/tag/v0.2.0", 302)
 		case prefix + "/download/v0.2.0/SHA256SUMS":
 			fmt.Fprintf(w, "%x  %s\n", sha256.Sum256(payload), file)
-		case "/download/v0.2.0":
+		case "/download/v0.2.0", prefix + "/download/v0.2.0/" + file:
 			if corrupt {
 				w.Write([]byte("bad"))
 				return
