@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import QHBoxLayout, QMessageBox, QPushButton
 
 import styles
 
-TITLE = "温氏奇门遁甲阴阳九局活用预测排盘"
+TITLE = "奇门遁甲排盘"
 CENTER = Qt.AlignmentFlag.AlignCenter
 IMAGES = Path(__file__).resolve().parent / "资源图片"
 

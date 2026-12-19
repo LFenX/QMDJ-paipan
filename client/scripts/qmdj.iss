@@ -1,7 +1,7 @@
 ﻿#ifndef AppVersion
   #error AppVersion is required
 #endif
-#define ProductName "温氏奇门遁甲排盘"
+#define ProductName "奇门遁甲排盘"
 
 [Setup]
 #ifdef TestRoot

@@ -20,7 +20,8 @@ import win32service
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "spadigix"
-TITLE = "温氏奇门遁甲阴阳九局活用预测排盘"
+TITLE = "奇门遁甲排盘"
+ORIGINAL_TITLE = "温氏奇门遁甲阴阳九局活用预测排盘"  # 原版 exe 的窗口标题
 CASES = [[2024, 2, 29, hour, 19] for hour in (16, 23)]
 
 
@@ -64,7 +65,7 @@ def prepare(work, exe, onedir):
 def window(process, title):
     deadline = time.perf_counter() + 40
     while time.perf_counter() < deadline and process.is_running():
-        handle = win32gui.FindWindow(None, title)
+        handle = win32gui.FindWindow(None, title) or win32gui.FindWindow(None, title.replace(TITLE, ORIGINAL_TITLE))
         if handle and win32gui.IsWindowVisible(handle):
             pid = win32process.GetWindowThreadProcessId(handle)[1]
             if pid == process.pid or pid in [p.pid for p in process.children()]:

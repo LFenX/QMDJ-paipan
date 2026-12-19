@@ -1,4 +1,4 @@
-# 温氏奇门遁甲排盘 Windows 客户端
+# 奇门遁甲排盘 Windows 客户端
 
 ## 一键构建
 
@@ -37,7 +37,7 @@ node .\cloud\auth-worker\dev\server.ts
 
 这条命令会重新构建程序，支持同样的 `-Version` 和 `-AccountURL` 参数。若编译器没有加入 PATH 且不在默认安装目录，用 `-CompilerPath` 指定 `ISCC.exe`。产物在 `client\build\qmdj-<版本>-windows-amd64-setup.exe`。不传服务地址时生成的版本仍无法首次登录。构建脚本不会签名、发布或上传文件。
 
-[简体中文安装向导](screenshots/client-004-installer.png) 面向 Windows 10/11 x64。安装前请先关闭排盘程序。向导只为当前用户创建开始菜单快捷方式和卸载登记，不要求管理员权限。
+简体中文安装向导面向 Windows 10/11 x64。安装前请先关闭排盘程序。向导只为当前用户创建开始菜单快捷方式和卸载登记，不要求管理员权限。
 
 | 用途 | 路径 |
 | --- | --- |

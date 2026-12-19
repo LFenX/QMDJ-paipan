@@ -104,7 +104,7 @@ class TimeInfoApp(QMainWindow):
         return row
 
     def update_time(self):
-        self.time_label.setText("温氏奇门当前时间: " + self.stacked_widget.now().strftime("%Y-%m-%d %H:%M:%S"))
+        self.time_label.setText("当前时间: " + self.stacked_widget.now().strftime("%Y-%m-%d %H:%M:%S"))
 
     def toggle_layouts(self):
         index = (self.stacked_widget.currentIndex() + 1) % self.stacked_widget.count()

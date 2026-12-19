@@ -50,7 +50,7 @@ def capture(work, target):
     window = ui.TimeInfoApp()
     window.show()
     window.timer.stop()
-    window.time_label.setText("温氏奇门当前时间: 2025-08-01 20:00:00")
+    window.time_label.setText("当前时间: 2025-08-01 20:00:00")
     toggle = next(b for b in window.findChildren(QPushButton) if b.text() == "切换输入历法")
     for mode, scene, values in SCENES:
         if window.stacked_widget.currentIndex() != mode:

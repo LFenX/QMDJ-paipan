@@ -278,7 +278,7 @@ test('开发模式只在控制台输出，邮件模板和上游失败由模拟�
   assert.equal(sent, 1)
   assert.deepEqual(payload.to, [email])
   for (const body of [payload.text, payload.html]) {
-    assert.ok(body.includes('温氏奇门遁甲排盘') && body.includes('重设密码') && body.includes(mail.code))
+    assert.ok(body.includes('奇门遁甲排盘') && body.includes('重设密码') && body.includes(mail.code))
   }
   await assert.rejects(sendOTP(configured, mail), { code: 'mail_failed', message: '验证码发送失败，请稍后再试' })
   assert.equal(log.mock.callCount(), 1)

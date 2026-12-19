@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""温氏奇门遁甲（时家）排盘接口。单文件，只用 Python 3.9+ 标准库，复制走就能用。
+"""奇门遁甲（时家）排盘接口。单文件，只用 Python 3.9+ 标准库，复制走就能用。
 
 作为模块：
     from qmdj_paipan import paipan_solar, paipan_lunar, paipan_ganzhi, paipan_now
@@ -658,7 +658,7 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="温氏奇门遁甲排盘")
+    parser = argparse.ArgumentParser(description="奇门遁甲排盘")
     sub = parser.add_subparsers(dest="command", required=True)
     for name, text in (("solar", "公历"), ("lunar", "农历")):
         command = sub.add_parser(name, help=f"{text}排盘")

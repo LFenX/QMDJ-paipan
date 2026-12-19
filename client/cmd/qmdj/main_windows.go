@@ -20,7 +20,7 @@ var (
 	accountURL string
 )
 
-const title = "温氏奇门遁甲排盘"
+const title = "奇门遁甲排盘"
 
 func main() {
 	// WebView2 的默认诊断输出可能带有本机路径。
