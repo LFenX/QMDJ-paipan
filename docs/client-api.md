@@ -74,7 +74,7 @@
 
 ## API 服务
 
-对外的接口见 [`api-service.md`](api-service.md)。这里是窗口里开关它用的。`GET /api/service` → 服务状态，下面记作 `Service`：
+对外的接口见 [`api-service.md`](api-service.md)。官方 API 与密钥的接口 `/api/official…` 见 [`official-api.md`](official-api.md#客户端本机接口)。这里是窗口里开关它用的。`GET /api/service` → 服务状态，下面记作 `Service`：
 
 ```json
 {"running": true, "port": 8765, "url": "http://127.0.0.1:8765", "requests": 12, "error": ""}

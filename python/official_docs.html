@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>奇门遁甲排盘 API 文档</title>
+<meta name="description" content="用 HTTP 调用奇门遁甲排盘，取得九宫和每一步的计算值。">
+<style>
+:root{color-scheme:light;--serif:Georgia,'Noto Serif SC','Source Han Serif SC','Songti SC',STSong,serif;--sans:'Segoe UI Variable Text','Segoe UI','Noto Sans SC','Microsoft YaHei UI','PingFang SC',system-ui,sans-serif;--mono:'Cascadia Code','JetBrains Mono',Consolas,'Noto Sans SC',monospace;
+--bg:#faf9f5;--side:#f2f0e8;--card:#fff;--soft:#f6f5ef;--fill:rgb(31 30 29/5%);--line:#e8e5db;--line2:#d9d5c8;--text:#141413;--text2:#3d3d3a;--muted:#6a6963;--accent:#b0553a;--ink:#a9492a;--tint:rgb(201 100 66/10%);--ok:#18763f;
+--code:#262624;--code2:#30302e;--codeline:rgb(222 220 209/14%);--codetext:#ece9df;--codemute:#aba8a0;--str:#e9a98e;--num:#8fc7e8;--key:#d8d2bd}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#262624;--side:#1f1e1d;--card:#30302e;--soft:#2b2b29;--fill:rgb(250 249 245/7%);--line:rgb(222 220 209/13%);--line2:rgb(222 220 209/22%);--text:#faf9f5;--text2:#d9d7cf;--muted:#aba8a0;--accent:#e58c6e;--ink:#ef9c80;--tint:rgb(217 119 87/16%);--ok:#6fe39a;--code:#1b1a19;--code2:#262624}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.75 var(--sans)}
+a{color:var(--ink);text-underline-offset:3px;text-decoration-thickness:1px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+aside{background:var(--side);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow:auto;padding:20px 12px 24px;scrollbar-width:thin}
+.brand{display:flex;align-items:center;gap:10px;padding:0 10px 10px;font:600 17px/1.3 var(--serif);color:var(--text);text-decoration:none}
+.brand svg{width:26px;height:26px;color:var(--accent);flex:none}
+.brand small{display:block;font:400 12px/1.4 var(--sans);color:var(--muted)}
+aside h2{margin:14px 10px 4px;font:500 12px/1.6 var(--sans);color:var(--muted)}
+aside nav a{display:block;padding:6px 10px;border-radius:8px;color:var(--text2);text-decoration:none;font-size:14px;line-height:1.5}
+aside nav a:hover{background:var(--fill)}
+aside nav a[aria-current]{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 0 0 1px var(--line)}
+main{min-width:0}
+article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:100vh}
+.say{padding:40px clamp(20px,3.2vw,56px) 60px;min-width:0}
+.say>*{max-width:72ch}
+.show{background:var(--code);color:var(--codetext);padding:40px clamp(16px,2.2vw,36px) 60px;min-width:0}
+.show>div{position:sticky;top:24px;display:grid;gap:16px}
+article.full{grid-template-columns:minmax(0,1fr)}
+article.full .say>*{max-width:none}
+h1{margin:0 0 10px;font:600 29px/1.35 var(--serif)}
+.lead{margin:0 0 24px;font-size:16.5px;line-height:1.7;color:var(--text2)}
+.say h3{margin:30px 0 8px;font:600 18px/1.5 var(--serif)}
+.say h3 small{font:400 13px var(--sans);color:var(--muted);margin-left:6px}
+p{margin:0 0 14px}
+ol,ul{margin:0 0 14px;padding-left:1.4em}
+li{margin:4px 0}
+code{font:.91em/1.5 var(--mono);background:var(--fill);padding:1.5px 5px;border-radius:5px;overflow-wrap:anywhere}
+.note{margin:0 0 16px;padding:11px 15px;border-radius:10px;background:var(--tint);color:var(--text2)}
+.wrap{overflow-x:auto;margin:0 0 18px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.6}
+th,td{padding:9px 14px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
+tr:first-child>th{border-top:0;font-weight:500;color:var(--muted);font-size:13px;background:var(--soft);white-space:nowrap}
+td:first-child code{white-space:nowrap}
+.need{color:var(--ink);font-size:13px}
+.route{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:14px/1.6 var(--mono)}
+.route b{color:var(--ok);font:600 13px/1.6 var(--sans)}
+.next{display:flex;justify-content:space-between;gap:14px;margin-top:40px;padding-top:18px;border-top:1px solid var(--line);font-size:14.5px}
+/* 代码 */
+.block{border:1px solid var(--codeline);border-radius:12px;background:var(--code2);overflow:hidden;min-width:0}
+.bar{display:flex;align-items:center;gap:2px;min-height:42px;padding:4px 6px 4px 14px;border-bottom:1px solid var(--codeline);font-size:13px;color:var(--codemute)}
+.bar.tabs{padding-left:6px}
+.bar .grow{flex:1}
+.bar button,.bar a{border:0;background:none;color:var(--codemute);padding:5px 9px;border-radius:7px;font-size:13px;text-decoration:none;white-space:nowrap}
+.bar button:hover,.bar a:hover{color:var(--codetext);background:rgb(250 249 245/8%)}
+.bar [aria-selected=true]{color:var(--codetext);background:rgb(250 249 245/11%)}
+pre{margin:0;padding:14px 16px;overflow:auto;max-height:min(62vh,560px);font:13px/1.7 var(--mono);color:var(--codetext);tab-size:2;scrollbar-width:thin;scrollbar-color:rgb(222 220 209/30%) transparent}
+.say pre{border-radius:10px;background:var(--code);margin:0 0 16px}
+.s{color:var(--str)}.n{color:var(--num)}.k{color:var(--key)}
+/* 九宫小图 */
+.board{display:grid;grid-template-columns:repeat(3,1fr);width:min(100%,430px);margin:0 auto;border:1px solid var(--codeline);border-radius:12px;background:var(--code2);overflow:hidden}
+.board>div{aspect-ratio:1;display:grid;grid-template-columns:1fr 1fr;align-content:space-between;align-items:center;padding:8% 9%;font:15px/1.35 var(--serif);border:0 dashed var(--codeline)}
+.board>div:not(:nth-child(3n)){border-right-width:1px}
+.board>div:nth-child(-n+6){border-bottom-width:1px}
+.board span:nth-child(even){text-align:right}
+.board .god{color:#c4b5fd}.board .star{color:#80c4ef}.board .heaven{color:#f29a7a}.board .door{color:#6fe39a}
+.board .name{font-family:var(--sans);font-weight:600}
+/* 在线调试 */
+.field{display:grid;gap:6px;margin:0 0 16px}
+.field label{font-size:14px;color:var(--text2)}
+.field input,.field select,.field textarea{width:100%;border:1px solid var(--line2);border-radius:10px;background:var(--card);padding:10px 12px;font:14px/1.6 var(--mono)}
+.field textarea{height:260px;resize:vertical}
+.field small{color:var(--muted);font-size:13px}
+.actions{display:flex;gap:10px}
+.actions button{height:42px;border-radius:10px;border:1px solid var(--line2);background:var(--card);padding:0 18px}
+.actions .go{background:var(--accent);border-color:transparent;color:#fff;font-weight:600;padding:0 28px}
+.actions button:disabled{opacity:.55;cursor:default}
+@media(prefers-color-scheme:dark){.actions .go{color:#1c1c1a}}
+.search{width:min(100%,420px);height:42px;border:1px solid var(--line2);border-radius:10px;background:var(--card);padding:0 14px}
+.values td:nth-child(1),.values td:nth-child(4){font:13px/1.6 var(--mono);overflow-wrap:anywhere}
+.values td:nth-child(1){color:var(--ink);width:30%}
+.values td:nth-child(2){white-space:nowrap;color:var(--muted)}
+.values td:nth-child(4){width:24%}
+.menu{display:none}
+@media(max-width:1080px){
+article{grid-template-columns:minmax(0,1fr);min-height:0}
+.say{padding-bottom:30px}
+.show{padding-top:24px;padding-bottom:40px}
+.show>div{position:static}
+}
+@media(max-width:760px){
+.shell{display:block}
+aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px}
+.top{display:flex;align-items:center;justify-content:space-between}
+.brand{padding:0 4px}
+.menu{display:block;border:1px solid var(--line2);background:var(--card);border-radius:9px;height:40px;padding:0 14px;font-size:14px}
+.js aside nav{display:none}
+.js aside.open nav{display:block;padding-top:8px}
+aside nav a{padding:9px 10px}
+.say{padding-top:26px}
+h1{font-size:25px}
+.values tr{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:10px 14px;border-top:1px solid var(--line)}
+.values tr:first-child{display:none}
+.values td{border:0;padding:1px 0}
+.values td:nth-child(1),.values td:nth-child(4){width:auto}
+.values td:nth-child(3),.values td:nth-child(4){grid-column:1/-1}
+.values td:nth-child(4){color:var(--muted)}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside id="side">
+<div class="top"><a class="brand" href="#start"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="7"/><path d="M11.5 2v28m9-28v28M2 11.5h28M2 20.5h28"/><circle cx="16" cy="16" r="2.2" fill="currentColor" stroke="none"/></svg><span>奇门遁甲排盘<small>API 文档</small></span></a><button class="menu" id="menu" aria-expanded="false" aria-controls="nav">目录</button></div>
+<nav id="nav" aria-label="目录">{{nav}}</nav>
+</aside>
+<main>
+{{pages}}</main>
+</div>
+<script>
+(()=>{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+document.documentElement.classList.add('js');
+const pages=$$('article'),links=$$('#nav a');
+function go(first){
+  const id=location.hash.slice(1),page=pages.find(p=>p.id===id)||pages[0];
+  for(const p of pages)p.hidden=p!==page;
+  for(const a of links)a.hash==='#'+page.id?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+  document.title=$('h1',page).textContent+' · 奇门遁甲排盘 API';
+  $('#side').classList.remove('open');$('#menu').setAttribute('aria-expanded','false');
+  if(first!==true||id)scrollTo(0,0);
+}
+addEventListener('hashchange',go);go(true);
+$('#menu').onclick=()=>$('#menu').setAttribute('aria-expanded',$('#side').classList.toggle('open'));
+// 语言只选一次，所有示例一起换
+function language(name){
+  for(const b of $$('[data-lang]'))b.setAttribute('aria-selected',b.dataset.lang===name);
+  for(const p of $$('[data-code]'))p.hidden=p.dataset.code!==name;
+}
+for(const b of $$('[data-lang]'))b.onclick=()=>language(b.dataset.lang);
+function copyText(text){
+  const t=document.createElement('textarea');
+  t.value=text;t.readOnly=true;t.style.cssText='position:fixed;opacity:0;top:0';
+  document.body.append(t);t.select();
+  let ok=false;
+  try{ok=document.execCommand('copy')}catch(e){}
+  t.remove();
+  return ok;
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-copy]');
+  if(!b)return;
+  const text=$$('pre',b.closest('.block')).find(p=>!p.hidden).textContent;
+  let ok=copyText(text);
+  if(!ok&&navigator.clipboard)ok=await navigator.clipboard.writeText(text).then(()=>true,()=>false);
+  b.textContent=ok?'已复制':'复制失败';
+  setTimeout(()=>b.textContent='复制',1800);
+});
+function paint(el,text){
+  el.textContent='';
+  const re=/("(?:[^"\\]|\\.)*")(\s*:)?|(-?\b\d+(?:\.\d+)?\b|\btrue\b|\bfalse\b|\bnull\b)/g;
+  let at=0,m;
+  while((m=re.exec(text))){
+    el.append(text.slice(at,m.index));
+    const s=document.createElement('span'),word=m[1]||m[3];
+    s.className=m[1]?(m[2]?'k':'s'):'n';s.textContent=word;el.append(s);
+    at=re.lastIndex=m.index+word.length;
+  }
+  el.append(text.slice(at));
+}
+for(const c of $$('pre[data-json]'))paint(c,c.textContent);
+function pretty(v,pad=''){
+  if(v===null||typeof v!=='object')return JSON.stringify(v);
+  const list=Array.isArray(v),all=Object.entries(v),[a,z]=list?'[]':'{}';
+  if(!all.length)return a+z;
+  const inner=pad+'  ',parts=all.map(([k,x])=>(list?'':JSON.stringify(k)+': ')+pretty(x,inner));
+  if(JSON.stringify(v).length<64&&all.every(([,x])=>x===null||typeof x!=='object'))return a+parts.join(', ')+z;
+  return a+'\n'+inner+parts.join(',\n'+inner)+'\n'+pad+z;
+}
+// 在线调试。密钥只留在输入框里，不保存
+const examples={{examples}};
+const pick=$('#tryPath'),body=$('#tryBody'),out=$('#tryOut'),state=$('#tryState'),send=$('#trySend'),key=$('#tryKey');
+function load(){body.value=pretty(examples[pick.value])}
+pick.onchange=$('#tryReset').onclick=load;load();
+for(const a of $$('[data-try]'))a.onclick=()=>{pick.value=a.dataset.try;load()};
+async function run(){
+  if(send.disabled)return;
+  const secret=key.value.trim();
+  if(!secret){state.textContent='请先填写密钥';key.focus();return}
+  try{JSON.parse(body.value)}catch(e){state.textContent='请求内容不是正确的 JSON';body.focus();return}
+  send.disabled=true;state.textContent='正在请求';
+  const from=performance.now();
+  try{
+    const r=await fetch(pick.value,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+secret},body:body.value});
+    let text=await r.text();
+    try{text=pretty(JSON.parse(text))}catch(e){}
+    const left=r.headers.get('X-RateLimit-Remaining');
+    state.textContent=r.status+(r.ok?' 成功':' 出错')+'，'+Math.round(performance.now()-from)+' 毫秒'+(left===null?'':'，本分钟还可调用 '+left+' 次');
+    if(text.length>200000)out.textContent=text;else paint(out,text);
+  }catch(e){state.textContent='没有连上服务器，请检查网络后再试'}
+  send.disabled=false;
+}
+send.onclick=run;
+for(const x of [body,key])x.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey||x===key)){e.preventDefault();run()}});
+// 计算值目录的搜索
+const find=$('#find'),rows=$$('[data-row]'),groups=$$('[data-group]');
+find.oninput=()=>{
+  const words=find.value.toLowerCase().split(/\s+/).filter(Boolean);
+  let hit=0;
+  for(const r of rows){const t=r.textContent.toLowerCase();r.hidden=!words.every(w=>t.includes(w));hit+=!r.hidden}
+  for(const g of groups)g.hidden=!$('[data-row]:not([hidden])',g);
+  $('#none').hidden=hit>0;
+};
+})();
+</script>
+</body>
+</html>
