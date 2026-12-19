@@ -1,15 +1,15 @@
-const versionPath = /^\/download\/v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/
+const versionPath = /^\/download\/(?:(android)\/)?v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))$/
 const assets = new Set(['release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'github-releases.githubusercontent.com'])
 const repository = 'https://github.com/LFenX/QMDJ-paipan/releases/download/'
 
 export async function download(request: Request, get: typeof fetch = fetch): Promise<Response> {
   const url = new URL(request.url)
-  const version = versionPath.exec(url.pathname)?.[1]
+  const [, platform, version] = versionPath.exec(url.pathname) ?? []
   if (request.method !== 'GET' || !version || version.length > 64 || url.search || url.hash) {
     return new Response('没有这个安装包', { status: 404 })
   }
 
-  const name = `qmdj-setup-${version}.exe`
+  const name = platform === 'android' ? `qmdj-android-${version}.apk` : `qmdj-setup-${version}.exe`
   let target = `${repository}v${version}/${name}`
   try {
     // 不转发客户端的认证、Cookie 或地址参数。只跟随 GitHub 自己返回的资源链接。
