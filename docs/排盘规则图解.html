@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<!-- 由 docs/guide/build.mjs 生成，不要直接改这个文件 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>奇门遁甲排盘规则图解</title>
+<style>
+:root {
+  --ground: #e6efec; --paper: #fbfdfc; --ink: #13302b; --soft: #546a65; --line: #a9bdb7;
+  --fei: #1a4c9c; --zhuan: #a5184f; --lead: #f4c443; --target: #1d7558; --zhishi: #13302b;
+  --body: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --kai: KaiTi, "Kaiti SC", STKaiti, "AR PL UKai CN", var(--body);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; color-scheme: light; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 17px/1.8 var(--body); }
+main { max-width: 1120px; margin: 0 auto; padding: 48px 28px 64px; }
+.defs { position: absolute; }
+h1, h2 { font-family: var(--kai); font-weight: 700; line-height: 1.25; }
+h1 { font-size: clamp(38px, 5.4vw, 60px); margin: 0 0 20px; }
+h2 { font-size: 38px; margin: 0 0 16px; }
+h3 { font-size: 21px; line-height: 1.5; margin: 44px 0 10px; }
+h4 { font-size: 17px; margin: 12px 0 8px; }
+p, ul { margin: 0 0 14px; max-width: 40em; }
+ul { padding-left: 1.3em; }
+li { margin-bottom: 6px; }
+a { color: var(--fei); text-underline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--fei); outline-offset: 3px; }
+main > section { margin-top: 88px; scroll-margin-top: 24px; }
+.top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 48px; align-items: center; }
+.top .lead { font-size: 21px; line-height: 1.65; }
+nav ol { margin: 24px 0 0; padding-left: 1.4em; columns: 2; column-gap: 32px; max-width: 34em; }
+nav li { break-inside: avoid; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin: 20px 0; }
+figure { margin: 0 0 24px; }
+.narrow { max-width: 640px; }
+figcaption { font-size: 15px; line-height: 1.75; color: var(--soft); margin-top: 8px; }
+figcaption b { color: var(--ink); }
+
+.way { display: inline-block; min-width: 1.75em; padding: 0 .35em; border-radius: 4px; color: #fff; font-family: var(--kai);
+  font-weight: 700; line-height: 1.55; text-align: center; }
+.way.fei { background: var(--fei); }
+.way.zhuan { background: var(--zhuan); }
+
+.step { border-top: 2px solid var(--ink); margin-top: 48px; padding-top: 18px; scroll-margin-top: 12px; }
+.step h3 { font: 700 29px/1.4 var(--kai); margin: 0 0 16px; display: flex; align-items: center; gap: 14px; }
+.step h3 .way { font-size: 22px; }
+.step .n { font-size: 44px; line-height: 1; }
+dl { display: grid; grid-template-columns: 5em 1fr; margin: 0 0 18px; }
+dt, dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
+dt { color: var(--soft); }
+.eg { background: var(--paper); padding: 14px 18px; border-radius: 6px; }
+.warn { background: #fff3cc; padding: 14px 18px; border-radius: 6px; }
+
+.scroll { overflow-x: auto; margin: 0 0 18px; }
+table { border-collapse: collapse; background: var(--paper); font-size: 16px; line-height: 1.6; }
+th, td { border: 1px solid var(--line); padding: 5px 12px; text-align: left; }
+thead th { font-size: 15px; color: var(--soft); font-weight: 400; white-space: nowrap; }
+tbody th { font-weight: 700; white-space: nowrap; }
+.ju, .sum, .chain { width: 100%; }
+.ju td, .ju thead th:not(:first-child) { text-align: center; }
+.sixty { font-size: 15px; }
+.sixty th, .sixty td { padding: 5px 7px; text-align: center; white-space: nowrap; }
+.sixty.yuan { font-size: 17px; }
+.sixty.yuan thead { display: none; }
+.sixty.yuan td { padding: 8px 13px; vertical-align: top; }
+.sixty small { display: block; font-size: 13px; font-weight: 700; }
+.y0 { background: #fbe3a0; } .y1 { background: #cfe0f7; } .y2 { background: #f5cfdc; }
+.hours td:nth-child(2) { white-space: nowrap; }
+
+.board { display: block; width: 100%; height: auto; font-family: var(--kai); }
+.cell { fill: var(--paper); stroke: var(--ink); stroke-width: 1.4; }
+.cell.off { fill: var(--ground); }
+.cell.lead { fill: #fff8df; } .cell.target { fill: #e2f3ec; } .cell.zhishi { fill: #eef1f0; }
+.strip.lead { fill: var(--lead); } .strip.target { fill: var(--target); } .strip.zhishi { fill: var(--zhishi); }
+.board text { fill: var(--ink); }
+.board .t { font-size: 18.5px; }
+.board .old { fill: #5d716c; }
+.board .t.fei { fill: var(--fei); font-weight: 700; }
+.board .t.zhuan { fill: var(--zhuan); font-weight: 700; }
+.board .name, .board .small { font: 14px var(--body); fill: var(--soft); }
+.board .halo { paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
+.board .note { font: 700 13.5px var(--body); }
+.board .note.fei { fill: var(--fei); } .board .note.zhuan { fill: var(--zhuan); }
+.board .tag { font: 700 13px var(--body); fill: #fff; }
+.board .tag.lead { fill: var(--ink); }
+.badge text { font: 700 13px var(--body); }
+.board .badge text, .board .stop text { fill: #fff; }
+.badge.fei circle, .stop.fei circle { fill: var(--fei); }
+.badge.zhuan circle, .stop.zhuan circle { fill: var(--zhuan); }
+.stop text { font: 700 22px var(--body); }
+.leg { stroke-width: 3; fill: none; }
+.leg.fei { stroke: var(--fei); } .leg.zhuan { stroke: var(--zhuan); }
+.leg.back { stroke-dasharray: 6 6; }
+.tip.fei { fill: var(--fei); } .tip.zhuan { fill: var(--zhuan); } .tip.copy { fill: var(--fei); }
+.copy { fill: none; stroke: var(--fei); stroke-width: 2; stroke-dasharray: 5 5; }
+.mark { stroke: var(--zhuan); stroke-width: 2.5; } .mark.thin { stroke: var(--soft); stroke-width: 1.5; }
+
+.form { display: flex; flex-wrap: wrap; gap: 20px; margin: 20px 0 14px; }
+.form label { display: grid; gap: 4px; font-size: 15px; color: var(--soft); }
+.form input, .form select { font: 17px var(--body); color: var(--ink); background: var(--paper); border: 1px solid var(--soft);
+  border-radius: 6px; padding: 8px 12px; min-height: 44px; }
+#head { font-size: 19px; max-width: none; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+.tabs button { font: 16px var(--body); color: var(--ink); background: var(--paper); border: 1px solid var(--soft); border-radius: 6px;
+  padding: 8px 14px; min-height: 44px; cursor: pointer; }
+.tabs button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.bad .tabs, .bad .cols { visibility: hidden; }
+footer { margin-top: 64px; }
+
+@media (max-width: 860px) {
+  body { font-size: 16px; }
+  main { padding: 28px 16px 48px; }
+  .top, .cols, .two { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  nav ol { columns: 1; }
+  main > section { margin-top: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff; font-size: 11pt; }
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  main { padding: 0; }
+  #try, nav, footer { display: none; }
+  figure, dl, table, .eg { break-inside: avoid; }
+  h2, h3 { break-after: avoid; }
+}
+</style>
+</head>
+<body id="top">
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+<marker id="tip-fei" class="tip fei" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0L10 5L0 10z"/></marker>
+<marker id="tip-zhuan" class="tip zhuan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0L10 5L0 10z"/></marker>
+<marker id="tip-copy" class="tip copy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0L10 5L0 10z"/></marker>
+</defs></svg>
+<main>
+<header class="top">
+  <div>
+    <h1>奇门遁甲排盘规则图解</h1>
+    <p class="lead">给一个时间，按这一页从上往下做，就能手工排出和程序完全相同的盘。</p>
+    <p>从头到尾用同一个例子：<b>2025 年 7 月 27 日 12:00</b>，排出来是<b>阴遁 7 局丙午时</b>，就是开头这张盘。谢维老师手写的示例也是这一局，可以直接对照。</p>
+    <nav aria-label="目录"><ol>
+      <li><a href="#read">看懂一张盘</a></li>
+      <li><a href="#walk">分清“飞”和“转”</a></li>
+      <li><a href="#time">从时间定出几局</a></li>
+      <li><a href="#steps">七步布盘</a></li>
+      <li><a href="#five">碰到中五怎么办</a></li>
+      <li><a href="#try">换个时间，看每一步</a></li>
+      <li><a href="#more">容易争论的地方</a></li>
+    </ol></nav>
+  </div>
+  <svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局丙午时，完整的盘"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="9" y="42" class="t" text-anchor="start">螣蛇</text><text x="141" y="42" class="t" text-anchor="end">天柱</text><text x="84" y="81" class="t" text-anchor="start">甲午辛</text><text x="66" y="81" class="t" text-anchor="end">乙</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="9" y="127" class="t" text-anchor="start">死</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell "/><text x="159" y="42" class="t" text-anchor="start">值符</text><text x="291" y="42" class="t" text-anchor="end">天冲</text><text x="234" y="81" class="t" text-anchor="start">丙</text><text x="216" y="81" class="t" text-anchor="end">甲辰壬</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="159" y="127" class="t" text-anchor="start">惊</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="309" y="42" class="t" text-anchor="start">九天</text><text x="441" y="42" class="t" text-anchor="end">天禽</text><text x="384" y="70" class="t" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t" text-anchor="start">甲申庚</text><text x="366" y="81" class="t" text-anchor="end">甲午辛</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="309" y="127" class="t" text-anchor="start">开</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell "/><text x="9" y="180" class="t" text-anchor="start">太阴</text><text x="141" y="180" class="t" text-anchor="end">天心</text><text x="84" y="219" class="t" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t" text-anchor="end">丁</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="9" y="265" class="t" text-anchor="start">景</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="291" y="180" class="t" text-anchor="end">天任</text><text x="234" y="219" class="t" text-anchor="start">甲申庚</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="309" y="180" class="t" text-anchor="start">九地</text><text x="441" y="180" class="t" text-anchor="end">天蓬</text><text x="384" y="219" class="t" text-anchor="start">甲子戊</text><text x="366" y="219" class="t" text-anchor="end">丙</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="309" y="265" class="t" text-anchor="start">休</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="9" y="318" class="t" text-anchor="start">六合</text><text x="141" y="318" class="t" text-anchor="end">天芮</text><text x="84" y="357" class="t" text-anchor="start">乙</text><text x="66" y="357" class="t" text-anchor="end">甲戌己</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="9" y="403" class="t" text-anchor="start">杜</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="159" y="318" class="t" text-anchor="start">白虎</text><text x="291" y="318" class="t" text-anchor="end">天辅</text><text x="234" y="357" class="t" text-anchor="start">丁</text><text x="216" y="357" class="t" text-anchor="end">甲子戊</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="159" y="403" class="t" text-anchor="start">伤（使）</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="309" y="318" class="t" text-anchor="start">玄武</text><text x="441" y="318" class="t" text-anchor="end">天英</text><text x="384" y="357" class="t" text-anchor="start">甲戌己</text><text x="366" y="346" class="t" text-anchor="end">甲寅癸</text><text x="366" y="368" class="t" text-anchor="end">甲申庚</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="309" y="403" class="t" text-anchor="start">生</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg>
+</header>
+
+<section id="read">
+  <h2>看懂一张盘</h2>
+  <div class="cols">
+    <div>
+      <p>一张盘有九个格子，每格叫一个<b>宫</b>。宫的位置永远不变，宫名最后一个字就是<b>宫号</b>：坎一是 1 号，离九是 9 号。</p>
+      <p>除中五以外，每个宫有五样内容：八神、九星、天盘、地盘、八门。加号<b>左边是天盘，右边是地盘</b>。</p>
+      <p><b>中五只有九星和地盘</b>，没有八神、八门、天盘，空着是对的。</p>
+      <p>坤二的地盘有两行：上面一行是坤二自己的，下面一行是从中五抄来的。</p>
+    </div>
+    <figure class=""><svg class="board" viewBox="-2 -2 404 142" role="img" aria-label="一个格子里六样东西的位置"><rect x="0" y="0" width="190" height="138" class="cell"/><text x="11" y="28" class="t" text-anchor="start">八神</text><text x="179" y="28" class="t" text-anchor="end">九星</text><text x="84" y="77" class="t" text-anchor="end">天盘</text><text x="95" y="77" class="t old" text-anchor="middle">+</text><text x="106" y="77" class="t" text-anchor="start">地盘</text><text x="11" y="125" class="t" text-anchor="start">八门</text><text x="179" y="125" class="name" text-anchor="end">宫名</text><rect x="210" y="0" width="190" height="138" class="cell"/><text x="221" y="28" class="t" text-anchor="start">值符</text><text x="389" y="28" class="t" text-anchor="end">天冲</text><text x="294" y="77" class="t" text-anchor="end">甲辰壬</text><text x="305" y="77" class="t old" text-anchor="middle">+</text><text x="316" y="77" class="t" text-anchor="start">丙</text><text x="221" y="125" class="t" text-anchor="start">惊</text><text x="389" y="125" class="name" text-anchor="end">离九</text></svg><figcaption>左边是每样内容的位置，右边是例子里离九宫的实际内容。</figcaption></figure>
+  </div>
+</section>
+
+<section id="walk">
+  <h2>分清“飞”和“转”</h2>
+  <p>布盘就是把一串东西按顺序放进各宫。“下一个宫是哪个”有两种算法，<b>看到蓝色就按飞，看到红色就按转</b>，全页都是这样。</p>
+  <div class="two">
+    <figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="飞：按宫号从一到九"><rect x="0" y="0" width="150" height="138" class="cell  "/><rect x="150" y="0" width="150" height="138" class="cell  "/><rect x="300" y="0" width="150" height="138" class="cell  "/><rect x="0" y="138" width="150" height="138" class="cell  "/><rect x="150" y="138" width="150" height="138" class="cell  "/><rect x="300" y="138" width="150" height="138" class="cell  "/><rect x="0" y="276" width="150" height="138" class="cell  "/><rect x="150" y="276" width="150" height="138" class="cell  "/><rect x="300" y="276" width="150" height="138" class="cell  "/><line x1="235.0" y1="326.5" x2="362.1" y2="92.7" class="leg fei " marker-end="url(#tip-fei)"/><line x1="355.9" y1="77.8" x2="99.5" y2="195.7" class="leg fei " marker-end="url(#tip-fei)"/><line x1="75.0" y1="186.0" x2="75.0" y2="96.0" class="leg fei " marker-end="url(#tip-fei)"/><line x1="90.5" y1="83.2" x2="205.1" y2="188.7" class="leg fei " marker-end="url(#tip-fei)"/><line x1="240.5" y1="221.2" x2="355.1" y2="326.7" class="leg fei " marker-end="url(#tip-fei)"/><line x1="375.0" y1="324.0" x2="375.0" y2="234.0" class="leg fei " marker-end="url(#tip-fei)"/><line x1="355.9" y1="215.8" x2="99.5" y2="333.7" class="leg fei " marker-end="url(#tip-fei)"/><line x1="85.0" y1="326.5" x2="212.1" y2="92.7" class="leg fei " marker-end="url(#tip-fei)"/><path d="M208 82 Q 133 207 205 326" class="leg fei back" marker-end="url(#tip-fei)"/><text x="141" y="127" class="name halo" text-anchor="end">巽四</text><text x="291" y="127" class="name halo" text-anchor="end">离九</text><text x="441" y="127" class="name halo" text-anchor="end">坤二</text><text x="141" y="265" class="name halo" text-anchor="end">震三</text><text x="291" y="265" class="name halo" text-anchor="end">中五</text><text x="441" y="265" class="name halo" text-anchor="end">兑七</text><text x="141" y="403" class="name halo" text-anchor="end">艮八</text><text x="291" y="403" class="name halo" text-anchor="end">坎一</text><text x="441" y="403" class="name halo" text-anchor="end">乾六</text><g class="stop fei"><circle cx="225" cy="345" r="20"/><text x="225" y="353" class="" text-anchor="middle">1</text></g><g class="stop fei"><circle cx="375" cy="69" r="20"/><text x="375" y="77" class="" text-anchor="middle">2</text></g><g class="stop fei"><circle cx="75" cy="207" r="20"/><text x="75" y="215" class="" text-anchor="middle">3</text></g><g class="stop fei"><circle cx="75" cy="69" r="20"/><text x="75" y="77" class="" text-anchor="middle">4</text></g><g class="stop fei"><circle cx="225" cy="207" r="20"/><text x="225" y="215" class="" text-anchor="middle">5</text></g><g class="stop fei"><circle cx="375" cy="345" r="20"/><text x="375" y="353" class="" text-anchor="middle">6</text></g><g class="stop fei"><circle cx="375" cy="207" r="20"/><text x="375" y="215" class="" text-anchor="middle">7</text></g><g class="stop fei"><circle cx="75" cy="345" r="20"/><text x="75" y="353" class="" text-anchor="middle">8</text></g><g class="stop fei"><circle cx="225" cy="69" r="20"/><text x="225" y="77" class="" text-anchor="middle">9</text></g></svg><figcaption><span class="way fei">飞</span> 按<b>宫号</b>走，九个宫都走，包括中五。<br>宫号加 1：1、2、3……9，9 之后回到 1。这叫<b>顺飞</b>。<br>宫号减 1：9、8、7……1，1 之后回到 9。这叫<b>逆飞</b>。</figcaption></figure>
+    <figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="转：沿外圈顺时针"><rect x="0" y="0" width="150" height="138" class="cell  "/><rect x="150" y="0" width="150" height="138" class="cell  "/><rect x="300" y="0" width="150" height="138" class="cell  "/><rect x="0" y="138" width="150" height="138" class="cell  "/><rect x="150" y="138" width="150" height="138" class="cell off "/><text x="225" y="212" class="name" text-anchor="middle">不参与</text><rect x="300" y="138" width="150" height="138" class="cell  "/><rect x="0" y="276" width="150" height="138" class="cell  "/><rect x="150" y="276" width="150" height="138" class="cell  "/><rect x="300" y="276" width="150" height="138" class="cell  "/><line x1="204.0" y1="345.0" x2="102.0" y2="345.0" class="leg zhuan " marker-end="url(#tip-zhuan)"/><line x1="75.0" y1="324.0" x2="75.0" y2="234.0" class="leg zhuan " marker-end="url(#tip-zhuan)"/><line x1="75.0" y1="186.0" x2="75.0" y2="96.0" class="leg zhuan " marker-end="url(#tip-zhuan)"/><line x1="96.0" y1="69.0" x2="198.0" y2="69.0" class="leg zhuan " marker-end="url(#tip-zhuan)"/><line x1="246.0" y1="69.0" x2="348.0" y2="69.0" class="leg zhuan " marker-end="url(#tip-zhuan)"/><line x1="375.0" y1="90.0" x2="375.0" y2="180.0" class="leg zhuan " marker-end="url(#tip-zhuan)"/><line x1="375.0" y1="228.0" x2="375.0" y2="318.0" class="leg zhuan " marker-end="url(#tip-zhuan)"/><line x1="354.0" y1="345.0" x2="252.0" y2="345.0" class="leg zhuan back" marker-end="url(#tip-zhuan)"/><text x="141" y="127" class="name halo" text-anchor="end">巽四</text><text x="291" y="127" class="name halo" text-anchor="end">离九</text><text x="441" y="127" class="name halo" text-anchor="end">坤二</text><text x="141" y="265" class="name halo" text-anchor="end">震三</text><text x="291" y="265" class="name halo" text-anchor="end">中五</text><text x="441" y="265" class="name halo" text-anchor="end">兑七</text><text x="141" y="403" class="name halo" text-anchor="end">艮八</text><text x="291" y="403" class="name halo" text-anchor="end">坎一</text><text x="441" y="403" class="name halo" text-anchor="end">乾六</text><g class="stop zhuan"><circle cx="225" cy="345" r="20"/><text x="225" y="353" class="" text-anchor="middle">1</text></g><g class="stop zhuan"><circle cx="75" cy="345" r="20"/><text x="75" y="353" class="" text-anchor="middle">2</text></g><g class="stop zhuan"><circle cx="75" cy="207" r="20"/><text x="75" y="215" class="" text-anchor="middle">3</text></g><g class="stop zhuan"><circle cx="75" cy="69" r="20"/><text x="75" y="77" class="" text-anchor="middle">4</text></g><g class="stop zhuan"><circle cx="225" cy="69" r="20"/><text x="225" y="77" class="" text-anchor="middle">5</text></g><g class="stop zhuan"><circle cx="375" cy="69" r="20"/><text x="375" y="77" class="" text-anchor="middle">6</text></g><g class="stop zhuan"><circle cx="375" cy="207" r="20"/><text x="375" y="215" class="" text-anchor="middle">7</text></g><g class="stop zhuan"><circle cx="375" cy="345" r="20"/><text x="375" y="353" class="" text-anchor="middle">8</text></g></svg><figcaption><span class="way zhuan">转</span> 沿<b>外圈</b>走，只走八个宫，不进中五。<br>顺时针：坎一、艮八、震三、巽四、离九、坤二、兑七、乾六，再回到坎一。<br>逆时针：把这个次序倒过来走。</figcaption></figure>
+  </div>
+  <p>图上圆圈里的数字是走的先后，从坎一出发。实际排盘从哪个宫出发，每一步会写明。</p>
+</section>
+
+<section id="time">
+  <h2>从时间定出几局</h2>
+  <p>布盘只需要两样东西：<b>几局</b>（阳遁或阴遁，1 到 9），和<b>时柱</b>。按下面六行依次查。</p>
+  <div class="scroll"><table class="chain"><thead><tr><th scope="col">要查的</th><th scope="col">例子的结果</th><th scope="col">怎么得来</th></tr></thead><tbody><tr><th scope="row">节气</th><td>大暑</td><td>7 月 22 日交大暑，8 月 7 日才交立秋，所以 7 月 27 日在大暑里。</td></tr><tr><th scope="row">日柱</th><td>丁酉</td><td>查万年历。</td></tr><tr><th scope="row">时柱</th><td>丙午</td><td>12:00 是午时；丁日的午时是丙午。</td></tr><tr><th scope="row">元</th><td>上元</td><td>用<b>日柱</b>查六十甲子表，丁酉是上元。</td></tr><tr><th scope="row">阴阳遁</th><td>阴遁</td><td>大暑在夏至到大雪之间，是阴遁。</td></tr><tr><th scope="row">局</th><td>7 局</td><td>定局表里，大暑那一行、上元那一列是 7。</td></tr></tbody></table></div>
+
+  <h3>节气：交节那天，从 0 点起就算新节气</h3>
+  <p>只看日期，不看钟点。哪怕晚上 11 点才真正交节，当天早上排盘也用新节气。交节日期以程序自带的历表为准，在<a href="#try">换个时间，看每一步</a>里选日期就能查到。</p>
+  <figure class="narrow"><svg class="board" viewBox="-2 -2 604 108" role="img" aria-label="2025年12月21日的交节时刻是晚上23点03分，但这一整天都算冬至"><rect x="20" y="34" width="560" height="44" class="cell target"/><text x="300" y="62" class="t" text-anchor="middle">12 月 21 日这一整天，都按“冬至”排盘</text><line x1="557.8333333333334" y1="22" x2="557.8333333333334" y2="90" class="mark"/><text x="557.8333333333334" y="14" class="small" text-anchor="end">真正交节 23:03</text><text x="20" y="98" class="small" text-anchor="middle">0:00</text><text x="206.66666666666666" y="98" class="small" text-anchor="middle">8:00 排盘，也算冬至</text><text x="580" y="98" class="small" text-anchor="middle">24:00</text><line x1="206.66666666666666" y1="70" x2="206.66666666666666" y2="84" class="mark thin"/></svg><figcaption>2025 年冬至的例子。</figcaption></figure>
+
+  <h3>日柱：半夜 0 点换日</h3>
+  <p>晚上 23 点虽然已经是子时，<b>日柱仍然用当天的</b>，到 0 点才换成下一天。</p>
+  <p>没有万年历也能算：2000 年 1 月 1 日是戊午日，每往后一天，六十甲子往后挪一个，满 60 天回到原处。例如 2025 年 7 月 27 日在它之后 9339 天，9339 除以 60 余 39，从戊午往后数 39 个，就是丁酉。</p>
+
+  <h3>时柱：先定时辰，再按日干查</h3>
+  <p>例：丁酉日 23:30 是子时，丁日的子时查得<b>庚子</b>，用的还是丁酉这一天。</p>
+  <div class="scroll"><table class="hours"><thead><tr><th scope="col">时辰</th><th scope="col">钟点</th><th scope="col">甲日、己日</th><th scope="col">乙日、庚日</th><th scope="col">丙日、辛日</th><th scope="col">丁日、壬日</th><th scope="col">戊日、癸日</th></tr></thead><tbody><tr><th scope="row">子时</th><td>0:00–0:59，<br>以及当天 23:00–23:59</td><td>甲子</td><td>丙子</td><td>戊子</td><td>庚子</td><td>壬子</td></tr><tr><th scope="row">丑时</th><td>1:00–2:59</td><td>乙丑</td><td>丁丑</td><td>己丑</td><td>辛丑</td><td>癸丑</td></tr><tr><th scope="row">寅时</th><td>3:00–4:59</td><td>丙寅</td><td>戊寅</td><td>庚寅</td><td>壬寅</td><td>甲寅</td></tr><tr><th scope="row">卯时</th><td>5:00–6:59</td><td>丁卯</td><td>己卯</td><td>辛卯</td><td>癸卯</td><td>乙卯</td></tr><tr><th scope="row">辰时</th><td>7:00–8:59</td><td>戊辰</td><td>庚辰</td><td>壬辰</td><td>甲辰</td><td>丙辰</td></tr><tr><th scope="row">巳时</th><td>9:00–10:59</td><td>己巳</td><td>辛巳</td><td>癸巳</td><td>乙巳</td><td>丁巳</td></tr><tr><th scope="row">午时</th><td>11:00–12:59</td><td>庚午</td><td>壬午</td><td>甲午</td><td>丙午</td><td>戊午</td></tr><tr><th scope="row">未时</th><td>13:00–14:59</td><td>辛未</td><td>癸未</td><td>乙未</td><td>丁未</td><td>己未</td></tr><tr><th scope="row">申时</th><td>15:00–16:59</td><td>壬申</td><td>甲申</td><td>丙申</td><td>戊申</td><td>庚申</td></tr><tr><th scope="row">酉时</th><td>17:00–18:59</td><td>癸酉</td><td>乙酉</td><td>丁酉</td><td>己酉</td><td>辛酉</td></tr><tr><th scope="row">戌时</th><td>19:00–20:59</td><td>甲戌</td><td>丙戌</td><td>戊戌</td><td>庚戌</td><td>壬戌</td></tr><tr><th scope="row">亥时</th><td>21:00–22:59</td><td>乙亥</td><td>丁亥</td><td>己亥</td><td>辛亥</td><td>癸亥</td></tr></tbody></table></div>
+
+  <h3>元：只看日柱</h3>
+  <p>在表里找到日柱。每五个是一组，同组颜色相同，组里第一个干支下面写着这一组是哪一元。</p>
+  <div class="scroll"><table class="sixty yuan"><thead><tr><th scope="col"></th><th scope="col"></th><th scope="col"></th><th scope="col"></th><th scope="col"></th><th scope="col"></th><th scope="col"></th><th scope="col"></th><th scope="col"></th><th scope="col"></th><th scope="col"></th></tr></thead><tbody><tr><th scope="row">甲子旬</th><td class="y0">甲子<small>上元</small></td><td class="y0">乙丑</td><td class="y0">丙寅</td><td class="y0">丁卯</td><td class="y0">戊辰</td><td class="y1">己巳<small>中元</small></td><td class="y1">庚午</td><td class="y1">辛未</td><td class="y1">壬申</td><td class="y1">癸酉</td></tr><tr><th scope="row">甲戌旬</th><td class="y2">甲戌<small>下元</small></td><td class="y2">乙亥</td><td class="y2">丙子</td><td class="y2">丁丑</td><td class="y2">戊寅</td><td class="y0">己卯<small>上元</small></td><td class="y0">庚辰</td><td class="y0">辛巳</td><td class="y0">壬午</td><td class="y0">癸未</td></tr><tr><th scope="row">甲申旬</th><td class="y1">甲申<small>中元</small></td><td class="y1">乙酉</td><td class="y1">丙戌</td><td class="y1">丁亥</td><td class="y1">戊子</td><td class="y2">己丑<small>下元</small></td><td class="y2">庚寅</td><td class="y2">辛卯</td><td class="y2">壬辰</td><td class="y2">癸巳</td></tr><tr><th scope="row">甲午旬</th><td class="y0">甲午<small>上元</small></td><td class="y0">乙未</td><td class="y0">丙申</td><td class="y0">丁酉</td><td class="y0">戊戌</td><td class="y1">己亥<small>中元</small></td><td class="y1">庚子</td><td class="y1">辛丑</td><td class="y1">壬寅</td><td class="y1">癸卯</td></tr><tr><th scope="row">甲辰旬</th><td class="y2">甲辰<small>下元</small></td><td class="y2">乙巳</td><td class="y2">丙午</td><td class="y2">丁未</td><td class="y2">戊申</td><td class="y0">己酉<small>上元</small></td><td class="y0">庚戌</td><td class="y0">辛亥</td><td class="y0">壬子</td><td class="y0">癸丑</td></tr><tr><th scope="row">甲寅旬</th><td class="y1">甲寅<small>中元</small></td><td class="y1">乙卯</td><td class="y1">丙辰</td><td class="y1">丁巳</td><td class="y1">戊午</td><td class="y2">己未<small>下元</small></td><td class="y2">庚申</td><td class="y2">辛酉</td><td class="y2">壬戌</td><td class="y2">癸亥</td></tr></tbody></table></div>
+  <p>元<b>只由日柱决定</b>，与节气已经过了几天无关。不用超神、接气、置闰这些办法。</p>
+
+  <h3>阴阳遁和局：查定局表</h3>
+  <p>先看节气在哪张表里，就知道是阳遁还是阴遁。再看节气那一行、元那一列，交叉处就是局数。</p>
+  <div class="two">
+    <div><h4>阳遁，冬至到芒种</h4><div class="scroll"><table class="ju"><thead><tr><th scope="col">节气</th><th scope="col">上元</th><th scope="col">中元</th><th scope="col">下元</th></tr></thead><tbody><tr><th scope="row">冬至</th><td>1 局</td><td>7 局</td><td>4 局</td></tr><tr><th scope="row">小寒</th><td>2 局</td><td>8 局</td><td>5 局</td></tr><tr><th scope="row">大寒</th><td>3 局</td><td>9 局</td><td>6 局</td></tr><tr><th scope="row">立春</th><td>8 局</td><td>5 局</td><td>2 局</td></tr><tr><th scope="row">雨水</th><td>9 局</td><td>6 局</td><td>3 局</td></tr><tr><th scope="row">惊蛰</th><td>1 局</td><td>7 局</td><td>4 局</td></tr><tr><th scope="row">春分</th><td>3 局</td><td>9 局</td><td>6 局</td></tr><tr><th scope="row">清明</th><td>4 局</td><td>1 局</td><td>7 局</td></tr><tr><th scope="row">谷雨</th><td>5 局</td><td>2 局</td><td>8 局</td></tr><tr><th scope="row">立夏</th><td>4 局</td><td>1 局</td><td>7 局</td></tr><tr><th scope="row">小满</th><td>5 局</td><td>2 局</td><td>8 局</td></tr><tr><th scope="row">芒种</th><td>6 局</td><td>3 局</td><td>9 局</td></tr></tbody></table></div></div>
+    <div><h4>阴遁，夏至到大雪</h4><div class="scroll"><table class="ju"><thead><tr><th scope="col">节气</th><th scope="col">上元</th><th scope="col">中元</th><th scope="col">下元</th></tr></thead><tbody><tr><th scope="row">夏至</th><td>9 局</td><td>3 局</td><td>6 局</td></tr><tr><th scope="row">小暑</th><td>8 局</td><td>2 局</td><td>5 局</td></tr><tr><th scope="row">大暑</th><td>7 局</td><td>1 局</td><td>4 局</td></tr><tr><th scope="row">立秋</th><td>2 局</td><td>5 局</td><td>8 局</td></tr><tr><th scope="row">处暑</th><td>1 局</td><td>4 局</td><td>7 局</td></tr><tr><th scope="row">白露</th><td>9 局</td><td>3 局</td><td>6 局</td></tr><tr><th scope="row">秋分</th><td>7 局</td><td>1 局</td><td>4 局</td></tr><tr><th scope="row">寒露</th><td>6 局</td><td>9 局</td><td>3 局</td></tr><tr><th scope="row">霜降</th><td>5 局</td><td>8 局</td><td>2 局</td></tr><tr><th scope="row">立冬</th><td>6 局</td><td>9 局</td><td>3 局</td></tr><tr><th scope="row">小雪</th><td>5 局</td><td>8 局</td><td>2 局</td></tr><tr><th scope="row">大雪</th><td>4 局</td><td>7 局</td><td>1 局</td></tr></tbody></table></div></div>
+  </div>
+</section>
+
+<section id="steps">
+  <h2>七步布盘</h2>
+  <p>每一步都回答同样几个问题。图中<b>彩色的字是这一步新放的</b>，圆圈里的数字是放的先后，灰色的字是前面已经放好的。</p>
+  <p>另外要先记住各宫<b>原本配的星和门</b>，后面几步会用到。这张图永远不变：</p>
+  <div class="cols home">
+    <figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="各宫原本配的星和门"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="141" y="42" class="t" text-anchor="end">天辅</text><text x="9" y="127" class="t" text-anchor="start">杜</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell "/><text x="291" y="42" class="t" text-anchor="end">天英</text><text x="159" y="127" class="t" text-anchor="start">景</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="441" y="42" class="t" text-anchor="end">天芮</text><text x="309" y="127" class="t" text-anchor="start">死</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell "/><text x="141" y="180" class="t" text-anchor="end">天冲</text><text x="9" y="265" class="t" text-anchor="start">伤</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="291" y="180" class="t" text-anchor="end">天禽</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="441" y="180" class="t" text-anchor="end">天柱</text><text x="309" y="265" class="t" text-anchor="start">惊</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="141" y="318" class="t" text-anchor="end">天任</text><text x="9" y="403" class="t" text-anchor="start">生</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="291" y="318" class="t" text-anchor="end">天蓬</text><text x="159" y="403" class="t" text-anchor="start">休</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="441" y="318" class="t" text-anchor="end">天心</text><text x="309" y="403" class="t" text-anchor="start">开</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>右上是本位星，左下是本位门。中五有星（天禽），没有门。</figcaption></figure>
+    <div>
+      <p><b>九星的次序</b>（从坎一起，按宫号 1 到 9）：<br>天蓬、天芮、天冲、天辅、天禽、天心、天柱、天任、天英</p>
+      <p><b>八门的次序</b>（从坎一起，沿外圈顺时针）：<br>休、生、伤、杜、景、死、惊、开</p>
+      <p><b>八神的次序</b>：<br>值符、螣蛇、太阴、六合、白虎、玄武、九地、九天</p>
+      <p><b>地盘九项的次序</b>：<br>甲子戊、甲戌己、甲申庚、甲午辛、甲辰壬、甲寅癸、丁、丙、乙</p>
+    </div>
+  </div>
+
+  
+<section class="step" id="step1">
+  <h3><span class="n">1</span>地盘<span class="way fei">飞</span></h3>
+  <div class="cols">
+    <div>
+      <dl><dt>放什么</dt><dd>地盘九项，次序固定：甲子戊、甲戌己、甲申庚、甲午辛、甲辰壬、甲寅癸、丁、丙、乙</dd><dt>从哪起</dt><dd>几局就从几号宫起。7 局从兑七起</dd><dt>哪个方向</dt><dd>阳遁宫号加 1，阴遁宫号减 1</dd><dt>中五</dt><dd>照常放。九项放完后，<b>把中五那一项再抄到坤二</b>，写在坤二自己那项的下面</dd></dl>
+      
+      <p class="eg"><b>例子：</b>阴遁 7 局，所以“甲子戊”放<b>兑七</b>。阴遁，后面八个逆飞（宫号减 1），依次放完九宫。最后把中五的“甲申庚”抄一份到坤二，写在“甲寅癸”下面。</p>
+    </div>
+    <div class="figs"><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局丙午时，第一步地盘"><rect x="0" y="0" width="150" height="138" class="cell "/><g class="badge fei"><circle cx="75" cy="36" r="10.5"/><text x="75" y="40.5" class="" text-anchor="middle">4</text></g><text x="84" y="81" class="t fei" text-anchor="start">甲午辛</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell "/><g class="badge fei"><circle cx="225" cy="36" r="10.5"/><text x="225" y="40.5" class="" text-anchor="middle">8</text></g><text x="234" y="81" class="t fei" text-anchor="start">丙</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><g class="badge fei"><circle cx="375" cy="36" r="10.5"/><text x="375" y="40.5" class="" text-anchor="middle">6</text></g><text x="384" y="70" class="t fei" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t fei" text-anchor="start">甲申庚</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell "/><g class="badge fei"><circle cx="75" cy="174" r="10.5"/><text x="75" y="178.5" class="" text-anchor="middle">5</text></g><text x="84" y="219" class="t fei" text-anchor="start">甲辰壬</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><g class="badge fei"><circle cx="225" cy="174" r="10.5"/><text x="225" y="178.5" class="" text-anchor="middle">3</text></g><text x="234" y="219" class="t fei" text-anchor="start">甲申庚</text><text x="159" y="265" class="note fei" text-anchor="start">宫号减 1</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><g class="badge fei"><circle cx="375" cy="174" r="10.5"/><text x="375" y="178.5" class="" text-anchor="middle">1</text></g><text x="384" y="219" class="t fei" text-anchor="start">甲子戊</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><g class="badge fei"><circle cx="75" cy="312" r="10.5"/><text x="75" y="316.5" class="" text-anchor="middle">9</text></g><text x="84" y="357" class="t fei" text-anchor="start">乙</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><g class="badge fei"><circle cx="225" cy="312" r="10.5"/><text x="225" y="316.5" class="" text-anchor="middle">7</text></g><text x="234" y="357" class="t fei" text-anchor="start">丁</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><g class="badge fei"><circle cx="375" cy="312" r="10.5"/><text x="375" y="316.5" class="" text-anchor="middle">2</text></g><text x="384" y="357" class="t fei" text-anchor="start">甲戌己</text><text x="441" y="403" class="name" text-anchor="end">乾六</text><path class="copy" d="M277.5 202 C 292.5 148, 330 130, 390 100" marker-end="url(#tip-copy)"/></svg><figcaption>从兑七起，宫号一路减 1。虚线是把中五抄到坤二。</figcaption></figure></div>
+  </div>
+  
+</section>
+
+  
+<section class="step" id="step2">
+  <h3><span class="n">2</span>找旬首宫和时干宫</h3>
+  <div class="cols">
+    <div>
+      <dl><dt>旬首宫</dt><dd>用<b>时柱</b>查下面的表。它在哪一行，行首就是旬首。旬首在地盘的哪个宫，那个宫就是旬首宫</dd><dt>时干宫</dt><dd>时柱的第一个字是时干。地盘上<b>最后一个字</b>和时干相同的那一项在哪个宫，那个宫就是时干宫</dd><dt>时干是甲</dt><dd>地盘上没有单独的“甲”，规定<b>时干宫就是旬首宫</b></dd><dt>中五</dt><dd>找的时候<b>只认原来的位置，不看抄到坤二的那一份</b>。所以旬首宫和时干宫都可能是中五</dd></dl>
+      
+      <p class="eg"><b>例子：</b>丙午属于甲辰旬，旬首是“甲辰壬”，它在地盘的<b>震三</b>，这就是<b>旬首宫</b>。时干是“丙”，地盘上的“丙”在<b>离九</b>，这就是<b>时干宫</b>。</p>
+    </div>
+    <div class="figs"><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局丙午时，第二步旬首宫和时干宫"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="84" y="81" class="t" text-anchor="start">甲午辛</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell target"/><rect x="150" y="0" width="150" height="20" class="strip target"/><text x="225" y="14.5" class="tag target" text-anchor="middle">时干宫</text><text x="234" y="81" class="t" text-anchor="start">丙</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="384" y="70" class="t" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t" text-anchor="start">甲申庚</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell lead"/><rect x="0" y="138" width="150" height="20" class="strip lead"/><text x="75" y="152.5" class="tag lead" text-anchor="middle">旬首宫</text><text x="84" y="219" class="t" text-anchor="start">甲辰壬</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="234" y="219" class="t" text-anchor="start">甲申庚</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="384" y="219" class="t" text-anchor="start">甲子戊</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="84" y="357" class="t" text-anchor="start">乙</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="234" y="357" class="t" text-anchor="start">丁</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="384" y="357" class="t" text-anchor="start">甲戌己</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>两个宫找准了，后面全靠它们。</figcaption></figure></div>
+  </div>
+  <h4>查旬首的表</h4><p>例：丙午在“甲辰壬”那一行，所以旬首是甲辰壬。它在“走 2 步”那一列，这个数留到后面“6 找值使宫”时用。</p><div class="scroll"><table class="sixty "><thead><tr><th scope="col">旬首</th><th scope="col">走 0 步</th><th scope="col">走 1 步</th><th scope="col">走 2 步</th><th scope="col">走 3 步</th><th scope="col">走 4 步</th><th scope="col">走 5 步</th><th scope="col">走 6 步</th><th scope="col">走 7 步</th><th scope="col">走 8 步</th><th scope="col">走 9 步</th></tr></thead><tbody><tr><th scope="row">甲子戊</th><td>甲子</td><td>乙丑</td><td>丙寅</td><td>丁卯</td><td>戊辰</td><td>己巳</td><td>庚午</td><td>辛未</td><td>壬申</td><td>癸酉</td></tr><tr><th scope="row">甲戌己</th><td>甲戌</td><td>乙亥</td><td>丙子</td><td>丁丑</td><td>戊寅</td><td>己卯</td><td>庚辰</td><td>辛巳</td><td>壬午</td><td>癸未</td></tr><tr><th scope="row">甲申庚</th><td>甲申</td><td>乙酉</td><td>丙戌</td><td>丁亥</td><td>戊子</td><td>己丑</td><td>庚寅</td><td>辛卯</td><td>壬辰</td><td>癸巳</td></tr><tr><th scope="row">甲午辛</th><td>甲午</td><td>乙未</td><td>丙申</td><td>丁酉</td><td>戊戌</td><td>己亥</td><td>庚子</td><td>辛丑</td><td>壬寅</td><td>癸卯</td></tr><tr><th scope="row">甲辰壬</th><td>甲辰</td><td>乙巳</td><td>丙午</td><td>丁未</td><td>戊申</td><td>己酉</td><td>庚戌</td><td>辛亥</td><td>壬子</td><td>癸丑</td></tr><tr><th scope="row">甲寅癸</th><td>甲寅</td><td>乙卯</td><td>丙辰</td><td>丁巳</td><td>戊午</td><td>己未</td><td>庚申</td><td>辛酉</td><td>壬戌</td><td>癸亥</td></tr></tbody></table></div>
+</section>
+
+  
+<section class="step" id="step3">
+  <h3><span class="n">3</span>天盘<span class="way zhuan">转</span></h3>
+  <div class="cols">
+    <div>
+      <dl><dt>放什么</dt><dd>外圈八个宫的地盘，原样搬一遍，写在加号左边</dd><dt>从哪起</dt><dd>先把<b>旬首宫</b>的地盘搬到<b>时干宫</b>，这是第 1 个</dd><dt>哪个方向</dt><dd>旬首宫的顺时针下一宫，搬到时干宫的顺时针下一宫，依次八个。<b>阳遁阴遁都一样</b></dd><dt>坤二</dt><dd>坤二的两行要<b>一起搬</b>，搬到哪里都是两行</dd><dt>中五</dt><dd>旬首宫是中五，就从坤二开始取；时干宫是中五，就从坤二开始放</dd></dl>
+      
+      <p class="eg"><b>例子：</b>把震三的地盘“甲辰壬”搬到<b>离九</b>，作为那里的天盘。其余七宫按顺时针次序跟着转，相对位置不变。</p>
+    </div>
+    <div class="figs"><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="第三步，从哪里取"><rect x="0" y="0" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="75" cy="36" r="10.5"/><text x="75" y="40.5" class="" text-anchor="middle">2</text></g><text x="84" y="81" class="t zhuan" text-anchor="start">甲午辛</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell target"/><rect x="150" y="0" width="150" height="20" class="strip target"/><text x="225" y="14.5" class="tag target" text-anchor="middle">时干宫</text><g class="badge zhuan"><circle cx="225" cy="36" r="10.5"/><text x="225" y="40.5" class="" text-anchor="middle">3</text></g><text x="234" y="81" class="t zhuan" text-anchor="start">丙</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="375" cy="36" r="10.5"/><text x="375" y="40.5" class="" text-anchor="middle">4</text></g><text x="384" y="70" class="t zhuan" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t zhuan" text-anchor="start">甲申庚</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell lead"/><rect x="0" y="138" width="150" height="20" class="strip lead"/><text x="75" y="152.5" class="tag lead" text-anchor="middle">旬首宫</text><g class="badge zhuan"><circle cx="75" cy="174" r="10.5"/><text x="75" y="178.5" class="" text-anchor="middle">1</text></g><text x="84" y="219" class="t zhuan" text-anchor="start">甲辰壬</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="234" y="219" class="t old" text-anchor="start">甲申庚</text><text x="159" y="265" class="note zhuan" text-anchor="start">↻ 顺时针</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="375" cy="174" r="10.5"/><text x="375" y="178.5" class="" text-anchor="middle">5</text></g><text x="384" y="219" class="t zhuan" text-anchor="start">甲子戊</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="75" cy="312" r="10.5"/><text x="75" y="316.5" class="" text-anchor="middle">8</text></g><text x="84" y="357" class="t zhuan" text-anchor="start">乙</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="225" cy="312" r="10.5"/><text x="225" y="316.5" class="" text-anchor="middle">7</text></g><text x="234" y="357" class="t zhuan" text-anchor="start">丁</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="375" cy="312" r="10.5"/><text x="375" y="316.5" class="" text-anchor="middle">6</text></g><text x="384" y="357" class="t zhuan" text-anchor="start">甲戌己</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>取：从旬首宫起，顺时针编号。</figcaption></figure><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局丙午时，第三步天盘"><rect x="0" y="0" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="75" cy="36" r="10.5"/><text x="75" y="40.5" class="" text-anchor="middle">8</text></g><text x="84" y="81" class="t old" text-anchor="start">甲午辛</text><text x="66" y="81" class="t zhuan" text-anchor="end">乙</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell target"/><rect x="150" y="0" width="150" height="20" class="strip target"/><text x="225" y="14.5" class="tag target" text-anchor="middle">时干宫</text><g class="badge zhuan"><circle cx="225" cy="36" r="10.5"/><text x="225" y="40.5" class="" text-anchor="middle">1</text></g><text x="234" y="81" class="t old" text-anchor="start">丙</text><text x="216" y="81" class="t zhuan" text-anchor="end">甲辰壬</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="375" cy="36" r="10.5"/><text x="375" y="40.5" class="" text-anchor="middle">2</text></g><text x="384" y="70" class="t old" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t old" text-anchor="start">甲申庚</text><text x="366" y="81" class="t zhuan" text-anchor="end">甲午辛</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell lead"/><rect x="0" y="138" width="150" height="20" class="strip lead"/><text x="75" y="152.5" class="tag lead" text-anchor="middle">旬首宫</text><g class="badge zhuan"><circle cx="75" cy="174" r="10.5"/><text x="75" y="178.5" class="" text-anchor="middle">7</text></g><text x="84" y="219" class="t old" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t zhuan" text-anchor="end">丁</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="234" y="219" class="t old" text-anchor="start">甲申庚</text><text x="159" y="265" class="note zhuan" text-anchor="start">↻ 顺时针</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="375" cy="174" r="10.5"/><text x="375" y="178.5" class="" text-anchor="middle">3</text></g><text x="384" y="219" class="t old" text-anchor="start">甲子戊</text><text x="366" y="219" class="t zhuan" text-anchor="end">丙</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="75" cy="312" r="10.5"/><text x="75" y="316.5" class="" text-anchor="middle">6</text></g><text x="84" y="357" class="t old" text-anchor="start">乙</text><text x="66" y="357" class="t zhuan" text-anchor="end">甲戌己</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="225" cy="312" r="10.5"/><text x="225" y="316.5" class="" text-anchor="middle">5</text></g><text x="234" y="357" class="t old" text-anchor="start">丁</text><text x="216" y="357" class="t zhuan" text-anchor="end">甲子戊</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><g class="badge zhuan"><circle cx="375" cy="312" r="10.5"/><text x="375" y="316.5" class="" text-anchor="middle">4</text></g><text x="384" y="357" class="t old" text-anchor="start">甲戌己</text><text x="366" y="346" class="t zhuan" text-anchor="end">甲寅癸</text><text x="366" y="368" class="t zhuan" text-anchor="end">甲申庚</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>放：从时干宫起，顺时针放下同样编号的内容。</figcaption></figure></div>
+  </div>
+  
+</section>
+
+  
+<section class="step" id="step4">
+  <h3><span class="n">4</span>八神<span class="way zhuan">转</span></h3>
+  <div class="cols">
+    <div>
+      <dl><dt>放什么</dt><dd>八神，次序固定：值符、螣蛇、太阴、六合、白虎、玄武、九地、九天</dd><dt>从哪起</dt><dd>值符放时干宫</dd><dt>哪个方向</dt><dd><b>阳遁顺时针，阴遁逆时针</b>。三个“转”的步骤里，只有这一步分阴阳</dd><dt>中五</dt><dd>时干宫是中五，值符改放坤二</dd></dl>
+      
+      <p class="eg"><b>例子：</b>“值符”放<b>离九</b>。阴遁，其余七神从这里起<b>逆时针</b>排。</p>
+    </div>
+    <div class="figs"><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局丙午时，第四步八神"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="9" y="42" class="t zhuan" text-anchor="start">螣蛇</text><g class="badge zhuan"><circle cx="75" cy="36" r="10.5"/><text x="75" y="40.5" class="" text-anchor="middle">2</text></g><text x="84" y="81" class="t old" text-anchor="start">甲午辛</text><text x="66" y="81" class="t old" text-anchor="end">乙</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell target"/><rect x="150" y="0" width="150" height="20" class="strip target"/><text x="225" y="14.5" class="tag target" text-anchor="middle">时干宫</text><text x="159" y="42" class="t zhuan" text-anchor="start">值符</text><g class="badge zhuan"><circle cx="225" cy="36" r="10.5"/><text x="225" y="40.5" class="" text-anchor="middle">1</text></g><text x="234" y="81" class="t old" text-anchor="start">丙</text><text x="216" y="81" class="t old" text-anchor="end">甲辰壬</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="309" y="42" class="t zhuan" text-anchor="start">九天</text><g class="badge zhuan"><circle cx="375" cy="36" r="10.5"/><text x="375" y="40.5" class="" text-anchor="middle">8</text></g><text x="384" y="70" class="t old" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t old" text-anchor="start">甲申庚</text><text x="366" y="81" class="t old" text-anchor="end">甲午辛</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell lead"/><rect x="0" y="138" width="150" height="20" class="strip lead"/><text x="75" y="152.5" class="tag lead" text-anchor="middle">旬首宫</text><text x="9" y="180" class="t zhuan" text-anchor="start">太阴</text><g class="badge zhuan"><circle cx="75" cy="174" r="10.5"/><text x="75" y="178.5" class="" text-anchor="middle">3</text></g><text x="84" y="219" class="t old" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t old" text-anchor="end">丁</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="234" y="219" class="t old" text-anchor="start">甲申庚</text><text x="159" y="265" class="note zhuan" text-anchor="start">↺ 逆时针</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="309" y="180" class="t zhuan" text-anchor="start">九地</text><g class="badge zhuan"><circle cx="375" cy="174" r="10.5"/><text x="375" y="178.5" class="" text-anchor="middle">7</text></g><text x="384" y="219" class="t old" text-anchor="start">甲子戊</text><text x="366" y="219" class="t old" text-anchor="end">丙</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="9" y="318" class="t zhuan" text-anchor="start">六合</text><g class="badge zhuan"><circle cx="75" cy="312" r="10.5"/><text x="75" y="316.5" class="" text-anchor="middle">4</text></g><text x="84" y="357" class="t old" text-anchor="start">乙</text><text x="66" y="357" class="t old" text-anchor="end">甲戌己</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="159" y="318" class="t zhuan" text-anchor="start">白虎</text><g class="badge zhuan"><circle cx="225" cy="312" r="10.5"/><text x="225" y="316.5" class="" text-anchor="middle">5</text></g><text x="234" y="357" class="t old" text-anchor="start">丁</text><text x="216" y="357" class="t old" text-anchor="end">甲子戊</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="309" y="318" class="t zhuan" text-anchor="start">玄武</text><g class="badge zhuan"><circle cx="375" cy="312" r="10.5"/><text x="375" y="316.5" class="" text-anchor="middle">6</text></g><text x="384" y="357" class="t old" text-anchor="start">甲戌己</text><text x="366" y="346" class="t old" text-anchor="end">甲寅癸</text><text x="366" y="368" class="t old" text-anchor="end">甲申庚</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>阴遁，所以从离九起逆时针放。</figcaption></figure></div>
+  </div>
+  
+</section>
+
+  
+<section class="step" id="step5">
+  <h3><span class="n">5</span>九星<span class="way fei">飞</span></h3>
+  <div class="cols">
+    <div>
+      <dl><dt>放什么</dt><dd>九星，次序固定：天蓬、天芮、天冲、天辅、天禽、天心、天柱、天任、天英</dd><dt>从哪起</dt><dd>旬首宫的<b>本位星</b>放到时干宫。这颗星叫<b>值符星</b>，放完从它往后接着排，天英之后回到天蓬</dd><dt>哪个方向</dt><dd><b>一律宫号加 1，阳遁阴遁都一样</b></dd><dt>中五</dt><dd>照常放一颗星，不改放坤二</dd></dl>
+      <p>“值符星”是九星之一，“值符”是八神之一，是两样东西。时干宫不是中五时，它们在同一个宫。</p>
+      <p class="eg"><b>例子：</b>旬首宫是震三，它的本位星是“天冲”，放到时干宫<b>离九</b>。其余八星按固定次序，一律<b>顺飞</b>。</p>
+    </div>
+    <div class="figs"><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局丙午时，第五步九星"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="9" y="42" class="t old" text-anchor="start">螣蛇</text><text x="141" y="42" class="t fei" text-anchor="end">天柱</text><g class="badge fei"><circle cx="75" cy="36" r="10.5"/><text x="75" y="40.5" class="" text-anchor="middle">5</text></g><text x="84" y="81" class="t old" text-anchor="start">甲午辛</text><text x="66" y="81" class="t old" text-anchor="end">乙</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell target"/><rect x="150" y="0" width="150" height="20" class="strip target"/><text x="225" y="14.5" class="tag target" text-anchor="middle">时干宫</text><text x="159" y="42" class="t old" text-anchor="start">值符</text><text x="291" y="42" class="t fei" text-anchor="end">天冲</text><g class="badge fei"><circle cx="225" cy="36" r="10.5"/><text x="225" y="40.5" class="" text-anchor="middle">1</text></g><text x="234" y="81" class="t old" text-anchor="start">丙</text><text x="216" y="81" class="t old" text-anchor="end">甲辰壬</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="309" y="42" class="t old" text-anchor="start">九天</text><text x="441" y="42" class="t fei" text-anchor="end">天禽</text><g class="badge fei"><circle cx="375" cy="36" r="10.5"/><text x="375" y="40.5" class="" text-anchor="middle">3</text></g><text x="384" y="70" class="t old" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t old" text-anchor="start">甲申庚</text><text x="366" y="81" class="t old" text-anchor="end">甲午辛</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell lead"/><rect x="0" y="138" width="150" height="20" class="strip lead"/><text x="75" y="152.5" class="tag lead" text-anchor="middle">旬首宫</text><text x="9" y="180" class="t old" text-anchor="start">太阴</text><text x="141" y="180" class="t fei" text-anchor="end">天心</text><g class="badge fei"><circle cx="75" cy="174" r="10.5"/><text x="75" y="178.5" class="" text-anchor="middle">4</text></g><text x="84" y="219" class="t old" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t old" text-anchor="end">丁</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="291" y="180" class="t fei" text-anchor="end">天任</text><g class="badge fei"><circle cx="225" cy="174" r="10.5"/><text x="225" y="178.5" class="" text-anchor="middle">6</text></g><text x="234" y="219" class="t old" text-anchor="start">甲申庚</text><text x="159" y="265" class="note fei" text-anchor="start">宫号加 1</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="309" y="180" class="t old" text-anchor="start">九地</text><text x="441" y="180" class="t fei" text-anchor="end">天蓬</text><g class="badge fei"><circle cx="375" cy="174" r="10.5"/><text x="375" y="178.5" class="" text-anchor="middle">8</text></g><text x="384" y="219" class="t old" text-anchor="start">甲子戊</text><text x="366" y="219" class="t old" text-anchor="end">丙</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="9" y="318" class="t old" text-anchor="start">六合</text><text x="141" y="318" class="t fei" text-anchor="end">天芮</text><g class="badge fei"><circle cx="75" cy="312" r="10.5"/><text x="75" y="316.5" class="" text-anchor="middle">9</text></g><text x="84" y="357" class="t old" text-anchor="start">乙</text><text x="66" y="357" class="t old" text-anchor="end">甲戌己</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="159" y="318" class="t old" text-anchor="start">白虎</text><text x="291" y="318" class="t fei" text-anchor="end">天辅</text><g class="badge fei"><circle cx="225" cy="312" r="10.5"/><text x="225" y="316.5" class="" text-anchor="middle">2</text></g><text x="234" y="357" class="t old" text-anchor="start">丁</text><text x="216" y="357" class="t old" text-anchor="end">甲子戊</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="309" y="318" class="t old" text-anchor="start">玄武</text><text x="441" y="318" class="t fei" text-anchor="end">天英</text><g class="badge fei"><circle cx="375" cy="312" r="10.5"/><text x="375" y="316.5" class="" text-anchor="middle">7</text></g><text x="384" y="357" class="t old" text-anchor="start">甲戌己</text><text x="366" y="346" class="t old" text-anchor="end">甲寅癸</text><text x="366" y="368" class="t old" text-anchor="end">甲申庚</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>虽然是阴遁，九星仍然按宫号加 1 走。</figcaption></figure></div>
+  </div>
+  
+</section>
+
+  
+<section class="step" id="step6">
+  <h3><span class="n">6</span>找值使宫<span class="way fei">飞</span></h3>
+  <div class="cols">
+    <div>
+      <dl><dt>找什么</dt><dd>值使门落在哪个宫。旬首宫的<b>本位门</b>就是<b>值使门</b>；旬首宫是中五时没有本位门，固定用<b>死门</b></dd><dt>从哪起</dt><dd>旬首宫。站在旬首宫不动，算走 0 步</dd><dt>走几步</dt><dd>查旬首的表，看时柱在哪一列。也就是看时干：甲走 0 步，乙走 1 步，依次加 1，癸走 9 步</dd><dt>哪个方向</dt><dd>阳遁宫号加 1，阴遁宫号减 1</dd><dt>中五</dt><dd>从中五出发就从中五走，路过中五也算一步。只有<b>走完正好停在中五</b>，值使门才改放坤二</dd></dl>
+      
+      <p class="eg"><b>例子：</b>值使门是“伤”（震三的本位门）。从甲辰数到丙午要走 2 步，从震三起逆飞（宫号减 1）：震三、坤二、坎一。值使落<b>坎一</b>。</p>
+    </div>
+    <div class="figs"><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="值使从震三走 2 步到坎一"><rect x="0" y="0" width="150" height="138" class="cell  "/><rect x="150" y="0" width="150" height="138" class="cell  "/><rect x="300" y="0" width="150" height="138" class="cell  "/><rect x="0" y="138" width="150" height="138" class="cell  lead"/><rect x="150" y="138" width="150" height="138" class="cell  "/><rect x="300" y="138" width="150" height="138" class="cell  "/><rect x="0" y="276" width="150" height="138" class="cell  "/><rect x="150" y="276" width="150" height="138" class="cell  zhishi"/><rect x="300" y="276" width="150" height="138" class="cell  "/><line x1="94.1" y1="198.2" x2="350.5" y2="80.3" class="leg fei " marker-end="url(#tip-fei)"/><line x1="365.0" y1="87.5" x2="237.9" y2="321.3" class="leg fei " marker-end="url(#tip-fei)"/><text x="141" y="127" class="name halo" text-anchor="end">巽四</text><text x="291" y="127" class="name halo" text-anchor="end">离九</text><text x="441" y="127" class="name halo" text-anchor="end">坤二</text><text x="141" y="265" class="name halo" text-anchor="end">震三</text><rect x="0" y="138" width="150" height="20" class="strip lead"/><text x="75" y="152.5" class="tag lead" text-anchor="middle">旬首宫，从这里起</text><text x="291" y="265" class="name halo" text-anchor="end">中五</text><text x="441" y="265" class="name halo" text-anchor="end">兑七</text><text x="141" y="403" class="name halo" text-anchor="end">艮八</text><text x="291" y="403" class="name halo" text-anchor="end">坎一</text><rect x="150" y="276" width="150" height="20" class="strip zhishi"/><text x="225" y="290.5" class="tag zhishi" text-anchor="middle">值使落这里</text><text x="441" y="403" class="name halo" text-anchor="end">乾六</text><g class="stop fei"><circle cx="75" cy="207" r="20"/><text x="75" y="215" class="" text-anchor="middle">0</text></g><g class="stop fei"><circle cx="375" cy="69" r="20"/><text x="375" y="77" class="" text-anchor="middle">1</text></g><g class="stop fei"><circle cx="225" cy="345" r="20"/><text x="225" y="353" class="" text-anchor="middle">2</text></g></svg><figcaption>丙午要走 2 步：震三走到坤二，再走到坎一。圆圈里是已经走了几步。</figcaption></figure></div>
+  </div>
+  
+</section>
+
+  
+<section class="step" id="step7">
+  <h3><span class="n">7</span>八门<span class="way zhuan">转</span></h3>
+  <div class="cols">
+    <div>
+      <dl><dt>放什么</dt><dd>八门，次序固定：休、生、伤、杜、景、死、惊、开</dd><dt>从哪起</dt><dd>值使门放在上面“6 找值使宫”找到的宫，旁边标“（使）”。从它往后接着排，开之后回到休</dd><dt>哪个方向</dt><dd><b>一律顺时针，阳遁阴遁都一样</b></dd><dt>中五</dt><dd>不放门</dd></dl>
+      
+      <p class="eg"><b>例子：</b>以<b>坎一</b>的“伤”为第一个，其余七门按“休生伤杜景死惊开”的循环次序，一律<b>顺时针</b>排。</p>
+    </div>
+    <div class="figs"><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局丙午时，第七步八门"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="9" y="42" class="t old" text-anchor="start">螣蛇</text><text x="141" y="42" class="t old" text-anchor="end">天柱</text><g class="badge zhuan"><circle cx="75" cy="36" r="10.5"/><text x="75" y="40.5" class="" text-anchor="middle">4</text></g><text x="84" y="81" class="t old" text-anchor="start">甲午辛</text><text x="66" y="81" class="t old" text-anchor="end">乙</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="9" y="127" class="t zhuan" text-anchor="start">死</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell "/><text x="159" y="42" class="t old" text-anchor="start">值符</text><text x="291" y="42" class="t old" text-anchor="end">天冲</text><g class="badge zhuan"><circle cx="225" cy="36" r="10.5"/><text x="225" y="40.5" class="" text-anchor="middle">5</text></g><text x="234" y="81" class="t old" text-anchor="start">丙</text><text x="216" y="81" class="t old" text-anchor="end">甲辰壬</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="159" y="127" class="t zhuan" text-anchor="start">惊</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="309" y="42" class="t old" text-anchor="start">九天</text><text x="441" y="42" class="t old" text-anchor="end">天禽</text><g class="badge zhuan"><circle cx="375" cy="36" r="10.5"/><text x="375" y="40.5" class="" text-anchor="middle">6</text></g><text x="384" y="70" class="t old" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t old" text-anchor="start">甲申庚</text><text x="366" y="81" class="t old" text-anchor="end">甲午辛</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="309" y="127" class="t zhuan" text-anchor="start">开</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell "/><text x="9" y="180" class="t old" text-anchor="start">太阴</text><text x="141" y="180" class="t old" text-anchor="end">天心</text><g class="badge zhuan"><circle cx="75" cy="174" r="10.5"/><text x="75" y="178.5" class="" text-anchor="middle">3</text></g><text x="84" y="219" class="t old" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t old" text-anchor="end">丁</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="9" y="265" class="t zhuan" text-anchor="start">景</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="291" y="180" class="t old" text-anchor="end">天任</text><text x="234" y="219" class="t old" text-anchor="start">甲申庚</text><text x="159" y="265" class="note zhuan" text-anchor="start">↻ 顺时针</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="309" y="180" class="t old" text-anchor="start">九地</text><text x="441" y="180" class="t old" text-anchor="end">天蓬</text><g class="badge zhuan"><circle cx="375" cy="174" r="10.5"/><text x="375" y="178.5" class="" text-anchor="middle">7</text></g><text x="384" y="219" class="t old" text-anchor="start">甲子戊</text><text x="366" y="219" class="t old" text-anchor="end">丙</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="309" y="265" class="t zhuan" text-anchor="start">休</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="9" y="318" class="t old" text-anchor="start">六合</text><text x="141" y="318" class="t old" text-anchor="end">天芮</text><g class="badge zhuan"><circle cx="75" cy="312" r="10.5"/><text x="75" y="316.5" class="" text-anchor="middle">2</text></g><text x="84" y="357" class="t old" text-anchor="start">乙</text><text x="66" y="357" class="t old" text-anchor="end">甲戌己</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="9" y="403" class="t zhuan" text-anchor="start">杜</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell zhishi"/><rect x="150" y="276" width="150" height="20" class="strip zhishi"/><text x="225" y="290.5" class="tag zhishi" text-anchor="middle">值使宫</text><text x="159" y="318" class="t old" text-anchor="start">白虎</text><text x="291" y="318" class="t old" text-anchor="end">天辅</text><g class="badge zhuan"><circle cx="225" cy="312" r="10.5"/><text x="225" y="316.5" class="" text-anchor="middle">1</text></g><text x="234" y="357" class="t old" text-anchor="start">丁</text><text x="216" y="357" class="t old" text-anchor="end">甲子戊</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="159" y="403" class="t zhuan" text-anchor="start">伤（使）</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="309" y="318" class="t old" text-anchor="start">玄武</text><text x="441" y="318" class="t old" text-anchor="end">天英</text><g class="badge zhuan"><circle cx="375" cy="312" r="10.5"/><text x="375" y="316.5" class="" text-anchor="middle">8</text></g><text x="384" y="357" class="t old" text-anchor="start">甲戌己</text><text x="366" y="346" class="t old" text-anchor="end">甲寅癸</text><text x="366" y="368" class="t old" text-anchor="end">甲申庚</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="309" y="403" class="t zhuan" text-anchor="start">生</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>七步做完，盘就排好了。</figcaption></figure></div>
+  </div>
+  
+</section>
+
+  <h3>七步总表</h3>
+  <div class="scroll"><table class="sum"><thead><tr><th scope="col">步骤</th><th scope="col">走法</th><th scope="col">从哪起</th><th scope="col">阳遁</th><th scope="col">阴遁</th><th scope="col">碰到中五</th></tr></thead><tbody><tr><th scope="row">1 地盘</th><td><span class="way fei">飞</span></td><td>局数那一宫</td><td>宫号加 1</td><td>宫号减 1</td><td>照常放，再抄一份到坤二</td></tr><tr><th scope="row">2 找两个宫</th><td>查表</td><td></td><td></td><td></td><td>两个宫都可能是中五</td></tr><tr><th scope="row">3 天盘</th><td><span class="way zhuan">转</span></td><td>旬首宫的内容放到时干宫</td><td>顺时针</td><td>顺时针</td><td>改用坤二</td></tr><tr><th scope="row">4 八神</th><td><span class="way zhuan">转</span></td><td>时干宫</td><td>顺时针</td><td><b>逆时针</b></td><td>改用坤二</td></tr><tr><th scope="row">5 九星</th><td><span class="way fei">飞</span></td><td>时干宫</td><td>宫号加 1</td><td>宫号加 1</td><td>照常放</td></tr><tr><th scope="row">6 值使宫</th><td><span class="way fei">飞</span></td><td>旬首宫</td><td>宫号加 1</td><td>宫号减 1</td><td>从中五出发、路过中五都照走，停在中五才改放坤二</td></tr><tr><th scope="row">7 八门</th><td><span class="way zhuan">转</span></td><td>值使宫</td><td>顺时针</td><td>顺时针</td><td>不放门</td></tr></tbody></table></div>
+</section>
+
+<section id="five">
+  <h2>碰到中五怎么办</h2>
+  <p>规则前面都写了，这里各举一个例子。四张盘都是阴遁 7 局，地盘与上面的例子相同，只换时柱。</p>
+
+  <h3>旬首宫是中五：丙戌时</h3>
+  <div class="cols">
+    <div>
+      <p>丙戌在甲申旬，旬首“甲申庚”在中五。</p>
+      <ul>
+        <li>天盘：从<b>坤二</b>开始取，两行“甲寅癸、甲申庚”一起搬到时干宫离九。</li>
+        <li>九星：用<b>中五</b>的本位星天禽，放到离九。</li>
+        <li>值使：固定用死门，<b>从中五起走</b>。丙戌走 2 步，宫号 5、4、3，落震三。</li>
+      </ul>
+      <p class="warn">值使<b>不是</b>从坤二起走。从坤二走会是 2、1、9，落到离九，那是错的。初稿写的是从坤二起飞，以这里为准。</p>
+    </div>
+    <div class="figs"><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="值使从中五走 2 步到震三"><rect x="0" y="0" width="150" height="138" class="cell  "/><rect x="150" y="0" width="150" height="138" class="cell  "/><rect x="300" y="0" width="150" height="138" class="cell  "/><rect x="0" y="138" width="150" height="138" class="cell  zhishi"/><rect x="150" y="138" width="150" height="138" class="cell  lead"/><rect x="300" y="138" width="150" height="138" class="cell  "/><rect x="0" y="276" width="150" height="138" class="cell  "/><rect x="150" y="276" width="150" height="138" class="cell  "/><rect x="300" y="276" width="150" height="138" class="cell  "/><line x1="209.5" y1="192.8" x2="94.9" y2="87.3" class="leg fei " marker-end="url(#tip-fei)"/><line x1="75.0" y1="90.0" x2="75.0" y2="180.0" class="leg fei " marker-end="url(#tip-fei)"/><text x="141" y="127" class="name halo" text-anchor="end">巽四</text><text x="291" y="127" class="name halo" text-anchor="end">离九</text><text x="441" y="127" class="name halo" text-anchor="end">坤二</text><text x="141" y="265" class="name halo" text-anchor="end">震三</text><rect x="0" y="138" width="150" height="20" class="strip zhishi"/><text x="75" y="152.5" class="tag zhishi" text-anchor="middle">值使落这里</text><text x="291" y="265" class="name halo" text-anchor="end">中五</text><rect x="150" y="138" width="150" height="20" class="strip lead"/><text x="225" y="152.5" class="tag lead" text-anchor="middle">旬首宫，从这里起</text><text x="441" y="265" class="name halo" text-anchor="end">兑七</text><text x="141" y="403" class="name halo" text-anchor="end">艮八</text><text x="291" y="403" class="name halo" text-anchor="end">坎一</text><text x="441" y="403" class="name halo" text-anchor="end">乾六</text><g class="stop fei"><circle cx="225" cy="207" r="20"/><text x="225" y="215" class="" text-anchor="middle">0</text></g><g class="stop fei"><circle cx="75" cy="69" r="20"/><text x="75" y="77" class="" text-anchor="middle">1</text></g><g class="stop fei"><circle cx="75" cy="207" r="20"/><text x="75" y="215" class="" text-anchor="middle">2</text></g></svg><figcaption>从中五起走 2 步，落震三。</figcaption></figure><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局丙戌时，完整的盘"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="9" y="42" class="t" text-anchor="start">螣蛇</text><text x="141" y="42" class="t" text-anchor="end">天英</text><text x="84" y="81" class="t" text-anchor="start">甲午辛</text><text x="66" y="81" class="t" text-anchor="end">丙</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="9" y="127" class="t" text-anchor="start">惊</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell target"/><rect x="150" y="0" width="150" height="20" class="strip target"/><text x="225" y="14.5" class="tag target" text-anchor="middle">时干宫</text><text x="159" y="42" class="t" text-anchor="start">值符</text><text x="291" y="42" class="t" text-anchor="end">天禽</text><text x="234" y="81" class="t" text-anchor="start">丙</text><text x="216" y="70" class="t" text-anchor="end">甲寅癸</text><text x="216" y="92" class="t" text-anchor="end">甲申庚</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="159" y="127" class="t" text-anchor="start">开</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="309" y="42" class="t" text-anchor="start">九天</text><text x="441" y="42" class="t" text-anchor="end">天柱</text><text x="384" y="70" class="t" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t" text-anchor="start">甲申庚</text><text x="366" y="81" class="t" text-anchor="end">甲子戊</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="309" y="127" class="t" text-anchor="start">休</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell zhishi"/><rect x="0" y="138" width="150" height="20" class="strip zhishi"/><text x="75" y="152.5" class="tag zhishi" text-anchor="middle">值使宫</text><text x="9" y="180" class="t" text-anchor="start">太阴</text><text x="141" y="180" class="t" text-anchor="end">天任</text><text x="84" y="219" class="t" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t" text-anchor="end">甲午辛</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="9" y="265" class="t" text-anchor="start">死（使）</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell lead"/><rect x="150" y="138" width="150" height="20" class="strip lead"/><text x="225" y="152.5" class="tag lead" text-anchor="middle">旬首宫</text><text x="291" y="180" class="t" text-anchor="end">天蓬</text><text x="234" y="219" class="t" text-anchor="start">甲申庚</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="309" y="180" class="t" text-anchor="start">九地</text><text x="441" y="180" class="t" text-anchor="end">天冲</text><text x="384" y="219" class="t" text-anchor="start">甲子戊</text><text x="366" y="219" class="t" text-anchor="end">甲戌己</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="309" y="265" class="t" text-anchor="start">生</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="9" y="318" class="t" text-anchor="start">六合</text><text x="141" y="318" class="t" text-anchor="end">天辅</text><text x="84" y="357" class="t" text-anchor="start">乙</text><text x="66" y="357" class="t" text-anchor="end">甲辰壬</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="9" y="403" class="t" text-anchor="start">景</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="159" y="318" class="t" text-anchor="start">白虎</text><text x="291" y="318" class="t" text-anchor="end">天心</text><text x="234" y="357" class="t" text-anchor="start">丁</text><text x="216" y="357" class="t" text-anchor="end">乙</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="159" y="403" class="t" text-anchor="start">杜</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="309" y="318" class="t" text-anchor="start">玄武</text><text x="441" y="318" class="t" text-anchor="end">天芮</text><text x="384" y="357" class="t" text-anchor="start">甲戌己</text><text x="366" y="357" class="t" text-anchor="end">丁</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="309" y="403" class="t" text-anchor="start">伤</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>阴遁 7 局丙戌时。</figcaption></figure></div>
+  </div>
+
+  <h3>时干宫是中五：庚戌时</h3>
+  <div class="cols">
+    <div>
+      <p>时干是庚，“甲申庚”在中五。旬首“甲辰壬”在震三。</p>
+      <ul>
+        <li>天盘：震三的“甲辰壬”搬到<b>坤二</b>。</li>
+        <li>八神：值符放<b>坤二</b>。</li>
+        <li>九星：值符星天冲放<b>中五</b>，不改放坤二。</li>
+      </ul>
+      <p>所以这种盘里，值符和值符星不在同一个宫，这是对的。</p>
+    </div>
+    <figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局庚戌时，完整的盘"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="9" y="42" class="t" text-anchor="start">太阴</text><text x="141" y="42" class="t" text-anchor="end">天芮</text><text x="84" y="81" class="t" text-anchor="start">甲午辛</text><text x="66" y="81" class="t" text-anchor="end">丁</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="9" y="127" class="t" text-anchor="start">惊</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell "/><text x="159" y="42" class="t" text-anchor="start">螣蛇</text><text x="291" y="42" class="t" text-anchor="end">天柱</text><text x="234" y="81" class="t" text-anchor="start">丙</text><text x="216" y="81" class="t" text-anchor="end">乙</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="159" y="127" class="t" text-anchor="start">开</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="309" y="42" class="t" text-anchor="start">值符</text><text x="441" y="42" class="t" text-anchor="end">天英</text><text x="384" y="70" class="t" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t" text-anchor="start">甲申庚</text><text x="366" y="81" class="t" text-anchor="end">甲辰壬</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="309" y="127" class="t" text-anchor="start">休</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell lead"/><rect x="0" y="138" width="150" height="20" class="strip lead"/><text x="75" y="152.5" class="tag lead" text-anchor="middle">旬首宫</text><text x="9" y="180" class="t" text-anchor="start">六合</text><text x="141" y="180" class="t" text-anchor="end">天蓬</text><text x="84" y="219" class="t" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t" text-anchor="end">甲戌己</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="9" y="265" class="t" text-anchor="start">死</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell target"/><rect x="150" y="138" width="150" height="20" class="strip target"/><text x="225" y="152.5" class="tag target" text-anchor="middle">时干宫</text><text x="291" y="180" class="t" text-anchor="end">天冲</text><text x="234" y="219" class="t" text-anchor="start">甲申庚</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="309" y="180" class="t" text-anchor="start">九天</text><text x="441" y="180" class="t" text-anchor="end">天禽</text><text x="384" y="219" class="t" text-anchor="start">甲子戊</text><text x="366" y="219" class="t" text-anchor="end">甲午辛</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="309" y="265" class="t" text-anchor="start">生</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="9" y="318" class="t" text-anchor="start">白虎</text><text x="141" y="318" class="t" text-anchor="end">天心</text><text x="84" y="357" class="t" text-anchor="start">乙</text><text x="66" y="357" class="t" text-anchor="end">甲子戊</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="9" y="403" class="t" text-anchor="start">景</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="159" y="318" class="t" text-anchor="start">玄武</text><text x="291" y="318" class="t" text-anchor="end">天任</text><text x="234" y="357" class="t" text-anchor="start">丁</text><text x="216" y="346" class="t" text-anchor="end">甲寅癸</text><text x="216" y="368" class="t" text-anchor="end">甲申庚</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="159" y="403" class="t" text-anchor="start">杜</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell zhishi"/><rect x="300" y="276" width="150" height="20" class="strip zhishi"/><text x="375" y="290.5" class="tag zhishi" text-anchor="middle">值使宫</text><text x="309" y="318" class="t" text-anchor="start">九地</text><text x="441" y="318" class="t" text-anchor="end">天辅</text><text x="384" y="357" class="t" text-anchor="start">甲戌己</text><text x="366" y="357" class="t" text-anchor="end">丙</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="309" y="403" class="t" text-anchor="start">伤（使）</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>阴遁 7 局庚戌时。值符在坤二，天冲在中五。</figcaption></figure>
+  </div>
+
+  <h3>值使停在中五：辛亥时</h3>
+  <div class="cols">
+    <div>
+      <p>旬首宫是震三，辛亥要走 7 步，宫号每步减 1：3、2、1、9、8、7、6、5，停在中五。</p>
+      <p>中五不放门，所以值使门“伤”改放<b>坤二</b>，其余七门从坤二起顺时针排。</p>
+    </div>
+    <div class="figs"><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="值使从震三走 7 步到中五"><rect x="0" y="0" width="150" height="138" class="cell  "/><rect x="150" y="0" width="150" height="138" class="cell  "/><rect x="300" y="0" width="150" height="138" class="cell  zhishi"/><rect x="0" y="138" width="150" height="138" class="cell  lead"/><rect x="150" y="138" width="150" height="138" class="cell  zhishi"/><rect x="300" y="138" width="150" height="138" class="cell  "/><rect x="0" y="276" width="150" height="138" class="cell  "/><rect x="150" y="276" width="150" height="138" class="cell  "/><rect x="300" y="276" width="150" height="138" class="cell  "/><line x1="94.1" y1="198.2" x2="350.5" y2="80.3" class="leg fei " marker-end="url(#tip-fei)"/><line x1="365.0" y1="87.5" x2="237.9" y2="321.3" class="leg fei " marker-end="url(#tip-fei)"/><path d="M242 332 Q 317 207 245 88" class="leg fei " marker-end="url(#tip-fei)"/><line x1="215.0" y1="87.5" x2="87.9" y2="321.3" class="leg fei " marker-end="url(#tip-fei)"/><line x1="94.1" y1="336.2" x2="350.5" y2="218.3" class="leg fei " marker-end="url(#tip-fei)"/><line x1="375.0" y1="228.0" x2="375.0" y2="318.0" class="leg fei " marker-end="url(#tip-fei)"/><line x1="359.5" y1="330.8" x2="244.9" y2="225.3" class="leg fei " marker-end="url(#tip-fei)"/><text x="141" y="127" class="name halo" text-anchor="end">巽四</text><text x="291" y="127" class="name halo" text-anchor="end">离九</text><text x="441" y="127" class="name halo" text-anchor="end">坤二</text><rect x="300" y="0" width="150" height="20" class="strip zhishi"/><text x="375" y="14.5" class="tag zhishi" text-anchor="middle">值使放这里</text><text x="141" y="265" class="name halo" text-anchor="end">震三</text><rect x="0" y="138" width="150" height="20" class="strip lead"/><text x="75" y="152.5" class="tag lead" text-anchor="middle">旬首宫，从这里起</text><text x="291" y="265" class="name halo" text-anchor="end">中五</text><rect x="150" y="138" width="150" height="20" class="strip zhishi"/><text x="225" y="152.5" class="tag zhishi" text-anchor="middle">落中五，改放坤二</text><text x="441" y="265" class="name halo" text-anchor="end">兑七</text><text x="141" y="403" class="name halo" text-anchor="end">艮八</text><text x="291" y="403" class="name halo" text-anchor="end">坎一</text><text x="441" y="403" class="name halo" text-anchor="end">乾六</text><g class="stop fei"><circle cx="75" cy="207" r="20"/><text x="75" y="215" class="" text-anchor="middle">0</text></g><g class="stop fei"><circle cx="375" cy="69" r="20"/><text x="375" y="77" class="" text-anchor="middle">1</text></g><g class="stop fei"><circle cx="225" cy="345" r="20"/><text x="225" y="353" class="" text-anchor="middle">2</text></g><g class="stop fei"><circle cx="225" cy="69" r="20"/><text x="225" y="77" class="" text-anchor="middle">3</text></g><g class="stop fei"><circle cx="75" cy="345" r="20"/><text x="75" y="353" class="" text-anchor="middle">4</text></g><g class="stop fei"><circle cx="375" cy="207" r="20"/><text x="375" y="215" class="" text-anchor="middle">5</text></g><g class="stop fei"><circle cx="375" cy="345" r="20"/><text x="375" y="353" class="" text-anchor="middle">6</text></g><g class="stop fei"><circle cx="225" cy="207" r="20"/><text x="225" y="215" class="" text-anchor="middle">7</text></g></svg><figcaption>圆圈里是已经走了几步，从 0 开始。</figcaption></figure><figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局辛亥时，完整的盘"><rect x="0" y="0" width="150" height="138" class="cell target"/><rect x="0" y="0" width="150" height="20" class="strip target"/><text x="75" y="14.5" class="tag target" text-anchor="middle">时干宫</text><text x="9" y="42" class="t" text-anchor="start">值符</text><text x="141" y="42" class="t" text-anchor="end">天冲</text><text x="84" y="81" class="t" text-anchor="start">甲午辛</text><text x="66" y="81" class="t" text-anchor="end">甲辰壬</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="9" y="127" class="t" text-anchor="start">休</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell "/><text x="159" y="42" class="t" text-anchor="start">九天</text><text x="291" y="42" class="t" text-anchor="end">天任</text><text x="234" y="81" class="t" text-anchor="start">丙</text><text x="216" y="81" class="t" text-anchor="end">甲午辛</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="159" y="127" class="t" text-anchor="start">生</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell zhishi"/><rect x="300" y="0" width="150" height="20" class="strip zhishi"/><text x="375" y="14.5" class="tag zhishi" text-anchor="middle">值使宫</text><text x="309" y="42" class="t" text-anchor="start">九地</text><text x="441" y="42" class="t" text-anchor="end">天蓬</text><text x="384" y="70" class="t" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t" text-anchor="start">甲申庚</text><text x="366" y="81" class="t" text-anchor="end">丙</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="309" y="127" class="t" text-anchor="start">伤（使）</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell lead"/><rect x="0" y="138" width="150" height="20" class="strip lead"/><text x="75" y="152.5" class="tag lead" text-anchor="middle">旬首宫</text><text x="9" y="180" class="t" text-anchor="start">螣蛇</text><text x="141" y="180" class="t" text-anchor="end">天芮</text><text x="84" y="219" class="t" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t" text-anchor="end">乙</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="9" y="265" class="t" text-anchor="start">开</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="291" y="180" class="t" text-anchor="end">天辅</text><text x="234" y="219" class="t" text-anchor="start">甲申庚</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="309" y="180" class="t" text-anchor="start">玄武</text><text x="441" y="180" class="t" text-anchor="end">天心</text><text x="384" y="219" class="t" text-anchor="start">甲子戊</text><text x="366" y="208" class="t" text-anchor="end">甲寅癸</text><text x="366" y="230" class="t" text-anchor="end">甲申庚</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="309" y="265" class="t" text-anchor="start">杜</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="9" y="318" class="t" text-anchor="start">太阴</text><text x="141" y="318" class="t" text-anchor="end">天柱</text><text x="84" y="357" class="t" text-anchor="start">乙</text><text x="66" y="357" class="t" text-anchor="end">丁</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="9" y="403" class="t" text-anchor="start">惊</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="159" y="318" class="t" text-anchor="start">六合</text><text x="291" y="318" class="t" text-anchor="end">天英</text><text x="234" y="357" class="t" text-anchor="start">丁</text><text x="216" y="357" class="t" text-anchor="end">甲戌己</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="159" y="403" class="t" text-anchor="start">死</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="309" y="318" class="t" text-anchor="start">白虎</text><text x="441" y="318" class="t" text-anchor="end">天禽</text><text x="384" y="357" class="t" text-anchor="start">甲戌己</text><text x="366" y="357" class="t" text-anchor="end">甲子戊</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="309" y="403" class="t" text-anchor="start">景</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>阴遁 7 局辛亥时。</figcaption></figure></div>
+  </div>
+
+  <h3>时干是甲：甲辰时</h3>
+  <div class="cols">
+    <div>
+      <p>时干宫就是旬首宫，步数是 0，所以什么都没有移动：</p>
+      <ul>
+        <li>天盘和地盘一样。</li>
+        <li>九星、八门都在本位。</li>
+        <li>八神从旬首宫震三起，照样按阴遁逆时针排。</li>
+      </ul>
+      <p>旬首宫是中五的甲时（例如这一局的甲申时）也一样，只是值符和值使都放坤二。</p>
+    </div>
+    <figure class=""><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁7局甲辰时，完整的盘"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="9" y="42" class="t" text-anchor="start">九天</text><text x="141" y="42" class="t" text-anchor="end">天辅</text><text x="84" y="81" class="t" text-anchor="start">甲午辛</text><text x="66" y="81" class="t" text-anchor="end">甲午辛</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="9" y="127" class="t" text-anchor="start">杜</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell "/><text x="159" y="42" class="t" text-anchor="start">九地</text><text x="291" y="42" class="t" text-anchor="end">天英</text><text x="234" y="81" class="t" text-anchor="start">丙</text><text x="216" y="81" class="t" text-anchor="end">丙</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="159" y="127" class="t" text-anchor="start">景</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="309" y="42" class="t" text-anchor="start">玄武</text><text x="441" y="42" class="t" text-anchor="end">天芮</text><text x="384" y="70" class="t" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t" text-anchor="start">甲申庚</text><text x="366" y="70" class="t" text-anchor="end">甲寅癸</text><text x="366" y="92" class="t" text-anchor="end">甲申庚</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="309" y="127" class="t" text-anchor="start">死</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell lead"/><rect x="0" y="138" width="50" height="20" class="strip lead"/><text x="25" y="152.5" class="tag lead" text-anchor="middle">旬首宫</text><rect x="50" y="138" width="50" height="20" class="strip target"/><text x="75" y="152.5" class="tag target" text-anchor="middle">时干宫</text><rect x="100" y="138" width="50" height="20" class="strip zhishi"/><text x="125" y="152.5" class="tag zhishi" text-anchor="middle">值使宫</text><text x="9" y="180" class="t" text-anchor="start">值符</text><text x="141" y="180" class="t" text-anchor="end">天冲</text><text x="84" y="219" class="t" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t" text-anchor="end">甲辰壬</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="9" y="265" class="t" text-anchor="start">伤（使）</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="291" y="180" class="t" text-anchor="end">天禽</text><text x="234" y="219" class="t" text-anchor="start">甲申庚</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="309" y="180" class="t" text-anchor="start">白虎</text><text x="441" y="180" class="t" text-anchor="end">天柱</text><text x="384" y="219" class="t" text-anchor="start">甲子戊</text><text x="366" y="219" class="t" text-anchor="end">甲子戊</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="309" y="265" class="t" text-anchor="start">惊</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="9" y="318" class="t" text-anchor="start">螣蛇</text><text x="141" y="318" class="t" text-anchor="end">天任</text><text x="84" y="357" class="t" text-anchor="start">乙</text><text x="66" y="357" class="t" text-anchor="end">乙</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="9" y="403" class="t" text-anchor="start">生</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="159" y="318" class="t" text-anchor="start">太阴</text><text x="291" y="318" class="t" text-anchor="end">天蓬</text><text x="234" y="357" class="t" text-anchor="start">丁</text><text x="216" y="357" class="t" text-anchor="end">丁</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="159" y="403" class="t" text-anchor="start">休</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="309" y="318" class="t" text-anchor="start">六合</text><text x="441" y="318" class="t" text-anchor="end">天心</text><text x="384" y="357" class="t" text-anchor="start">甲戌己</text><text x="366" y="357" class="t" text-anchor="end">甲戌己</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="309" y="403" class="t" text-anchor="start">开</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>阴遁 7 局甲辰时。震三同时是旬首宫、时干宫和值使宫。</figcaption></figure>
+  </div>
+</section>
+
+<section id="try">
+  <h2>换个时间，看每一步</h2>
+  <p>选一个公历日期和钟点，再点步骤，图和说明会按这个时间重新排。可以拿来核对自己手排的结果。</p>
+  <div id="app"><noscript>这一节需要浏览器允许运行脚本，其他各节不受影响。</noscript></div>
+</section>
+
+<section id="more">
+  <h2>容易争论的地方</h2>
+  <h3>农历怎么排</h3>
+  <p>先把农历换成公历日期，再按上面的规则排，没有第二套规则。闰月是单独的一个月：2025 年六月初三是公历 6 月 27 日，<b>闰六月初三</b>是公历 7 月 27 日，两天的盘不同。</p>
+  <h3>直接输入干支怎么排</h3>
+  <p>布盘只用到填入的<b>节气、日柱、时柱</b>。年柱和月柱只显示，不影响九宫。程序也不检查这几个干支能不能真的凑成同一天。</p>
+  <h3>不同时间排出同一张盘，是不是错了</h3>
+  <p>不是。阴阳遁、局数、时柱一共有 2 × 9 × 60 = 1080 种组合，其中有些组合按规则排出来九宫内容完全相同，所以不同的盘是 1054 张。例如同一局的甲寅时和癸亥时总是同一张。要区分，就写全名，例如“阴遁 7 局丙午时”。</p>
+  <h3>标题里的年柱和月柱怎么来</h3>
+  <p>它们不影响九宫，只用于显示。<b>年柱</b>在立春当天换，不在正月初一换：公历年份减 4，除以 60 的余数，就是从甲子（算 0）起往后数几个；1 月 1 日到立春前一天，用上一年的年份算。<b>月柱</b>在下表每个节气当天换，按年柱的天干查。</p>
+  <div class="scroll"><table class="hours"><thead><tr><th scope="col">从这个节气当天起</th><th scope="col">月支</th><th scope="col">甲年、己年</th><th scope="col">乙年、庚年</th><th scope="col">丙年、辛年</th><th scope="col">丁年、壬年</th><th scope="col">戊年、癸年</th></tr></thead><tbody><tr><th scope="row">立春</th><td>寅</td><td>丙寅</td><td>戊寅</td><td>庚寅</td><td>壬寅</td><td>甲寅</td></tr><tr><th scope="row">惊蛰</th><td>卯</td><td>丁卯</td><td>己卯</td><td>辛卯</td><td>癸卯</td><td>乙卯</td></tr><tr><th scope="row">清明</th><td>辰</td><td>戊辰</td><td>庚辰</td><td>壬辰</td><td>甲辰</td><td>丙辰</td></tr><tr><th scope="row">立夏</th><td>巳</td><td>己巳</td><td>辛巳</td><td>癸巳</td><td>乙巳</td><td>丁巳</td></tr><tr><th scope="row">芒种</th><td>午</td><td>庚午</td><td>壬午</td><td>甲午</td><td>丙午</td><td>戊午</td></tr><tr><th scope="row">小暑</th><td>未</td><td>辛未</td><td>癸未</td><td>乙未</td><td>丁未</td><td>己未</td></tr><tr><th scope="row">立秋</th><td>申</td><td>壬申</td><td>甲申</td><td>丙申</td><td>戊申</td><td>庚申</td></tr><tr><th scope="row">白露</th><td>酉</td><td>癸酉</td><td>乙酉</td><td>丁酉</td><td>己酉</td><td>辛酉</td></tr><tr><th scope="row">寒露</th><td>戌</td><td>甲戌</td><td>丙戌</td><td>戊戌</td><td>庚戌</td><td>壬戌</td></tr><tr><th scope="row">立冬</th><td>亥</td><td>乙亥</td><td>丁亥</td><td>己亥</td><td>辛亥</td><td>癸亥</td></tr><tr><th scope="row">大雪</th><td>子</td><td>丙子</td><td>戊子</td><td>庚子</td><td>壬子</td><td>甲子</td></tr><tr><th scope="row">小寒</th><td>丑</td><td>丁丑</td><td>己丑</td><td>辛丑</td><td>癸丑</td><td>乙丑</td></tr></tbody></table></div>
+  <h3>适用范围</h3>
+  <p>公历 1900 年 2 月 1 日到 2100 年 12 月 31 日。按本页规则算出的全部 1080 种组合，九宫与原程序逐格相同。</p>
+</section>
+<footer><a href="#top">回到顶部</a></footer>
+</main>
+<script>
+// Chart engine of the illustrated guide. The build script draws every figure with it and the page reuses it
+// for the try-it section, so a figure can never disagree with the rules. Checked against golden/ in test.mjs.
+const STEMS = '甲乙丙丁戊己庚辛壬癸'
+const BRANCHES = '子丑寅卯辰巳午未申酉戌亥'
+const GANZHI = Array.from({ length: 60 }, (_, i) => STEMS[i % 10] + BRANCHES[i % 12])
+const TERMS = ('小寒 大寒 立春 雨水 惊蛰 春分 清明 谷雨 立夏 小满 芒种 夏至 ' +
+  '小暑 大暑 立秋 处暑 白露 秋分 寒露 霜降 立冬 小雪 大雪 冬至').split(' ')
+const YUAN = ['上元', '中元', '下元']
+const JU = {}
+;('285 396 852 963 174 396 417 528 417 528 639 936 825 714 258 147 936 714 693 582 693 582 471 174')
+  .split(' ').forEach((numbers, i) => { JU[TERMS[i]] = [...numbers].map(Number) })
+
+// Palaces are 1-9 here, as in the text.
+const PALACE = ['', '坎一', '坤二', '震三', '巽四', '中五', '乾六', '兑七', '艮八', '离九']
+const GRID = [4, 9, 2, 3, 5, 7, 8, 1, 6]
+const RING = [1, 8, 3, 4, 9, 2, 7, 6] // clockwise
+const YIQI = ['甲子戊', '甲戌己', '甲申庚', '甲午辛', '甲辰壬', '甲寅癸', '丁', '丙', '乙']
+const GODS = ['值符', '螣蛇', '太阴', '六合', '白虎', '玄武', '九地', '九天']
+const STAR_OF = ['', '天蓬', '天芮', '天冲', '天辅', '天禽', '天心', '天柱', '天任', '天英']
+const DOOR_OF = ['', '休', '死', '伤', '杜', '', '开', '惊', '生', '景']
+
+const mod = (n, m) => ((n % m) + m) % m
+const fly = (palace, steps) => mod(palace - 1 + steps, 9) + 1
+const turn = (palace, steps) => RING[mod(RING.indexOf(palace) + steps, 8)]
+const lodge = (palace) => (palace === 5 ? 2 : palace)
+
+/** Everything the seven steps produce, with the order in which each item is placed. */
+function layout(yang, ju, hour) {
+  const step = yang ? 1 : -1
+  const earth = {}
+  const earthOrder = {}
+  YIQI.forEach((item, i) => {
+    earth[fly(ju, step * i)] = item
+    earthOrder[fly(ju, step * i)] = i + 1
+  })
+  const plate = (palace) => (palace === 2 ? [earth[2], earth[5]] : [earth[palace]])
+
+  const index = GANZHI.indexOf(hour)
+  const xun = Math.floor(index / 10)
+  const elapsed = index % 10
+  const find = (test) => Number(Object.keys(earth).find((palace) => test(earth[palace])))
+  const lead = find((item) => item === YIQI[xun])
+  const target = hour[0] === '甲' ? lead : find((item) => item.at(-1) === hour[0])
+
+  const heaven = {}, gods = {}, stars = {}, doors = {}
+  const ringOrder = {}, godOrder = {}, starOrder = {}, doorOrder = {}, sourceOrder = {}
+  const path = Array.from({ length: elapsed + 1 }, (_, i) => fly(lead, step * i))
+  const landing = path.at(-1)
+  const zhishi = lodge(landing)
+  for (let i = 0; i < 8; i++) {
+    const to = turn(lodge(target), i)
+    const from = turn(lodge(lead), i)
+    heaven[to] = plate(from)
+    ringOrder[to] = i + 1
+    sourceOrder[from] = i + 1
+    const godAt = turn(lodge(target), step * i)
+    gods[godAt] = GODS[i]
+    godOrder[godAt] = i + 1
+    const doorAt = turn(zhishi, i)
+    doors[doorAt] = DOOR_OF[from]
+    doorOrder[doorAt] = i + 1
+  }
+  for (let i = 0; i < 9; i++) {
+    stars[fly(target, i)] = STAR_OF[fly(lead, i)]
+    starOrder[fly(target, i)] = i + 1
+  }
+  return {
+    yang, ju, hour, xun: YIQI[xun], xunName: YIQI[xun].slice(0, 2), elapsed, lead, target, path, landing, zhishi,
+    star: STAR_OF[lead], door: DOOR_OF[lodge(lead)], earth, plate, heaven, gods, stars, doors,
+    earthOrder, ringOrder, sourceOrder, godOrder, starOrder, doorOrder,
+  }
+}
+
+const DAY = 86400000
+const utc = (y, m, d) => Date.UTC(y, m - 1, d)
+
+/** words: one packed string per year from 1900, the 24 term days first (see build.mjs). */
+function pillars(words, y, m, d, h) {
+  const days = [...words[y - 1900].slice(0, 24)].map((c) => parseInt(c, 32))
+  let index = -1
+  days.forEach((day, i) => {
+    if (utc(y, Math.floor(i / 2) + 1, day) <= utc(y, m, d)) index = i
+  })
+  const jieqi = TERMS[mod(index, 24)]
+  const year = index >= 2 ? y : y - 1
+  const month = mod(Math.floor(index / 2) - 1, 12)
+  const day = mod((utc(y, m, d) - utc(2000, 1, 1)) / DAY + 54, 60)
+  const branch = Math.floor((h + 1) / 2) % 12
+  return {
+    year: GANZHI[mod(year - 4, 60)],
+    month: STEMS[(mod(year - 4, 10) * 2 + 2 + month) % 10] + BRANCHES[(month + 2) % 12],
+    day: GANZHI[day],
+    hour: STEMS[((day % 10) * 2 + branch) % 10] + BRANCHES[branch],
+    jieqi,
+  }
+}
+
+function chart(p) {
+  const at = TERMS.indexOf(p.jieqi)
+  const yang = at < 11 || at === 23
+  const yuan = Math.floor(GANZHI.indexOf(p.day) / 5) % 3
+  return { ...p, yuan: YUAN[yuan], ...layout(yang, JU[p.jieqi][yuan], p.hour) }
+}
+
+const DUN = (c) => (c.yang ? '阳遁' : '阴遁')
+
+/** What happens in each step of this very chart, in words. */
+function narrate(c) {
+  const P = (n) => `<b>${PALACE[n]}</b>`
+  const way = c.yang ? '顺飞（宫号加 1）' : '逆飞（宫号减 1）'
+  const jia = c.hour[0] === '甲'
+  const lodged = (n) => (n === 5 ? `${P(5)}，按规定改放${P(2)}` : P(n))
+  return [
+    `${DUN(c)} ${c.ju} 局，所以“甲子戊”放${P(c.ju)}。${DUN(c)}，后面八个${way}，依次放完九宫。` +
+      `最后把中五的“${c.earth[5]}”抄一份到坤二，写在“${c.earth[2]}”下面。`,
+    `${c.hour}属于${c.xunName}旬，旬首是“${c.xun}”，它在地盘的${P(c.lead)}，这就是<b>旬首宫</b>。` +
+      (jia ? `时干是“甲”，甲没有自己的位置，所以时干宫就是旬首宫，也是${P(c.target)}。`
+        : `时干是“${c.hour[0]}”，地盘上的“${c.earth[c.target]}”在${P(c.target)}，这就是<b>时干宫</b>。`),
+    `把${c.lead === 5 ? `坤二（旬首在中五，借坤二）` : PALACE[c.lead]}的地盘“${c.plate(lodge(c.lead)).join('、')}”` +
+      `搬到${lodged(c.target)}，作为那里的天盘。其余七宫按顺时针次序跟着转，相对位置不变。`,
+    `“值符”放${lodged(c.target)}。${DUN(c)}，其余七神从这里起<b>${c.yang ? '顺' : '逆'}时针</b>排。`,
+    `旬首宫是${PALACE[c.lead]}，它的本位星是“${c.star}”，放到时干宫${P(c.target)}。` +
+      `其余八星按固定次序，一律<b>顺飞</b>。${c.target === 5 ? '九星可以进中五，不用改放坤二。' : ''}`,
+    `值使门是“${c.door}”${c.lead === 5 ? '（旬首在中五，固定用死门）' : `（${PALACE[c.lead]}的本位门）`}。` +
+      `从${c.xunName}数到${c.hour}要走 ${c.elapsed} 步，从${PALACE[c.lead]}起${way}` +
+      (c.elapsed ? `：${c.path.map((n) => PALACE[n]).join('、')}。` : '，一步不走。') +
+      `值使落${lodged(c.landing)}。`,
+    `以${P(c.zhishi)}的“${c.door}”为第一个，其余七门按“休生伤杜景死惊开”的循环次序，一律<b>顺时针</b>排。`,
+  ]
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {
+    STEMS, BRANCHES, GANZHI, TERMS, YUAN, JU, PALACE, GRID, RING, YIQI, GODS, STAR_OF, DOOR_OF, DUN,
+    fly, turn, lodge, layout, pillars, chart, narrate,
+  }
+}
+// SVG figures of the guide. Used by build.mjs for the printed figures and by the page for the try-it section.
+const W = 150
+const H = 138
+const cellOf = (palace) => {
+  const at = GRID.indexOf(palace)
+  return [(at % 3) * W, Math.floor(at / 3) * H]
+}
+const svg = (label, body, w = 3 * W, h = 3 * H) =>
+  `<svg class="board" viewBox="-2 -2 ${w + 4} ${h + 4}" role="img" aria-label="${label}">${body}</svg>`
+const text = (x, y, value, cls = '', anchor = 'start') =>
+  `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${value}</text>`
+const badge = (x, y, value, kind) =>
+  `<g class="badge ${kind}"><circle cx="${x}" cy="${y}" r="10.5"/>${text(x, y + 4.5, value, '', 'middle')}</g>`
+
+const TAGS = { lead: '旬首宫', target: '时干宫', zhishi: '值使宫' }
+
+/**
+ * The nine palaces. show: which layers are visible; fresh: the layer placed in this step (coloured by kind);
+ * order: palace -> number badge; tags: palace names to mark; note: text in the middle palace's free corner.
+ */
+function board(c, { label, show = [], fresh = '', kind = '', order = {}, tags = [], note = '', copy = false }) {
+  const on = (layer) => show.includes(layer)
+  const cls = (layer) => (fresh === layer ? `t ${kind}` : fresh ? 't old' : 't')
+  let out = ''
+  for (const p of GRID) {
+    const [x, y] = cellOf(p)
+    const mine = tags.filter((tag) => c[tag] === p)
+    out += `<rect x="${x}" y="${y}" width="${W}" height="${H}" class="cell ${mine[0] ?? ''}"/>`
+    mine.forEach((tag, i) => {
+      const w = W / mine.length
+      out += `<rect x="${x + i * w}" y="${y}" width="${w}" height="20" class="strip ${tag}"/>` +
+        text(x + (i + 0.5) * w, y + 14.5, TAGS[tag], `tag ${tag}`, 'middle')
+    })
+    if (on('gods') && c.gods[p]) out += text(x + 9, y + 42, c.gods[p], cls('gods'))
+    if (on('stars')) out += text(x + W - 9, y + 42, c.stars[p], cls('stars'), 'end')
+    if (order[p]) out += badge(x + W / 2, y + 36, order[p], kind)
+    const pair = (items, px, layer, anchor) => {
+      const top = items.length === 2 ? [70, 92] : [81]
+      // Ring steps never take anything from the middle palace itself.
+      const look = p === 5 && kind === 'zhuan' ? 't old' : cls(layer)
+      items.forEach((item, i) => { out += text(px, y + top[i], item, look, anchor) })
+    }
+    if (on('earth')) pair(c.plate(p), x + W / 2 + 9, 'earth', 'start')
+    if (on('heaven') && c.heaven[p]) {
+      pair(c.heaven[p], x + W / 2 - 9, 'heaven', 'end')
+      out += text(x + W / 2, y + 81, '+', 't old', 'middle')
+    }
+    if (on('doors') && c.doors[p]) {
+      out += text(x + 9, y + H - 11, c.doors[p] + (c.zhishi === p ? '（使）' : ''), cls('doors'))
+    }
+    if (p === 5 && note) out += text(x + 9, y + H - 11, note, `note ${kind}`)
+    out += text(x + W - 9, y + H - 11, PALACE[p], 'name', 'end')
+  }
+  if (copy) {
+    out += `<path class="copy" d="M${W * 1.85} ${H + 64} C ${W * 1.95} ${H + 10}, ${W * 2.2} ${H - 8}, ${W * 2.6} 100" marker-end="url(#tip-copy)"/>`
+  }
+  return svg(label, out)
+}
+
+/** Arrows between palace centres with a number in every palace they touch. */
+function route(label, stops, kind, { numbers = stops.map((_, i) => i + 1), close = false, tags = {}, loose = false } = {}) {
+  let cells = ''
+  let labels = ''
+  let lines = ''
+  let dots = ''
+  const centre = (p) => { const [x, y] = cellOf(p); return [x + W / 2, y + H / 2] }
+  for (const p of GRID) {
+    const [x, y] = cellOf(p)
+    cells += `<rect x="${x}" y="${y}" width="${W}" height="${H}" class="cell ${loose && p === 5 ? 'off' : ''} ${tags[p]?.[0] ?? ''}"/>`
+    labels += text(x + W - 9, y + H - 11, PALACE[p], 'name halo', 'end')
+    if (tags[p]) {
+      labels += `<rect x="${x}" y="${y}" width="${W}" height="20" class="strip ${tags[p][0]}"/>` +
+        text(x + W / 2, y + 14.5, tags[p][1], `tag ${tags[p][0]}`, 'middle')
+    }
+    if (loose && p === 5) cells += text(x + W / 2, y + H / 2 + 5, '不参与', 'name', 'middle')
+  }
+  const legs = close ? [...stops, stops[0]] : stops
+  legs.slice(1).forEach((p, i) => {
+    const [x1, y1] = centre(legs[i])
+    const [x2, y2] = centre(p)
+    const length = Math.hypot(x2 - x1, y2 - y1)
+    const [ux, uy] = [(x2 - x1) / length, (y2 - y1) / length]
+    const last = close && i === legs.length - 2
+    if (legs[i] + p === 10 && p !== 5) {
+      // Between palaces 1 and 9 a straight arrow would run through the middle palace and look like a stop there.
+      const side = y2 < y1 ? 1 : -1
+      lines += `<path d="M${x1 + side * 17} ${y1 - side * 13} Q ${x1 + side * 92} ${(y1 + y2) / 2} ${x2 + side * 20} ${y2 + side * 19}" class="leg ${kind} ${last ? 'back' : ''}" marker-end="url(#tip-${kind})"/>`
+      return
+    }
+    lines += `<line x1="${(x1 + ux * 21).toFixed(1)}" y1="${(y1 + uy * 21).toFixed(1)}" x2="${(x2 - ux * 27).toFixed(1)}" y2="${(y2 - uy * 27).toFixed(1)}" class="leg ${kind} ${last ? 'back' : ''}" marker-end="url(#tip-${kind})"/>`
+  })
+  stops.forEach((p, i) => {
+    const [x, y] = centre(p)
+    dots += `<g class="stop ${kind}"><circle cx="${x}" cy="${y}" r="20"/>${text(x, y + 8, numbers[i], '', 'middle')}</g>`
+  })
+  return svg(label, cells + lines + labels + dots)
+}
+
+const LAYERS = ['earth', 'heaven', 'gods', 'stars', 'doors']
+const spin = (clockwise) => (clockwise ? '↻ 顺时针' : '↺ 逆时针')
+
+function zhishiRoute(c) {
+  const tags = { [c.lead]: ['lead', '旬首宫，从这里起'] }
+  if (c.path.length > 1) tags[c.landing] = ['zhishi', c.landing === 5 ? '落中五，改放坤二' : '值使落这里']
+  if (c.landing === 5) tags[2] = ['zhishi', '值使放这里']
+  return route(`值使从${PALACE[c.lead]}走 ${c.elapsed} 步到${PALACE[c.landing]}`, c.path, 'fei', {
+    numbers: c.path.map((_, i) => i), tags,
+  })
+}
+
+/** The figure of step 1-7 for any chart; step 8 is the finished board. */
+function stage(c, step) {
+  const name = `${DUN(c)}${c.ju}局${c.hour}时`
+  const both = ['lead', 'target']
+  const fly1 = `宫号${c.yang ? '加' : '减'} 1`
+  switch (step) {
+    case 1: return board(c, { label: `${name}，第一步地盘`, show: ['earth'], fresh: 'earth', kind: 'fei', order: c.earthOrder, note: fly1, copy: true })
+    case 2: return board(c, { label: `${name}，第二步旬首宫和时干宫`, show: ['earth'], tags: both })
+    case 3: return board(c, { label: `${name}，第三步天盘`, show: ['earth', 'heaven'], fresh: 'heaven', kind: 'zhuan', order: c.ringOrder, tags: both, note: spin(true) })
+    case 4: return board(c, { label: `${name}，第四步八神`, show: ['earth', 'heaven', 'gods'], fresh: 'gods', kind: 'zhuan', order: c.godOrder, tags: both, note: spin(c.yang) })
+    case 5: return board(c, { label: `${name}，第五步九星`, show: ['earth', 'heaven', 'gods', 'stars'], fresh: 'stars', kind: 'fei', order: c.starOrder, tags: both, note: '宫号加 1' })
+    case 6: return zhishiRoute(c)
+    case 7: return board(c, { label: `${name}，第七步八门`, show: LAYERS, fresh: 'doors', kind: 'zhuan', order: c.doorOrder, tags: ['zhishi'], note: spin(true) })
+    default: return board(c, { label: `${name}，完整的盘`, show: LAYERS })
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { board, route, stage, zhishiRoute, svg, text, LAYERS, spin }
+const YEARS = '6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j6l6l6m7m8o8o8o9o8n8n 6l5k7m6l7m7m8o9o9o9o8n8n 7l5k6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j6l6l6m6m8o8o8o9o8n8n 6l5k7m6l7m7m8o9o9o9o8n8n 7l5k6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j6l6l6m6m8o8o8o9o8n8n 6l5k7m6l7m7m8o9o9o9o8n8n 7l5k6l5k6l6m7n8n8n9o8m7m 6k4j6l5l6m6m8n8o8n9o8n8m 6l4j6l5l6m6m8o8o8o9o8n8n 6l5k6m6l6m7m8o8o9o9o8n8n 6l5k6l5k6l6m7n8n8n8o8m7m 6k4j6l5l6l6m8n8o8n9o8n8m 6l4j6l5l6m6m8o8o8o9o8n8m 6l5k6m6l6m7m8o8o9o9o8n8n 6l5k6l5k6l6m7n8n8n8o8m7m 6k4j6l5k6l6m8n8o8n9o8n7m 6l4j6l5l6m6m8o8o8o9o8n8m 6l5j6l6l6m7m8o8o9o9o8n8n 6l5k6l5k6l6m7n8n8n8o8m7m 6k4j6l5k6l6m8n8o8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j6l6l6m7m8o8o9o9o8n8n 6l5k6l5k6l6m7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j6l6l6m7m8o8o8o9o8n8n 6l5k6l5k6l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j6l6l6m6m8o8o8o9o8n8n 6l5k6l5k6l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j6l6l6m6m8o8o8o9o8n8n 6l5k6l5k6l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j6l6l6m6m8o8o8o9o8n8n 6l5k6l5k5l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n8o8m7m 6k4j6l5l6m6m8n8o8n9o8n8m 6l4j6l5l6m6m8o8o8o9o8n8n 6l5k5l5k5l6l7n7n8n8n7m7m 5k4j6l5k6l6m7n8n8n8o8m7m 6k4j6l5k6l6m8n8o8n9o8n8m 6l4j6l5l6m6m8o8o8o9o8n8m 6l5k5l5k5l6l7n7n8n8n7m7m 5k4j6l5k6l6m7n8n8n8o8m7m 6k4j6l5k6l6m8n8o8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5k5k5k5l6l7n7n8n8n7m7m 5k4j6l5k6l6m7n8n8n8o8m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j5k5k5l6l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j5k5k5l6l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j5k5k5l5l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8o9o8n8m 6l5j5k5k5l5l7n7n7n8n7m7m 5k4j6l5k5l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j6l5l6m6m8n8o8n9o8n8m 6l5j5k4k5l5l7n7n7n8n7m7m 5k4j6l5k5l6l7n7n8n8n7m7m 6k4j6l5k6l6m7n8n8n8o8n7m 6k4j6l5l6l6m8n8o8n9o8n8m 6l5j5k4k5l5l7n7n7n8n7m7m 5k4j6l5k5l6l7n7n8n8n7m7m 6k4j6l5k6l6m7n8n8n8o8m7m 6k4j6l5k6l6m8n8o8n9o8n8m 6l4j5k4k5l5l7m7n7n8n7m7m 5k4j5l5k5l6l7n7n8n8n7m7m 5k4j6l5k6l6m7n8n8n8o8m7m 6k4j6l5k6l6m7n8o8n9o8n7m 6l4j5k4k5l5l7m7n7n8n7m7l 5k4j5k5k5l6l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8o8m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l6l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j6l5k5l6l7n7n8n8n7m7m 6k4j6l5k6l6m7n8n8n9o8n7m 6l4j5k4k5l5l7m7n7m8n7m7l 5k4i5k4k5l5l7n7n7n8n7m7m 5k4j6l5k5l6l7n7n8n8n7m7m 6k4j6l5k6l6m7n8n8n8o8n7m 6l4j5k4k5k5l7m7n7m8n7m7l 5k4i5k4k5l5l7m7n7n8n7m7m 5k4j6l5k5l6l7n7n8n8n7m7m 6k4j6l5k6l6m7n8n8n8o8m7m 6k4j5k4j5k5l7m7n7m8n7m7l 5k3i5k4k5l5l7m7n7n8n7m7m 5k4j5l5k5l6l7n7n8n8n7m7m 5k4j6l5k6l6l7n8n8n8o8m7m 6k4j5k4j5k5l6m7m7m8n7m7l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4j5k5k5l6l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8o8m7m 6k4j5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8n7m7m 6k4j5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j6l5k6l6l7n8n8n8n7m7m 6k4j5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j6l5k5l6l7n7n8n8n7m7m 6k4j5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j6l5k5l6l7n7n8n8n7m7m 6k4j5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5k5l7m7n7m8n7m7l 5k4i5k4k5l5l7n7n7n8n7m7m 5k4j6l5k5l6l7n7n8n8n7m7m 6k4j5k4j5k5l6m7m7m7n7m6l 5k3i5k4j5k5l7m7n7m8n7m7l 5k4i5k4k5l5l7m7n7n8n7m7m 5k4j6l5k5l6l7n7n8n8n7m7m 6k4j5k4j5k5k6m7m7m7n7l6l 5j3i5k4j5k5l6m7m7m8n7m7l 5k3i5k4k5l5l7m7n7n8n7m7m 5k4j5k5k5l6l7n7n7n8n7m7m 5k4j5k4j5k5k6m7m7m7n7l6l 5j3i5k4j5k5l6m7m7m8n7m7l 5k3i5k4k5l5l7m7n7n8n7m7m 5k4j5k5k5l5l7n7n7n8n7m7m 5k4j5k4j5k5k6m7m7m7n7l6l 5j3i5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4j5k5k5l5l7n7n7n8n7m7m 5k4j5k4j5k5k6m7m7m7m6l6l 5j3i5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j5k4j5k5k6m7m7m7m6l6l 5j3i5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j5k4j4k5k6m6m7m7m6l6l 5j3i5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5k5l7m7n7m8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m 5k4j5k4j4k5k6m6m7m7m6l6l 5j3i5k4j5k5l6m7m7m7n7m6l 5k3i5k4k5k5l7m7n7m8n7m7l 5k4i5k4k5l5l7m7n7n8n7m7m 5k4j5k4j4k5k6m6m7m7m6l6l 5j3i5k4j5k5l6m7m7m7n7m6l 5k3i5k4j5k5l6m7n7m8n7m7l 5k4i5k4k5l5l7m7n7n8n7m7m 5k4j5k4j4k5k6m6m7m7m6l6l 5j3i5k4j5k5k6m7m7m7n7l6l 5k3i5k4j5k5l6m7m7m8n7m7l 5k3i5k4k5l5l7m7n7n8n7m7m 5k4j4j4j4k5k6m6m6m7m6l6l 4j3i5k4j5k5k6m7m7m7n7l6l 5j3i5k4j5k5l6m7m7m8n7m7l 5k3i5k4k5l5l7m7n7n8n7m7m 5k4j4j4j4k4k6m6m6m7m6l6l 4j3i5k4j5k5k6m7m7m7n7l6l 5j3i5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4j4j4j4k4k6m6m6m7m6l6l 4j3i5k4j5k5k6m7m7m7m6l6l 5j3i5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4i4j4j4k4k6m6m6m7m6l6l 4j3i5k4j5k5k6m6m7m7m6l6l 5j3i5k4j5k5l6m7m7m8n7m6l 5k3i5k4k5l5l7m7n7n8n7m7l 5k4i5k5k5l5l7n7n7n8n7m7m'.split(' ')
+// The try-it section: the same figures for any date.
+{
+  const NAMES = ['地盘', '找旬首宫和时干宫', '天盘', '八神', '九星', '找值使宫', '八门', '完成']
+  const root = document.getElementById('app')
+  const hours = Array.from({ length: 24 }, (_, h) =>
+    `<option value="${h}">${h} 点，${BRANCHES[Math.floor((h + 1) / 2) % 12]}时</option>`).join('')
+  root.innerHTML = `
+    <div class="form">
+      <label>公历日期<input type="date" id="day" min="1900-02-01" max="2100-12-31" value="2025-07-27"></label>
+      <label>钟点<select id="hour">${hours}</select></label>
+    </div>
+    <p id="head" aria-live="polite"></p>
+    <div class="tabs" role="group" aria-label="步骤">${NAMES.map((name, i) =>
+      `<button type="button" data-step="${i + 1}">${i < 7 ? `${i + 1} ` : ''}${name}</button>`).join('')}</div>
+    <div class="cols"><div id="say" aria-live="polite"></div><div id="fig"></div></div>`
+  const $ = (id) => document.getElementById(id)
+  let step = 1
+  $('hour').value = 12
+  const draw = () => {
+    const [y, m, d] = $('day').value.split('-').map(Number)
+    const valid = $('day').value && $('day').checkValidity()
+    root.classList.toggle('bad', !valid)
+    if (!valid) {
+      $('head').textContent = '请选择 1900-02-01 到 2100-12-31 之间的日期。'
+      return
+    }
+    const c = chart(pillars(YEARS, y, m, d, Number($('hour').value)))
+    $('head').innerHTML = `${c.year}年 ${c.month}月 ${c.day}日 ${c.hour}时，${c.jieqi}，${c.yuan}，<b>${DUN(c)} ${c.ju} 局</b>`
+    $('say').innerHTML = step < 8
+      ? `<p>${narrate(c)[step - 1]}</p>`
+      : `<p>旬首是${c.xun}。值符星是${c.star}，落${PALACE[c.target]}；值使门是${c.door}门，落${PALACE[c.zhishi]}。</p>`
+    $('fig').innerHTML = stage(c, step)
+    root.querySelectorAll('[data-step]').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.step) === step))
+  }
+  root.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-step]')
+    if (button) { step = Number(button.dataset.step); draw() }
+  })
+  $('day').addEventListener('input', draw)
+  $('hour').addEventListener('input', draw)
+  draw()
+}
+</script>
+</body>
+</html>
