@@ -128,6 +128,10 @@ func (c *Client) Status(ctx context.Context) State {
 		c.offline = true
 	default:
 		c.offline = false
+		// 旧版账号服务不返回编号，不能据此解除当前会话和离线许可的绑定。
+		if result.UID == "" {
+			result.UID = c.current.UID
+		}
 		if c.current.HasPassword != result.HasPassword || c.current.UID != result.UID {
 			c.current.UID = result.UID
 			c.current.HasPassword = result.HasPassword
