@@ -34,12 +34,12 @@ export async function signingKey(value?: string) {
 }
 
 export async function issueLicense(
-  key: CryptoKey, uid: string, dev: string, now: number, kid: string, label: string, exp: number,
+  key: CryptoKey, uid: string, dev: string, now: number, kid: string, label: string, exp: number, tail: string,
 ) {
   const ren = Math.min(now + 7 * DAY, exp || Infinity)
   const payload = { v: 1, kid, uid, dev, label, exp, ren, iat: now }
   const body = encode(encoder.encode(JSON.stringify(payload)))
   // Go 端先对第一段原文验签，再解码 JSON，避免两端重新序列化的差异。
   const signature = await crypto.subtle.sign('Ed25519', key, encoder.encode(body))
-  return { state: 'active', token: body + '.' + encode(new Uint8Array(signature)), owner: kid === 'owner' }
+  return { state: 'active', token: body + '.' + encode(new Uint8Array(signature)), owner: kid === 'owner', tail }
 }

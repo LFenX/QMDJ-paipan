@@ -57,9 +57,18 @@ jobs:
         env:
           QMDJ_RUNNER: ${{ runner.environment }}
           VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          QMDJ_LICENSE_PUBLIC_KEY: ${{ vars.QMDJ_LICENSE_PUBLIC_KEY }}
         run: |
+          if ($env:RELEASE_TAG) {
+            $publicKey = $env:QMDJ_LICENSE_PUBLIC_KEY
+            if (-not $publicKey) { throw '正式构建缺少 QMDJ_LICENSE_PUBLIC_KEY。' }
+          } else {
+            $publicKey = node -e 'const k = require("node:crypto").generateKeyPairSync("ed25519").publicKey.export({format:"jwk"}); process.stdout.write(Buffer.from(k.x,"base64url").toString("base64"))'
+            if ($LASTEXITCODE -ne 0 -or -not $publicKey) { throw '无法生成测试公钥。' }
+          }
           $compiler = .\scripts\ci-inno.ps1
-          .\scripts\build-installer.ps1 -Version $env:VERSION -AccountURL 'https://qmdj-auth.lfen.ink' -CompilerPath $compiler
+          .\scripts\build-installer.ps1 -Version $env:VERSION -AccountURL 'https://qmdj-auth.lfen.ink' -CompilerPath $compiler -LicensePublicKey $publicKey
           .\scripts\verify-release.ps1 -Version $env:VERSION
           .\scripts\test-installer.ps1 -CompilerPath $compiler
       - uses: actions/upload-artifact@v7

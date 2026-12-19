@@ -61,13 +61,16 @@ base64url(JSON).base64url(Ed25519 签名)
 
 | 接口 | 请求 | 返回 |
 |---|---|---|
-| `POST /v1/license/activate` | `key` `device` | `{"state":"active","token":"…","owner":false}` |
-| `POST /v1/license/check` | `device`，可选 `usage`：`[{"day":"2026-12-20","seconds":1200,"charts":8,"api_calls":30}]` | `{"state","token","owner"}`，非 `active` 时 `token` 为空串。管理员直接得到 `kid` 为 `owner` 的许可 |
+| `POST /v1/auth/register`、`login`、`otp/verify`、`password` 和 `GET /v1/auth/me` | 沿用账号接口 | 增加账号编号 `uid`，随会话保存在本机供验签使用，不传给网页 |
+| `POST /v1/license/activate` | `key` `device` | `{"state":"active","token":"…","owner":false,"tail":"K7MNP"}` |
+| `POST /v1/license/check` | `device`，可选 `usage` 数组 | `{"state","token","owner","tail"}`，非 `active` 时 `token` 为空串。管理员直接得到 `kid` 为 `owner` 的许可 |
 | `GET /v1/admin/keys` | | `{"keys":[Key]}`，新的在前 |
 | `POST /v1/admin/keys` | `label` `days` `max_devices`，0 表示不过期或不限 | `{"key":"QMDJ-…","record":Key}` |
 | `POST /v1/admin/keys/<id>` | `action`：`revoke`、`restore`，或 `extend` 加 `days` | `Key` |
 | `POST /v1/admin/keys/<id>/devices/<设备>/remove` | 空对象 | `Key` |
 | `GET /v1/admin/usage?days=30` | `days` 1 到 400 | `Usage` |
+
+`tail` 是有效激活码的末五位，管理员和没有有效码时为空串。核对时的 `usage` 示例为 `[{"day":"2026-12-20","seconds":1200,"charts":8,"api_calls":30}]`。
 
 ```json
 // Key

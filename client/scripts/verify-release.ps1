@@ -14,5 +14,5 @@ if ($bytes -match 'http://(?:localhost|127\.0\.0\.1):[0-9]+' -or $bytes -match '
     throw '程序中发现本机联调配置。'
 }
 $p = Start-Process -FilePath $app -ArgumentList '--verify-release' -WindowStyle Hidden -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw '客户端没有使用正式账号服务。' }
-Write-Host '版本、产品名和正式账号地址已核对。'
+if ($p.ExitCode -ne 0) { throw '请检查正式账号服务地址、激活限制与许可公钥。' }
+Write-Host '版本、产品名、正式账号地址和激活配置已核对。'

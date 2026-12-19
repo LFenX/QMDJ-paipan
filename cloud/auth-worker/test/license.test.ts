@@ -109,10 +109,11 @@ test('管理接口全部依赖有效会话的邮箱，未配置时无人可管�
   }
   env.OWNER_EMAIL = undefined
   for (const [method, path] of routes) assert.equal((await call(owner, method, path)).error, 'owner_required')
-  assert.deepEqual((await check(device, owner)).data, { state: 'missing', owner: false, token: '' })
+  assert.deepEqual((await check(device, owner)).data, { state: 'missing', owner: false, token: '', tail: '' })
   env.OWNER_EMAIL = ' ' + owner.toUpperCase() + ' '
   const licensed = await check(device, owner)
   assert.equal(licensed.data.owner, true)
+  assert.equal(licensed.data.tail, '')
   assert.deepEqual(await decode(licensed.data), {
     v: 1, kid: 'owner', uid: ids.get(owner), dev: device.id, label: '终极管理员',
     exp: 0, ren: start + 7 * DAY, iat: start,
@@ -159,13 +160,15 @@ test('首次激活才开始计时，收回、恢复、过期与三种延长基�
   assert.equal(unused.expires_at, 0)
   const first = await activate(key)
   assert.equal(first.status, 200)
+  assert.equal(first.data.tail, record.tail)
+  assert.equal((await check()).data.tail, record.tail)
   assert.deepEqual(await decode(first.data), {
     v: 1, kid: id, uid: ids.get(user), dev: device.id, label: options.label, exp: start + 13 * DAY,
     ren: start + 13 * DAY, iat: start + 10 * DAY,
   })
   assert.equal((await activate(key, phone, other)).error, 'key_bound')
   assert.equal((await change(id, 'revoke')).data.state, 'revoked')
-  assert.deepEqual((await check()).data, { owner: false, token: '', state: 'revoked' })
+  assert.deepEqual((await check()).data, { owner: false, token: '', state: 'revoked', tail: '' })
   assert.equal((await activate(key)).error, 'key_revoked')
   const restored = (await change(id, 'restore')).data
   assert.equal(restored.state, 'active')
@@ -175,7 +178,7 @@ test('首次激活才开始计时，收回、恢复、过期与三种延长基�
   setTime(start + 11 * DAY)
   assert.equal((await change(id, 'extend', 1)).data.expires_at, start + 14 * DAY)
   setTime(start + 14 * DAY)
-  assert.deepEqual((await check()).data, { owner: false, token: '', state: 'expired' })
+  assert.deepEqual((await check()).data, { owner: false, token: '', state: 'expired', tail: '' })
   assert.equal((await activate(key)).error, 'key_expired')
   setTime(start + 20 * DAY)
   assert.equal((await change(id, 'extend', 7)).data.expires_at, start + 27 * DAY)

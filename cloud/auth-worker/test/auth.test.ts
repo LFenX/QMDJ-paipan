@@ -240,7 +240,8 @@ for (const remember of [false, true]) {
     const token = await f.register(undefined, remember)
     const me = () => f.call('me', {}, { token })
     f.tick(days * day - 1)
-    assert.deepEqual((await me()).data, { email, has_password: false, remember })
+    const uid = f.db.prepare('SELECT id FROM users WHERE email = ?').get(email)!.id
+    assert.deepEqual((await me()).data, { uid, email, has_password: false, remember })
     f.tick(days * day - 1)
     assert.equal((await me()).status, 200)
     f.tick(days * day)
