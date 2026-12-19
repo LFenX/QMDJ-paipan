@@ -43,7 +43,7 @@
 
 `{"error": {"code": "invalid_date", "message": "2023年正月是小月，没有三十"}}`，HTTP 状态 400。`message` 用中文，直接给用户看。
 
-`code`：`invalid_date`、`out_of_range`、`not_leap_month`、`invalid_ganzhi`、`invalid_jieqi`、`bad_request`。
+`code`：`invalid_date`、`out_of_range`、`not_leap_month`、`invalid_ganzhi`、`invalid_jieqi`、`bad_request`。地址不存在时返回 404 和 `not_found`。
 
 ## 黄金样本
 
