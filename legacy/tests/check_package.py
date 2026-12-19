@@ -22,6 +22,33 @@ sys.path.insert(0, str(LEGACY))
 import benchmark as bench
 
 
+def check_archive(exe, credentials):
+    from PyInstaller.archive.readers import CArchiveReader
+
+    values = [credentials["username"], credentials["password"], *credentials["codes"]]
+    needles = [s.encode(encoding) for s in values for encoding in ("utf-8", "utf-16le")]
+
+    def check(data):
+        if data and any(s in data for s in needles):
+            raise AssertionError("包内发现未保护的测试登录信息")
+
+    archive = CArchiveReader(str(exe))
+    pyz_name = next(k for k, v in archive.toc.items() if v[-1] == "z")
+    pyz = archive.open_embedded_archive(pyz_name)
+    banned = {"skyfield", "zhdate", "ephem", "unittest", "tests", "pytest", "test"}
+    if "qmdj_paipan" not in pyz.toc or banned.intersection(n.split(".")[0] for n in pyz.toc):
+        raise AssertionError("程序依赖与预期不符")
+    for name in pyz.toc:
+        check(pyz.extract(name, raw=True))
+    for name in archive.toc:
+        if name != pyz_name:
+            check(archive.extract(name))
+    for file in (exe.parent / "_internal").rglob("*"):
+        if file.is_file():
+            check(file.read_bytes())
+    print(exe.name, "依赖和明文检查通过")
+
+
 def clean_env(work):
     windows = os.environ["SystemRoot"]
     return dict(SystemRoot=windows, windir=windows, PATH=windows + "\\System32;" + windows,
@@ -68,7 +95,11 @@ def register(process, login, code):
         items, confirm = bench.controls(dialog, "OK")
         set_values(items, [value])
         bench.click(dialog, confirm)
-        time.sleep(.25)
+        deadline = time.monotonic() + 10
+        while win32gui.IsWindowVisible(dialog):
+            if time.monotonic() > deadline:
+                raise TimeoutError("注册输入没有提交")
+            time.sleep(.02)
 
 
 def check_board(handle):
@@ -145,6 +176,7 @@ def test_packages(output, credentials):
     bench.ui = comtypes.client.GetModule("UIAutomationCore.dll")
     bench.automation = comtypes.client.CreateObject(bench.ui.CUIAutomation, interface=bench.ui.IUIAutomation)
     for exe in (output / "SpaDigiX-single.exe", output / "SpaDigiX/SpaDigiX.exe"):
+        check_archive(exe, credentials)
         verify(exe, desktop, credentials)
         verify(exe, desktop, credentials, signup=True)
 
