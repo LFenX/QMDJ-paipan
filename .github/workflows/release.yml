@@ -1,0 +1,45 @@
+name: release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/client.yml
+    with:
+      release_tag: ${{ github.ref_name }}
+
+  publish:
+    needs: verify
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      attestations: write
+      artifact-metadata: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: windows-installer
+          path: dist
+      - name: 生成校验清单
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $name = "qmdj-setup-$version.exe"
+          $hash = (Get-FileHash -LiteralPath (Join-Path dist $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText('dist/SHA256SUMS', "$hash  $name`n", [Text.UTF8Encoding]::new($false))
+          "INSTALLER=dist/$name" >> $env:GITHUB_ENV
+      - name: 生成构建来源证明
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            ${{ env.INSTALLER }}
+            dist/SHA256SUMS
+      - name: 发布已验证的安装包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME $env:INSTALLER dist/SHA256SUMS --repo $env:GITHUB_REPOSITORY --verify-tag --generate-notes --title "奇门遁甲排盘 $env:GITHUB_REF_NAME"

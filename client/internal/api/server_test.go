@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
+	"github.com/LFenX/QMDJ-paipan/client/internal/update"
 )
 
 type memoryStore struct{ data []byte }
@@ -26,10 +27,12 @@ func (m *memoryStore) Clear() error { m.data = nil; return nil }
 func testServer(t *testing.T, base string, store account.Store) *Server {
 	t.Helper()
 	s := &Server{
+		updates:  update.New("dev", t.TempDir(), func() {}),
 		accounts: account.New(base, store), version: "0.1.0", host: "127.0.0.1:12345", token: rand.Text(),
 		now:    func() time.Time { return time.Date(2025, 8, 2, 0, 27, 0, 0, time.FixedZone("UTC+9", 9*3600)) },
 		assets: http.NotFoundHandler(),
 	}
+	t.Cleanup(s.updates.Close)
 	return s
 }
 
@@ -69,12 +72,30 @@ func expect(t *testing.T, w *httptest.ResponseRecorder, status int, code string)
 	return data
 }
 
+func TestUpdatesBeforeLogin(t *testing.T) {
+	s := testServer(t, "", &memoryStore{})
+	data := expect(t, send(s, "update", nil), 200, "")
+	if len(data) != 7 || data["state"] != "dev" || data["version"] != "" || data["done"] != float64(0) {
+		t.Fatal(data)
+	}
+	for _, action := range []string{"check", "download", "cancel", "apply", "notes"} {
+		path := "update/" + action
+		if got := expect(t, send(s, path, "{}"), 200, ""); got["state"] != "dev" {
+			t.Fatal(got)
+		}
+		expect(t, send(s, path, `{"url":"https://example.com"}`), 400, "bad_request")
+		expect(t, send(s, path, `null`), 400, "bad_request")
+		expect(t, send(s, path, nil), 404, "not_found")
+	}
+	expect(t, send(s, "update/unknown", "{}"), 404, "not_found")
+}
+
 func TestListener(t *testing.T) {
 	var previous string
 	for range 2 {
 		s, err := Start("1.2.3", account.New("", &memoryStore{}), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, "本机页面")
-		}))
+		}), update.New("dev", t.TempDir(), func() {}))
 		if err != nil {
 			t.Fatal(err)
 		}

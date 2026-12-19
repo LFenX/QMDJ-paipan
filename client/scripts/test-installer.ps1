@@ -62,11 +62,28 @@ try {
     [IO.File]::WriteAllText($account, 'fixture')
     Copy-Item -LiteralPath $payload -Destination $inputFile
     $old = New-QmdjTestInstaller '0.1.0'
+    [void][IO.Directory]::CreateDirectory($program)
+    $unrelated = Join-Path $program '其他文件.txt'
+    [IO.File]::WriteAllText($unrelated, 'fixture')
+    Invoke-QmdjTestPackage $old @('--silent') $false
+    if ((Test-Path -LiteralPath (Join-Path $program 'qmdj.exe')) -or [IO.File]::ReadAllText($unrelated) -ne 'fixture') {
+        throw '没有排盘程序时不应覆盖原有目录。'
+    }
+    Remove-Item -LiteralPath $unrelated
     foreach ($round in 1..2) {
         Invoke-QmdjTestPackage $old
         Assert-QmdjInstalled $program $hash
     }
-    Write-Host '首次安装和覆盖安装通过。'
+    $record = Join-Path $testRoot 'fixture-installed.json'
+    Remove-Item -LiteralPath $record
+    [IO.File]::WriteAllText((Join-Path $program 'qmdj.exe'), 'incomplete')
+    [IO.File]::WriteAllText($unrelated, 'fixture')
+    Invoke-QmdjTestPackage $old
+    Assert-QmdjInstalled $program $hash
+    if (-not (Test-Path -LiteralPath $record) -or [IO.File]::ReadAllText($unrelated) -ne 'fixture') {
+        throw '修复安装没有恢复登记或改动了原有文件。'
+    }
+    Write-Host '首次安装、覆盖、无登记修复和拒绝覆盖无关文件通过。'
 
     # 只有测试专用的小程序能在更新后自动打开，以免访问真实客户端。
     go -C $root build -tags setupfixture -trimpath -ldflags '-s -w -H windowsgui' -o $inputFile ./cmd/qmdj-setup/testdata/open.go
@@ -110,6 +127,30 @@ try {
         throw '进度或日志隐私校验失败。'
     }
     Write-Host '失败后重试、中文空格目录、实际进度和五份日志保留通过。'
+
+    # 用仅含测试发布源的低版本运行本机接口，真实走完安装包下载和启动路径。
+    go -C $root test -c -trimpath -ldflags '-s -w' -o $inputFile ./internal/api
+    if ($LASTEXITCODE -ne 0) { throw '测试客户端编译失败。' }
+    $lowHash = (Get-FileHash -LiteralPath $inputFile -Algorithm SHA256).Hash
+    $low = New-QmdjTestInstaller '0.1.9'
+    $sandbox = Join-Path $testRoot '自动更新'
+    $env:QMDJ_TEST_INSTALL_DIR = $sandbox
+    Invoke-QmdjTestPackage $low
+    $installed = Join-Path $sandbox 'qmdj.exe'
+    $started = Join-Path $sandbox 'opened.txt'
+    $bad = Join-Path $testRoot 'bad.fixture'
+    [IO.File]::WriteAllText($bad,'invalid')
+    $argsTest = @('-test.run=^TestInstalledUpdate$', '-test.timeout=40s')
+    Invoke-QmdjTestPackage $installed $argsTest
+    Assert-QmdjInstalled $sandbox $lowHash
+    if (Test-Path -LiteralPath $started) { throw '校验失败时不应运行。' }
+    if (Get-ChildItem -LiteralPath (Join-Path $profile 'updates') -File) { throw '未删除校验失败的安装包。' }
+    Remove-Item -LiteralPath $bad
+    Invoke-QmdjTestPackage $installed $argsTest
+    Assert-QmdjInstalled $sandbox $probeHash
+    if (-not (Test-Path -LiteralPath $started)) { throw '下载后没有打开新版本。' }
+    Invoke-QmdjUninstall $sandbox
+    Write-Host '坏包拒绝并删除、旧版再次启动、检查下载、重启更新、自动打开和保留用户数据通过。'
 }
 finally {
     $env:QMDJ_TEST_INSTALL_DIR = $previous

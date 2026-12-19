@@ -12,6 +12,7 @@ import (
 	"github.com/LFenX/QMDJ-paipan/client"
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
 	"github.com/LFenX/QMDJ-paipan/client/internal/api"
+	"github.com/LFenX/QMDJ-paipan/client/internal/update"
 	"github.com/LFenX/QMDJ-paipan/client/internal/webwindow"
 )
 
@@ -23,6 +24,13 @@ var (
 const title = "奇门遁甲排盘"
 
 func main() {
+	// 转发地址也包含正式域名，只在二进制里搜索域名无法证明账号服务配置正确。
+	if len(os.Args) == 2 && os.Args[1] == "--verify-release" {
+		if accountURL != "https://qmdj-auth.lfen.ink" {
+			os.Exit(1)
+		}
+		return
+	}
 	// WebView2 的默认诊断输出可能带有本机路径。
 	log.SetOutput(io.Discard)
 	if err := webwindow.SingleInstance(run); err != nil {
@@ -43,10 +51,13 @@ func run() error {
 		return errors.New("无法创建客户端数据目录")
 	}
 	accounts := account.New(accountURL, account.ProtectedFile(filepath.Join(dir, "account.dat")))
-	s, err := api.Start(version, accounts, client.Assets())
+	updates := update.New(version, filepath.Join(dir, "updates"), webwindow.RequestClose)
+	defer updates.Close()
+	s, err := api.Start(version, accounts, client.Assets(), updates)
 	if err != nil {
 		return errors.New("无法启动本机接口，请重新打开程序")
 	}
 	defer s.Close()
-	return webwindow.Run(title, s.StartURL(), dir)
+	updates.Run()
+	return webwindow.Run(title, s.StartURL(), dir, updates.Focus)
 }

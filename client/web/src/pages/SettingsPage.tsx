@@ -6,6 +6,7 @@ import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
 import type { Account, AppInfo } from '../api/types'
 import { Glyph } from '../components/Glyph'
+import { UpdateSettings, type Updates } from '../components/Update'
 import { STRINGS } from '../strings'
 import type { Theme } from '../theme'
 import { resolveAccountErrorTarget } from './authErrors'
@@ -18,6 +19,7 @@ type PasswordFieldErrors = {
 }
 
 export interface SettingsPageProps {
+  updates?: Updates
   api: ApiClient
   appInfo: AppInfo | null
   account: Account
@@ -28,6 +30,7 @@ export interface SettingsPageProps {
 }
 
 export function SettingsPage({
+  updates,
   api,
   appInfo,
   account,
@@ -379,6 +382,7 @@ export function SettingsPage({
         </div>
       </div>
 
+      <UpdateSettings updates={updates} version={appInfo?.version} />
       <div className="qm-settings-section">
         <h2 className="qm-settings-section-title">{STRINGS.settingsSecAbout}</h2>
         <div className="qm-card qm-settings-card">
@@ -387,14 +391,6 @@ export function SettingsPage({
               <strong>{STRINGS.settingsAppNameLabel}</strong>
             </div>
             <span className="qm-setting-value">{STRINGS.settingsAppFullName}</span>
-          </div>
-          <div className="qm-setting-row">
-            <div className="qm-setting-copy">
-              <strong>{STRINGS.settingsVersionLabel}</strong>
-            </div>
-            <span className="qm-setting-value qm-mono">
-              {appInfo?.version ? `v${appInfo.version}` : '-'}
-            </span>
           </div>
           {appInfo && (
             <div className="qm-setting-row">

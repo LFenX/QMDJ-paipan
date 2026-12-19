@@ -1,3 +1,14 @@
+export type UpdateAction = 'check' | 'download' | 'cancel' | 'apply' | 'notes'
+export type Update = {
+  state: 'dev' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'applying' | 'error'
+  during: '' | 'check' | 'download' | 'apply'
+  message: string
+  current: string
+  version: string
+  size: number
+  done: number
+}
+
 export type ApiErrorCode =
   | 'bad_token'
   | 'sign_in_required'

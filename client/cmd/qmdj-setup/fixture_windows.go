@@ -17,11 +17,21 @@ var fixtureID, launchHash string
 func environment() (config, error) {
 	exe, err := os.Executable()
 	root := filepath.Dir(exe)
+	fromUpdate := filepath.Base(root) == "updates" && filepath.Base(filepath.Dir(root)) == appFolder
+	if fromUpdate {
+		root = filepath.Dir(filepath.Dir(root))
+	}
 	if err != nil || fixtureID == "" || !strings.EqualFold(filepath.Base(root), "setup-test-"+fixtureID) {
 		return config{}, errors.New("安装测试目录不匹配")
 	}
 	c := config{local: root, appClass: "LFenX.QMDJ.Test-" + fixtureID, setupClass: "LFenX.QMDJ.InstallerTest-" + fixtureID, wizardTitle: "安装测试 - " + fixtureID}
 	c.initial = filepath.Join(root, "Programs", appFolder)
+	if fromUpdate {
+		if len(os.Args) != 2 || os.Args[1] != "--update" || launchHash == "" {
+			return c, errors.New("测试更新参数不匹配")
+		}
+		c.headless = true
+	}
 	if selected := os.Getenv("QMDJ_TEST_INSTALL_DIR"); selected != "" {
 		if err = c.allowInstall(selected); err != nil {
 			return c, err

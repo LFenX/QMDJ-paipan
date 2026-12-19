@@ -34,7 +34,7 @@ func (dialog *Dialog) Show(profile string) error {
 	if v, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString(""); err != nil || v == "" {
 		return noWebView
 	}
-	return nativeWindow(dialog.Title, "", profile, "", dialog)
+	return nativeWindow(dialog.Title, "", profile, "", dialog, nil)
 }
 
 func CloseClient(class string, timeout time.Duration) error {

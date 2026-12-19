@@ -17,6 +17,8 @@ import type {
   SendCodeRequest,
   SendCodeResponse,
   SolarInput,
+  Update,
+  UpdateAction,
   UpdatePasswordRequest,
 } from './types'
 
@@ -118,6 +120,14 @@ export class ApiClient {
 
   getApp(signal?: AbortSignal): Promise<AppInfo> {
     return this.request<AppInfo>('/app', { signal })
+  }
+
+  getUpdate(signal?: AbortSignal): Promise<Update> {
+    return this.request<Update>('/update', { signal })
+  }
+
+  update(action: UpdateAction, signal?: AbortSignal): Promise<Update> {
+    return this.request<Update>(`/update/${action}`, { method: 'POST', body: '{}', signal })
   }
 
   getAccount(signal?: AbortSignal): Promise<Account> {

@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -15,6 +20,15 @@ jobs:
         working-directory: client
     steps:
       - uses: actions/checkout@v4
+      - name: 核对版本号
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $version = (Get-Content web/package.json -Raw | ConvertFrom-Json).version
+          if ($version -cnotmatch '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') { throw '版本号格式错误。' }
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne "v$version") { throw '标签和客户端版本不一致。' }
+          "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-go@v5
         with:
           go-version-file: client/go.mod
@@ -37,6 +51,22 @@ jobs:
       - run: pnpm run build
         working-directory: client/web
       - run: go test -count=1 -tags webui ./...
+      - name: 构建并隔离验证安装和更新
+        env:
+          QMDJ_RUNNER: ${{ runner.environment }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $compiler = .\scripts\ci-inno.ps1
+          .\scripts\build-installer.ps1 -Version $env:VERSION -AccountURL 'https://qmdj-auth.lfen.ink' -CompilerPath $compiler
+          .\scripts\verify-release.ps1 -Version $env:VERSION
+          .\scripts\test-installer.ps1 -CompilerPath $compiler
+      - uses: actions/upload-artifact@v7
+        if: inputs.release_tag != ''
+        with:
+          name: windows-installer
+          path: client/build/qmdj-setup-${{ steps.version.outputs.version }}.exe
+          if-no-files-found: error
+          retention-days: 1
 
   auth-worker:
     runs-on: ubuntu-latest

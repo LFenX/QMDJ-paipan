@@ -21,7 +21,7 @@ node .\cloud\auth-worker\dev\server.ts
 第二个构建并运行联调版。
 
 ```powershell
-.\client\scripts\build.ps1 -Version 0.1.0-local -AccountURL http://127.0.0.1:8787
+.\client\scripts\build.ps1 -Version 0.2.0-local -AccountURL http://127.0.0.1:8787
 .\client\build\qmdj.exe
 ```
 
@@ -54,6 +54,16 @@ node .\cloud\auth-worker\dev\server.ts
 [安装窗口截图](screenshots/client-006/)覆盖全部八个画面，每个画面都有 100% 和 150% 缩放下的深浅两种配色。截图用模拟路径与版本展示更新前后的状态。
 
 简体中文翻译取自 [lg-monitor](https://github.com/LFenX/lg-monitor/blob/main/scripts/ChineseSimplified.isl)，按本机编译器的消息表调整并保留作者署名。体积、启动和内存对比见[实测记录](BENCHMARK.md)。
+
+## 版本与更新
+
+0.1.0 用户需手动安装一次 0.2.0。之后打开客户端会自动检查正式版，每 20 分钟再查一次。离上次检查超过 10 分钟，回到窗口时也会检查。可在“设置”里的“版本与更新”手动检查或打开更新说明。开发版和本机联调版不检查更新。
+
+发现新版后，登录页和排盘页会显示“下载更新”。下载可以取消。安装包优先通过项目的 Worker 下载，连接失败时改用 GitHub。校验清单始终从本项目的 GitHub Release 获取。校验失败会删除文件，原版本可以继续使用。准备好后点“重启并更新”，程序才会关闭。若此时发现更新的版本，下载最新的安装包后需要再次确认重启。[查看各状态截图](screenshots/client-007/)。
+
+安装包保存在 `%LOCALAPPDATA%\QMDJ-paipan\updates`，下次启动时清理。安装脚本的隔离测试还会用只能在测试二进制中访问的本机发布源，验证坏包不会运行，旧版可以再次启动，并下载、校验、更新和自动打开新版测试程序。丢失卸载登记时，默认目录中有普通文件 `qmdj.exe` 才能原地修复。
+
+普通 PR 和正式版共用[客户端检查](../.github/workflows/client.yml)，用固定版本和校验值的 Inno Setup 构建，并核验正式账号地址、版本、安装与更新。[发布流程](../.github/workflows/release.yml)只接受与前端版本一致的正式版标签。所有检查通过后，工作流生成 `SHA256SUMS` 和构建来源证明，再发布同一份安装包。
 
 ## 图标
 

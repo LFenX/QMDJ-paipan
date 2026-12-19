@@ -18,6 +18,7 @@ function createMockClient(options?: {
   configured?: boolean
   badToken?: boolean
   rememberResult?: boolean
+  updateAvailable?: boolean
 }) {
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input)
@@ -28,6 +29,17 @@ function createMockClient(options?: {
       return jsonResponse({
         version: '0.1.0',
         account_service_configured: options?.configured ?? true,
+      })
+    }
+    if (url === '/api/update') {
+      return jsonResponse({
+        current: '0.1.0',
+        state: options?.updateAvailable ? 'available' : 'none',
+        version: options?.updateAvailable ? '0.2.0' : '',
+        during: '',
+        message: '',
+        size: 0,
+        done: 0,
       })
     }
     if (url === '/api/account') {
@@ -78,6 +90,20 @@ function createMockClient(options?: {
 }
 
 describe('App shell & auth integration', () => {
+  it.each([true, false])('shows a single update card before the form, signed in %s', async (signedIn) => {
+    const client = createMockClient({ signedIn, updateAvailable: true })
+    const { container } = render(<App token="" client={client} />)
+    const card = await screen.findByRole('complementary', { name: STRINGS.updatesTitle })
+    expect(within(card).getByRole('button', { name: STRINGS.updatesDownload })).toBeInTheDocument()
+    const form = container.querySelector('form')!
+    expect(card.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    if (signedIn) {
+      await userEvent.setup().click(screen.getByRole('button', { name: STRINGS.navSettings }))
+      expect(screen.queryByRole('complementary')).toBeNull()
+      expect(screen.getByRole('heading', { name: STRINGS.updatesTitle })).toBeInTheDocument()
+    }
+  })
+
   it('loads signed-in state, renders top bar, and toggles dark/light theme', async () => {
     const user = userEvent.setup()
     const client = createMockClient({ signedIn: true })

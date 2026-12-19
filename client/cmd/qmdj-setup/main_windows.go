@@ -26,7 +26,7 @@ var version = "dev"
 
 type config struct {
 	local, initial, appClass, setupClass, wizardTitle string
-	fallback                                          bool
+	fallback, headless                                bool
 }
 type state struct {
 	Screen    string `json:"screen"`
@@ -50,6 +50,9 @@ type installer struct {
 }
 
 func newInstaller(c config, opt options) *installer {
+	if c.headless {
+		opt.silent = true
+	}
 	found := c.installed()
 	home := screen(found, version)
 	i := &installer{config: c, opt: opt, found: found, home: home, state: state{Version: version, Dir: c.initial, Screen: home}}
