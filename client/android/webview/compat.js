@@ -30,6 +30,14 @@ if (!Array.prototype.flatMap) {
   })
 }
 ;(function () {
+  // 网格也认识 gap，CSS.supports 不能判断它在弹性布局里是否生效。
+  var probe = document.createElement('div')
+  probe.style.cssText = 'position:absolute;display:flex;flex-direction:column;row-gap:1px'
+  probe.append(document.createElement('div'), document.createElement('div'))
+  document.documentElement.appendChild(probe)
+  if (!probe.offsetHeight) document.documentElement.classList.add('qm-no-flex-gap')
+  probe.remove()
+
   if (!CSS.supports('width', '1cqw')) {
     // 保持和电脑版 --edge、--col 相同的宽高关系。
     function measure() {
