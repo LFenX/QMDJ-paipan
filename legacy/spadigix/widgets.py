@@ -1,7 +1,8 @@
+from functools import lru_cache
 from pathlib import Path
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtGui import QFont, QIcon, QPixmap
 from PyQt6.QtWidgets import QHBoxLayout, QMessageBox, QPushButton
 
 import styles
@@ -11,8 +12,19 @@ CENTER = Qt.AlignmentFlag.AlignCenter
 IMAGES = Path(__file__).resolve().parent / "资源图片"
 
 
+@lru_cache(maxsize=None)
 def icon(name):
-    return QIcon(str(IMAGES / name))
+    path = IMAGES / name
+    if path.is_file():
+        return QIcon(str(path))
+    result = QIcon()
+    for image in IMAGES.glob(name + "-*.png"):
+        pixmap = QPixmap(str(image))
+        # 非正方形图标若没标缩放比，Qt 会挑大一档再缩小，边缘就变糊。
+        if "-dpr" in image.stem:
+            pixmap.setDevicePixelRatio(int(image.stem.split("-dpr")[-1]) / 100)
+        result.addPixmap(pixmap)
+    return result
 
 
 def message(text, *, critical=False, image="JGT.png"):
