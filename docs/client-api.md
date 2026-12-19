@@ -55,6 +55,38 @@
 
 验证码 6 位数字。密码 8 到 128 个字符。
 
+## 更新
+
+不需要账号登录，登录页也能更新。`GET /api/update` → 更新状态，下面记作 `Update`：
+
+```json
+{"state": "downloading", "during": "", "message": "", "current": "0.2.0", "version": "0.2.1", "size": 9000000, "done": 4500000}
+```
+
+| state | 含义 | 可做的操作 |
+|---|---|---|
+| `dev` | 开发版本，不检查更新 | 无 |
+| `idle` | 还没检查过 | `check` |
+| `checking` | 正在检查 | 无 |
+| `none` | 已是最新 | `check` |
+| `available` | 有新版本 | `check` `download` |
+| `downloading` | 正在下载，含校验 | `cancel` |
+| `ready` | 已下载并校验通过 | `check` `apply` |
+| `applying` | 正在启动安装程序，窗口即将关闭 | 无 |
+| `error` | 失败，`during` 为 `check`、`download` 或 `apply`，`message` 是可直接显示的中文 | `check`，后两种还可 `download` |
+
+`version` 没有新版本时为空串。`size` 和 `done` 是字节数，`size` 为 0 表示大小未知，这时不显示百分比。
+
+| 接口 | 作用 |
+|---|---|
+| `POST /api/update/check` | 立即检查 |
+| `POST /api/update/download` | 开始下载 |
+| `POST /api/update/cancel` | 取消下载，回到 `available` |
+| `POST /api/update/apply` | 关闭程序并安装 |
+| `POST /api/update/notes` | 用系统浏览器打开该版本的发布页 |
+
+请求都是空对象，立刻返回当前的 `Update`，不等操作完成。当前状态不支持的操作不报错，原样返回状态，所以重复点击没有副作用。前端平时每分钟读一次，`checking`、`downloading`、`applying` 时每半秒读一次。检查失败只在设置页显示，不弹卡片。`apply` 后连不上本机接口属于正常情况，页面保持“正在更新”。
+
 ## 历法
 
 `GET /api/calendar/lunar-year?year=2025` → 供农历下拉使用：
