@@ -58,6 +58,16 @@ function createMockClient(options?: {
         last_email: body.email,
       })
     }
+    if (url === '/api/account/logout' && init?.method === 'POST') {
+      return jsonResponse({
+        signed_in: false,
+        email: '',
+        has_password: false,
+        remember: false,
+        offline: false,
+        last_email: 'demo@example.com',
+      })
+    }
     if (url === '/api/paipan/solar') {
       return jsonResponse({ error: { code: 'sign_in_required', message: '请先登录' } }, 403)
     }
@@ -155,5 +165,29 @@ describe('App shell & auth integration', () => {
       expect(screen.getByRole('heading', { name: STRINGS.tokenErrorTitle })).toBeInTheDocument()
     })
     expect(screen.queryByRole('banner')).not.toBeInTheDocument()
+  })
+
+  it('navigates to SettingsPage from top bar, toggles theme, and logs out back to LoginPage', async () => {
+    const user = userEvent.setup()
+    const client = createMockClient({ signedIn: true })
+
+    render(<App token="dev-token" client={client} />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: STRINGS.paipanPageTitle })).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: STRINGS.navSettings }))
+    expect(screen.getByRole('heading', { name: STRINGS.settingsPageTitle })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: STRINGS.themeDarkLabel }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(document.cookie).toContain('qmdj-theme=dark')
+
+    await user.click(screen.getByRole('button', { name: STRINGS.settingsLogoutBtn }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: STRINGS.authPageTitle })).toBeInTheDocument()
+    })
+    expect(screen.getByLabelText(STRINGS.authEmailLabel)).toHaveValue('demo@example.com')
   })
 })

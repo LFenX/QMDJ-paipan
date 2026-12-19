@@ -276,6 +276,11 @@ select.qm-input {
   min-width: 0;
 }
 
+.qm-note[data-tone='up'] {
+  background: var(--up-soft);
+  color: var(--up-ink);
+}
+
 .qm-note[data-tone='down'] {
   background: var(--down-soft);
   color: var(--down-ink);
