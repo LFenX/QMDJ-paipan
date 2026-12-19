@@ -32,7 +32,7 @@ function spot(layer, p, i = 0, lines = 1) {
  */
 function boardBody(c, { show = [], fresh = '', kind = '', order = {}, tags = [], note = '', hot = [], look = () => '', fly: from = () => null }) {
   const on = (layer) => show.includes(layer)
-  const cls = (layer) => (fresh === layer ? `t ${kind}` : fresh ? 't old' : 't')
+  const cls = (layer) => (fresh === layer ? `t ${kind}` : fresh ? 't old' : `t l-${layer}`)
   const put = (layer, p, value, base = cls(layer), i = 0, lines = 1) => {
     const [x, y, anchor] = spot(layer, p, i, lines)
     const item = text(x, y, value, look(layer, p, i) || base, anchor)
@@ -49,7 +49,7 @@ function boardBody(c, { show = [], fresh = '', kind = '', order = {}, tags = [],
       out += `<rect x="${x + i * w}" y="${y}" width="${w}" height="20" class="strip ${tag}"/>` +
         text(x + (i + 0.5) * w, y + 14.5, TAGS[tag], `tag ${tag}`, 'middle')
     })
-    if (hot.includes(p)) out += `<rect x="${x + 2.5}" y="${y + 2.5}" width="${W - 5}" height="${H - 5}" class="hot"/>`
+    if (hot.includes(p)) out += `<rect x="${x + 2.5}" y="${y + 2.5}" width="${W - 5}" height="${H - 5}" rx="3" class="hot"/>`
     if (on('gods') && c.gods[p]) out += put('gods', p, c.gods[p])
     if (on('stars') && c.stars[p]) out += put('stars', p, c.stars[p])
     if (order[p]) out += badge(x + W / 2, y + 36, order[p], kind)

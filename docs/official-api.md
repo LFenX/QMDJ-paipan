@@ -41,7 +41,7 @@ print(json.load(urllib.request.urlopen(request))["dingju"]["ju_name"])   # 阴�
 ## 请求
 
 - 带 `Authorization: Bearer <密钥>`。不接受把密钥写在网址里，这样的请求回 `invalid_api_key`，避免密钥留在各处日志里。
-- 不用密钥的只有 `/`、`/health`、`/openapi.json`、`/v1/fields`、`/v1/rules`。
+- 不用密钥的只有 `/`、`/guide`、`/health`、`/openapi.json`、`/v1/fields`、`/v1/rules`。
 - 一次 `batch` 或 `range` 算一次调用，上限仍是 1000 个。
 - 每次计算的返回都带 `X-RateLimit-Limit`、`X-RateLimit-Remaining`、`X-RateLimit-Reset`（还有几秒恢复）。
 
@@ -96,7 +96,7 @@ qmdj-api.exe --listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account h
 - 计算并发上限 8，单个密钥最多 2。客户端断开时停止计算。
 - CORS：`Access-Control-Allow-Origin: *`，允许 `Authorization` 和 `Content-Type`，暴露 `X-RateLimit-*` 与 `Retry-After`。
 - 日志写标准输出，每行只有时间、接口、状态码、耗时和密钥编号。**不记录密钥、参数、来源地址。**
-- `/` 返回 `client/cmd/qmdj-api/site/index.html`（编译进程序，由总控编写）。`/openapi.json` 的 `servers` 用 `--origin`，并声明 Bearer 鉴权。
+- `/` 返回 `client/cmd/qmdj-api/site/index.html`（编译进程序，由总控编写），`/guide` 返回同一目录的 `guide.html`（排盘规则图解，由 `docs/guide/build.mjs` 生成），两个页面响应头相同。`/openapi.json` 的 `servers` 用 `--origin`，并声明 Bearer 鉴权。
 - 收到停止信号后 5 秒内处理完正在进行的请求再退出。
 
 ### 客户端本机接口

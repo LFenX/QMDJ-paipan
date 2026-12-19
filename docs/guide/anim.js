@@ -258,12 +258,15 @@ function framesWalk(c) {
 
 function framesDoors(c) {
   const palaces = Array.from({ length: 8 }, (_, i) => turn(c.zhishi, i))
-  return dropIn(c, {
+  const frames = dropIn(c, {
     layer: 'doors', title: `八门，从值使门${c.door}开始接着数`, items: palaces.map((p) => c.doors[p]), palaces, kind: 'zhuan',
     show: LAYERS, tags: ['zhishi'], note: spin(true), start: c.zhishi,
     first: `值使门${c.door}放在值使宫${PALACE[c.zhishi]}。阳遁阴遁都一样，沿外圈<b>顺时针</b>放。`,
-    each: (door, i) => `${door}门放<b>${PALACE[palaces[i]]}</b>${i ? '' : '，旁边标“（使）”'}${i === 7 ? '。整张盘排好了' : ''}。`,
+    each: (door, i) => `${door}门放<b>${PALACE[palaces[i]]}</b>${i ? '' : '，旁边标“（使）”'}。`,
   })
+  frames.push(frame(`整张盘排好了：<b>${juName(c)}${c.hour}时</b>。`,
+    withStrip(strip('八门都排完了', palaces.map((p) => c.doors[p]), { done: 8, kind: 'zhuan' }), boardBody(c, { show: LAYERS }))))
+  return frames
 }
 
 /** The minute before a term and the minute it begins: same day, same 时辰, two charts. */

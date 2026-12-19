@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { packedYears, pages, render } from './build.mjs'
+import { OUTPUTS, packedYears, pages, render } from './build.mjs'
 
 const require = createRequire(import.meta.url)
 const E = require('./engine.js')
@@ -174,14 +174,14 @@ test('a chart type is written 离九局, never with a digit', () => {
 })
 
 test('every part says itself in one sentence and every link leads somewhere', () => {
-  const parts = pages.flatMap((page) => [page, ...(page.parts ?? [])])
-  const ids = parts.map((part) => part.id)
+  const html = render()
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])
   assert.equal(new Set(ids).size, ids.length)
-  assert.equal(parts.filter((part) => part.n).length, STEPS.length)
-  for (const part of parts) assert.ok(part.one.endsWith('。') && part.one.match(/。/g).length <= 2, part.id)
-  for (const [, id] of render().matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(id), id)
+  assert.equal(pages.filter((page) => page.n).length, STEPS.length)
+  for (const page of pages) assert.ok(page.one.endsWith('。') && page.one.match(/。/g).length <= 2, page.id)
+  for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(id), id)
 })
 
-test('the published page is up to date', () => {
-  assert.equal(read('docs/排盘规则图解.html'), render())
+test('the published pages are up to date', () => {
+  for (const path of OUTPUTS) assert.equal(read(path), render(), path)
 })

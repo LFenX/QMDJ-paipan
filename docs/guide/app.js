@@ -1,36 +1,36 @@
-// One page at a time, with a table of contents that follows the reading position.
-// Without scripts, and on paper, all pages follow one another.
+// One page at a time, and one view of it at a time. Without scripts, and on paper, everything follows one another.
 {
   const html = document.documentElement
   const pages = [...document.querySelectorAll('.page')]
   const menu = document.getElementById('menu')
   const toggle = document.getElementById('toggle')
-  const links = [...menu.querySelectorAll('a')]
-  let page = pages[0]
+  const title = document.title
+  let page = null
   const open = (on) => { menu.classList.toggle('open', on); toggle.setAttribute('aria-expanded', on) }
-  const mark = () => {
-    const part = [...page.querySelectorAll('.part')].filter((p) => p.getBoundingClientRect().top < 140).at(-1)
-    const atEnd = scrollY > 0 && scrollY + innerHeight >= html.scrollHeight - 2
-    const id = ((atEnd && [...page.querySelectorAll('.part')].at(-1)) || part || page).id
-    links.forEach((a) => {
-      const now = a.hash === `#${id}`
-      if (now && !a.hasAttribute('aria-current')) a.scrollIntoView({ block: 'nearest' })
-      a.toggleAttribute('aria-current', now)
-      a.classList.toggle('within', !now && [`#${page.id}`, `#${page.dataset.group}`].includes(a.hash))
-    })
-  }
+  const current = (links, hash) => links.forEach((a) => {
+    const now = a.hash === hash && a.pathname === location.pathname
+    if (now) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  })
   const show = (id, focus) => {
-    const target = document.getElementById(id)?.closest('.page, .part') ?? pages[0]
-    page = target.closest('.page')
+    const target = document.getElementById(id)
+    const before = page
+    page = target?.closest('.page') ?? pages[0]
     pages.forEach((p) => p.classList.toggle('on', p === page))
+    const panes = [...page.querySelectorAll('.pane')]
+    const pane = target?.closest('.pane') ?? panes[0]
+    panes.forEach((p) => p.classList.toggle('on', p === pane))
+    current(page.querySelectorAll('.views a'), pane === panes[0] ? `#${page.id}` : `#${pane.id}`)
+    const links = [...menu.querySelectorAll('a')]
+    current(links, `#${page.id}`)
+    links.find((a) => a.hasAttribute('aria-current'))?.scrollIntoView({ block: 'nearest' })
+    document.title = page === pages[0] ? title : `${page.dataset.title} · ${title}`
     open(false)
-    if (target === page) scrollTo(0, 0)
-    else target.scrollIntoView()
-    if (focus) target.querySelector('h1, h2').focus({ preventScroll: true })
-    mark()
+    if (page === before) return
+    scrollTo(0, 0)
+    if (focus) page.querySelector('h1').focus({ preventScroll: true })
   }
   toggle.addEventListener('click', () => open(!menu.classList.contains('open')))
-  addEventListener('scroll', mark, { passive: true })
   document.addEventListener('click', (event) => {
     const link = event.target.closest('a[href^="#"]')
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -39,6 +39,28 @@
     show(link.hash.slice(1), true)
   })
   addEventListener('popstate', () => show(location.hash.slice(1), true))
+
+  // The new words of a step: pick one to read it.
+  document.querySelectorAll('.terms').forEach((box) => box.addEventListener('click', (event) => {
+    const chosen = event.target.closest('[data-term]')
+    if (!chosen) return
+    box.querySelectorAll('[data-term]').forEach((b) => b.setAttribute('aria-pressed', b === chosen))
+    box.querySelectorAll('.words > div').forEach((d, i) => d.classList.toggle('on', i === Number(chosen.dataset.term)))
+  }))
+
+  // One special case open at a time; all of them on paper.
+  const cases = [...document.querySelectorAll('.case')]
+  const shot = (c) => c.closest('.cases').querySelectorAll('.player')[[...c.parentNode.children].indexOf(c)].classList.toggle('shown', c.open)
+  const rest = (chosen) => cases.filter((c) => c !== chosen && c.parentNode === chosen.parentNode)
+  cases.forEach((c) => {
+    c.open = c === c.parentNode.querySelector('.case')
+    c.addEventListener('toggle', () => shot(c))
+    shot(c)
+    c.querySelector('summary').addEventListener('click', () => { if (!c.open) rest(c).forEach((other) => { other.open = false }) })
+  })
+  let kept = []
+  addEventListener('beforeprint', () => { kept = cases.filter((c) => c.open); cases.forEach((c) => { c.open = true }) })
+  addEventListener('afterprint', () => cases.forEach((c) => { c.open = kept.includes(c) }))
 
   const theme = document.getElementById('theme')
   const name = () => { theme.textContent = html.dataset.theme === 'dark' ? '浅色' : '深色'; theme.title = `切换到${theme.textContent}` }
