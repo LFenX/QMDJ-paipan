@@ -1,0 +1,14 @@
+name = "qmdj-auth"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+[vars]
+DEV_MODE = "false"
+
+# 实际发件人与 D1 绑定只写入忽略提交的 wrangler.local.toml。
+# MAIL_FROM = "温氏奇门遁甲排盘 <noreply@example.com>"
+
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "qmdj-auth"
+# database_id = ""
