@@ -1,5 +1,3 @@
-import os
-
 from PyQt6.QtGui import QBrush, QFont, QPalette, QPixmap
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
@@ -7,6 +5,7 @@ from PyQt6.QtWidgets import (
 )
 
 import styles
+from builtin_auth import Access
 from legacy_settings import ACCOUNT, SAVED, Settings, SettingsError
 from widgets import CENTER, IMAGES, TITLE, decorate_field, icon, icon_button, message, on_click
 
@@ -50,8 +49,7 @@ class LoginDialog(QDialog):
     def __init__(self, settings=None):
         super().__init__()
         self._build_form()
-        self.register_codes = set(filter(None, os.environ.get("QMDJ_LEGACY_CODES", "").split(",")))
-        self.original = (os.environ.get("QMDJ_LEGACY_USER") or None, os.environ.get("QMDJ_LEGACY_PASSWORD") or None)
+        self.access = Access()
         self.settings = settings if settings is not None else Settings.current()
         self.account = self.settings.read_pair(ACCOUNT)
         # 即使暂时不自动填充，旧文件里的明文仍要迁移。
@@ -120,7 +118,7 @@ class LoginDialog(QDialog):
 
     def login(self):
         pair = self.username_input.text(), self.password_input.text()
-        if pair not in (self.original, self.account):
+        if pair != self.account and not self.access.accepts(pair):
             self.login_status_label.setText("用户名或密码不正确")
             return
         remember = self.remember_password_checkbox.isChecked()
@@ -135,7 +133,8 @@ class LoginDialog(QDialog):
 
     def register(self):
         code, ok = QInputDialog.getText(self, "注册", "请输入注册代码:")
-        if not ok or code not in self.register_codes:
+        candidate = self.access.find_code(code) if ok else None
+        if candidate is None:
             self.login_status_label.setText("未输入注册代码或注册代码错误")
             return
         username, ok1 = QInputDialog.getText(self, "注册", "请输入新用户名:")
@@ -150,7 +149,7 @@ class LoginDialog(QDialog):
             return
         self.account = username, password
         self.update_credentials(username, password)
-        self.register_codes.remove(code)
+        self.access.codes.remove(candidate)
         self.login_status_label.setText("注册成功")
 
     def update_credentials(self, username, password):

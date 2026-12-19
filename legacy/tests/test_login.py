@@ -43,7 +43,7 @@ class LoginTests(unittest.TestCase):
         with patch.object(QInputDialog, "getText", side_effect=replies):
             self.click(first, "注册")
         self.assertTrue(first.account == self.pair)
-        self.assertFalse(self.code in first.register_codes)
+        self.assertFalse(self.code in first.access.codes)
         eye = first.password_input.findChildren(QPushButton)[-1]
         for mode in (QLineEdit.EchoMode.Normal, QLineEdit.EchoMode.Password):
             eye.click()
@@ -76,7 +76,7 @@ class LoginTests(unittest.TestCase):
               patch("login.message") as warning):
             self.click(dialog, "注册")
         self.assertIn("无法加密", warning.call_args.args[0])
-        self.assertTrue(self.code in dialog.register_codes)
+        self.assertTrue(self.code in dialog.access.codes)
         self.assertIsNone(dialog.account)
         self.assertFalse((dialog.settings.folder / settings.ACCOUNT).exists())
 
