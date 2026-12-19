@@ -177,18 +177,21 @@ describe('ui-007 Activation page, Settings license card, and non-owner guards', 
     for (const [raw, expectedMsg] of errorCases) {
       await user.clear(input)
       await user.type(input, raw)
-      // Verify auto uppercase + hyphen formatting
-      expect((input as HTMLInputElement).value.startsWith('QMDJ-')).toBe(true)
+      // Value stays raw during typing (no per-keystroke prefix rewriting) and formats on submit.
+      expect(input).toHaveValue(raw)
       await user.click(submit)
       const errNode = await screen.findByRole('alert')
       expect(errNode).toHaveTextContent(expectedMsg)
+      expect((input as HTMLInputElement).value.startsWith('QMDJ-')).toBe(true)
       expect(input).toHaveAttribute('aria-invalid', 'true')
       expect(input).toHaveAttribute('aria-describedby', errNode.id)
     }
 
-    // Valid pasted key (without prefix, lowercase) formats cleanly and unlocks PaipanPage
+    // Valid pasted key (without prefix, lowercase) formats immediately on paste and unlocks PaipanPage
     await user.clear(input)
-    fireEvent.change(input, { target: { value: 'valid23456789abcdefg' } })
+    fireEvent.paste(input, {
+      clipboardData: { getData: () => 'valid23456789abcdefg' },
+    })
     expect(input).toHaveValue('QMDJ-VALID-23456-789AB-CDEFG')
     await user.click(submit)
 

@@ -7,6 +7,7 @@ import type { ApiClient } from '../api/client'
 import type { Account, AppInfo, License } from '../api/types'
 import { Avatar, AvatarPicker } from '../components/Avatar'
 import { Glyph } from '../components/Glyph'
+import { LicenseKeyInput } from '../components/LicenseKeyInput'
 import { UpdateSettings, type Updates } from '../components/Update'
 import {
   formatBeijingDateTime,
@@ -497,23 +498,14 @@ export function SettingsPage({
                 <p className="qm-license-replace-hint">{STRINGS.settingsLicenseReplaceHint}</p>
                 <div className="qm-auth-field qm-license-field">
                   <label htmlFor="qm-settings-license-key">{STRINGS.licenseKeyLabel}</label>
-                  <input
+                  <LicenseKeyInput
                     id="qm-settings-license-key"
-                    type="text"
-                    className={
-                      keyError ? 'qm-input qm-license-key-input is-invalid' : 'qm-input qm-license-key-input'
-                    }
-                    placeholder={STRINGS.licenseKeyPlaceholder}
-                    autoComplete="off"
-                    autoCapitalize="characters"
-                    spellCheck={false}
-                    maxLength={32}
                     value={newKeyInput}
                     disabled={activatingKey}
-                    aria-invalid={keyError ? 'true' : undefined}
-                    aria-describedby={keyError ? 'qm-settings-license-key-err' : undefined}
-                    onChange={(e) => {
-                      setNewKeyInput(formatLicenseKey(e.target.value))
+                    invalid={Boolean(keyError)}
+                    errorId="qm-settings-license-key-err"
+                    onChange={(next) => {
+                      setNewKeyInput(next)
                       if (keyError) setKeyError('')
                     }}
                   />
