@@ -1,0 +1,6 @@
+PyInstaller==6.10.0
+pyinstaller-hooks-contrib==2024.8
+PyQt6==6.6.1
+PyQt6-Qt6==6.6.1
+PyQt6-sip==13.6.0
+pywin32==307

@@ -146,3 +146,103 @@ try {
     $env:QT_SCALE_FACTOR = $previousScale
 }
 ```
+
+## legacy-004 资源与打包
+
+建议版本号 **1.0.8**，窗口标题未改。构建和试用方法见 [BUILD.md](BUILD.md)。在上述同一台电脑上测量，用 Python 3.12.1 x64、PyInstaller 6.10.0、PyQt6 和 Qt 6.6.1、pywin32 307 构建。两种包使用同一份分析结果，内置校验值取自一组随机测试数据。
+
+**建议优先试用单文件版**。它比原版小 47.77%，拷贝方便，五轮冷启动中位数比原版短 1.33 秒。经常启动、固定放在一台电脑上时，可选目录版。这组测量里它比新单文件版早约 0.65 秒出现登录窗，工作集少约 8.48 MiB，但需要保留完整目录，磁盘占用比原版大。最终包型由用户选择。
+
+| 版本 | 总字节数 | 登录窗 ms | 主窗 ms | 界面首次 ms | 界面重复 ms | 工作集 MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 原版 exe | 40,847,838 | 8163.44 | 1445.94 | 66.68 | 62.39 | 131.92 |
+| 单文件 | 21,334,495 | 6829.00 | 1313.92 | 19.33 | 14.99 | 98.32 |
+| 目录包，含 _internal | 51,660,010 | 6177.20 | 1374.92 | 15.82 | 13.80 | 89.84 |
+
+仍用基线的 `benchmark.py`，每轮重新复制程序和临时登录配置，不清系统缓存。两种成品都包含旧配置的首次迁移，不包含手输或注册的时间。体积按文件长度累加，未压缩目录，也没有只计算目录中的启动程序。打包时使用不同的随机盐，复测时文件大小可能略有变化。
+
+**冷启动的离散程度较大**。单文件第一轮为 16.29 秒，显著慢于原版中位数。目录版单轮在 2.64 至 6.35 秒之间。两组中位数均达到目标，不能据此保证每一次启动都更快。
+
+**界面排盘没有达到 1 ms**。计时包含窗口消息、Qt 控件更新和读取完整标题。两个 exe 都没有纯计算计时接口。另用相同源码运行 5 次 `py -3.12 legacy/benchmark.py --core-sample`，纯计算首次中位数为 0.2112 ms，重复为 0.0396 ms/次。不要将源码核心耗时当成成品的界面用时。
+
+<details>
+<summary>两种成品的各轮结果</summary>
+
+| 轮次 | 登录窗 ms | 主窗 ms | 首次 ms | 重复 ms | 工作集 MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 单文件 1 | 16288.10 | 2123.60 | 25.38 | 14.99 | 98.64 |
+| 单文件 2 | 7414.85 | 1617.55 | 19.33 | 16.42 | 98.32 |
+| 单文件 3 | 6829.00 | 1090.53 | 24.33 | 12.80 | 98.32 |
+| 单文件 4 | 5650.07 | 1313.92 | 14.76 | 15.84 | 98.17 |
+| 单文件 5 | 5507.99 | 1001.12 | 10.75 | 14.25 | 98.27 |
+| 目录 1 | 2753.57 | 1374.92 | 14.17 | 16.18 | 89.79 |
+| 目录 2 | 2637.31 | 1296.66 | 20.96 | 15.79 | 90.23 |
+| 目录 3 | 6218.84 | 1624.94 | 22.98 | 13.80 | 89.84 |
+| 目录 4 | 6347.37 | 1235.99 | 15.82 | 12.87 | 89.84 |
+| 目录 5 | 6177.20 | 1376.02 | 14.39 | 12.73 | 89.24 |
+
+</details>
+
+### 图片与界面
+
+原有 10 张资源共 5,605,169 字节。构建时只带使用中的图，按原程序实际缩放顺序生成 640×480 背景，按钮图标按 100%、125%、150%、200% 生成，窗口图标留多档尺寸。成品资源共 645,459 字节，减少 88.48%。源码原图保留。
+
+使用 `tests/capture_ui.py` 一次加载原图、一次指定成品的资源目录。100%、125%、150% 下空登录窗、公历、干支、闰六、闰十一共 15 对截图逐像素一致。[压缩前](tests/screenshots/legacy-004-before/)和[压缩后](tests/screenshots/legacy-004-after/)各保留 100%、150% 的登录窗和公历主窗。
+
+也测试了把 40 个图标文件合成一个 ZIP 的做法。同一脚本各跑 5 轮，单文件、目录版的登录窗中位数分别为 7967.32、6257.30 ms，工作集为 99.20、90.61 MiB。未观察到启动优势，成品保留分档 PNG。
+
+### 隔离验证和运行库
+
+**本机仍装有 Python，未在干净系统实测。** 测试工具在父进程运行。每次只复制单文件，或目录版启动程序和相邻的 `_internal`，到空临时目录。子进程的 PATH 只含系统目录，环境中不传 Python、Qt 和开发登录变量。工作目录、用户目录、APPDATA、LOCALAPPDATA、临时目录均指向该次独立目录。无源码、无预置配置。
+
+两种成品分别走一遍内置登录和注册后登录，共 4 次，全部使用临时随机值。每次勾选记住密码，实际点击排盘按钮，交替检查 3 次完整标题，最终经 Windows 无障碍接口读回 2024-02-29 16:19 的 50 格，与黄金样本逐格相同。检查过 PyInstaller 归档及目录文件，包含 `qmdj_paipan`，没有 ephem、zhdate、skyfield、测试模块或测试登录值的明文。
+
+排盘后枚举每个程序及其子进程的已加载模块。5 个 VC 运行库 `msvcp140.dll`、`msvcp140_1.dll`、`msvcp140_2.dll`、`vcruntime140.dll`、`vcruntime140_1.dll` 都来自包内。Python、Qt 和 pywin32 扩展也都来自包内。Qt 仅保留 Core、Gui、Widgets 及 Windows 平台和样式插件，pywin32 仅保留 win32crypt、win32cryptcon 和 pywintypes。Windows 10 及以上的通用 C 运行库由系统提供，见 [Microsoft 的 UCRT 说明](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment?view=msvc-170)。
+
+<details>
+<summary>4 次验证共同的 92 个包外模块</summary>
+
+均在 Windows 目录。逐一用 `Get-AuthenticodeSignature` 检查同名 System32 文件，92 个均具有有效的 Microsoft 签名。以下按文件名小写排序。
+
+```text
+advapi32.dll authz.dll bcp47langs.dll bcrypt.dll bcryptprimitives.dll
+cfgmgr32.dll clbcatq.dll combase.dll comctl32.dll comdlg32.dll
+coremessaging.dll coreuicomponents.dll crypt32.dll cryptbase.dll cryptnet.dll
+cryptsp.dll d3d10warp.dll d3d11.dll d3d12.dll d3d9.dll
+dataexchange.dll dcomp.dll devobj.dll directxdatabasehelper.dll dpapi.dll
+dui70.dll duser.dll dwmapi.dll dwrite.dll dxcore.dll
+dxgi.dll gdi32.dll gdi32full.dll imagehlp.dll imm32.dll
+inputswitch.dll kernel.appcore.dll kernel32.dll kernelbase.dll microsoft.internal.warppal.dll
+mlang.dll mpr.dll msasn1.dll msctf.dll msctfmonitor.dll
+msctfp.dll msi.dll msiltcfg.dll msutb.dll msvcp_win.dll
+msvcrt.dll netapi32.dll netutils.dll ntdll.dll ole32.dll
+oleacc.dll oleaut32.dll onecorecommonproxystub.dll powrprof.dll profapi.dll
+rpcrt4.dll rsaenh.dll sechost.dll setupapi.dll shcore.dll
+shell32.dll shlwapi.dll srvcli.dll sspicli.dll sxs.dll
+textinputframework.dll twinapi.appcore.dll ucrtbase.dll uianimation.dll uiautomationcore.dll
+umpdc.dll user32.dll userenv.dll uxtheme.dll version.dll
+win32u.dll windows.storage.dll windows.ui.core.textinput.dll windows.ui.dll windows.ui.immersive.dll
+windowscodecs.dll windowsudk.shellcommon.dll winmm.dll wintrust.dll wintypes.dll
+ws2_32.dll wtsapi32.dll
+```
+
+</details>
+
+### 复测命令
+
+`$out` 取构建命令输出的时间戳目录。截图因子对应本机 150% 的系统缩放。
+
+```powershell
+py -3.12 legacy/benchmark.py --exe "$out\SpaDigiX-single.exe"
+py -3.12 legacy/benchmark.py --exe "$out\SpaDigiX\SpaDigiX.exe" --onedir
+$previousScale = $env:QT_SCALE_FACTOR
+try {
+    foreach ($factor in '0.6666666667','0.8333333333','1') {
+        $env:QT_SCALE_FACTOR = $factor
+        py -3.12 legacy/tests/capture_ui.py legacy/build/before004
+        py -3.12 legacy/tests/capture_ui.py legacy/build/after004 --resources "$out\SpaDigiX\_internal\资源图片"
+    }
+} finally {
+    $env:QT_SCALE_FACTOR = $previousScale
+}
+```

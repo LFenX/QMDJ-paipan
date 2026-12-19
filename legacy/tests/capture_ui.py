@@ -72,10 +72,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", type=Path)
     parser.add_argument("--source", type=Path, default=LEGACY / "spadigix")
+    parser.add_argument("--resources", type=Path, help="使用目录包中实际携带的图片")
     args = parser.parse_args()
     target = args.target.resolve()
     target.mkdir(parents=True, exist_ok=True)
     source = args.source.resolve()
+    resources = (args.resources or source / "资源图片").resolve()
     desktop = win32service.CreateDesktop("capture-" + secrets.token_hex(8), 0, win32con.GENERIC_ALL, None)
     desktop.SetThreadDesktop()
     for key in tuple(os.environ):
@@ -87,7 +89,7 @@ def main():
         work = Path(folder)
         for file in source.glob("*.py"):
             shutil.copyfile(file, work / file.name)
-        shutil.copytree(source / "资源图片", work / "资源图片")
+        shutil.copytree(resources, work / "资源图片")
         capture(work, target)
 
 
