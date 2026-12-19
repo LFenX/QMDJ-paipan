@@ -20,6 +20,7 @@ const PATHS = {
   search: 'M9 14.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM13.2 13.2L16.5 16.5',
   shield: 'M10 2.75l6 2.5v4.5c0 3.7-2.55 6.4-6 7.5-3.45-1.1-6-3.8-6-7.5v-4.5z',
   close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
+  clock: 'M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM10 6.5V10l2.5 1.6',
 } as const
 
 export type GlyphName = keyof typeof PATHS

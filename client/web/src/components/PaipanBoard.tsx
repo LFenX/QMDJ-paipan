@@ -30,13 +30,6 @@ function formatDoorName(door: string): string {
   return door.endsWith('门') ? door : `${door}门`
 }
 
-function renderPillarChars(text: string | undefined) {
-  if (!text) {
-    return <span className="qm-nil">{STRINGS.paipanInfoNil}</span>
-  }
-  return Array.from(text).map((ch, idx) => <b key={`${ch}-${idx}`}>{ch}</b>)
-}
-
 function EmptyPalaceCell({ number, name }: { number: number; name: string }) {
   const isCenter = number === 5
   return (
@@ -229,77 +222,90 @@ export function PaipanBoard({
 
   return (
     <div className="qm-result-wrap" data-stale={stale ? 'true' : undefined}>
-      <dl className="qm-info">
-        <div className="qm-pillars">
+      <div className="qm-info">
+        <dl className="qm-pillars">
           <div className="qm-pillar">
             <dt>{STRINGS.paipanPillarYear}</dt>
-            <dd>{renderPillarChars(chart?.pillars.year)}</dd>
+            <dd className={chart ? undefined : 'qm-nil'}>
+              {chart ? chart.pillars.year : STRINGS.paipanInfoNil}
+            </dd>
           </div>
           <div className="qm-pillar">
             <dt>{STRINGS.paipanPillarMonth}</dt>
-            <dd>{renderPillarChars(chart?.pillars.month)}</dd>
+            <dd className={chart ? undefined : 'qm-nil'}>
+              {chart ? chart.pillars.month : STRINGS.paipanInfoNil}
+            </dd>
           </div>
           <div className="qm-pillar">
             <dt>{STRINGS.paipanPillarDay}</dt>
-            <dd>{renderPillarChars(chart?.pillars.day)}</dd>
+            <dd className={chart ? undefined : 'qm-nil'}>
+              {chart ? chart.pillars.day : STRINGS.paipanInfoNil}
+            </dd>
           </div>
           <div className={chart ? 'qm-pillar is-now' : 'qm-pillar'}>
             <dt>{STRINGS.paipanPillarHour}</dt>
-            <dd>{renderPillarChars(chart?.pillars.hour)}</dd>
-          </div>
-        </div>
-
-        <div className="qm-ju">
-          {chart ? (
-            <>
-              <strong data-field="ju-name">
-                {chart.dun}
-                {chart.ju.palace}局
-              </strong>
-              <span>
-                {chart.jieqi} {chart.yuan}
-              </span>
-            </>
-          ) : (
-            <span className="qm-ju-empty">{STRINGS.paipanEmptyPrompt}</span>
-          )}
-        </div>
-
-        <div className="qm-keys">
-          <div className="qm-key">
-            <dt>{STRINGS.paipanSummaryXunshou}</dt>
-            <dd>{chart ? chart.xunshou : <span className="qm-nil">{STRINGS.paipanInfoNil}</span>}</dd>
-          </div>
-          <div
-            className="qm-key is-zhifu"
-            title={
-              chart ? STRINGS.paipanTooltipZhifuSummary(chart.zhifu.star, chart.zhifu.palace) : undefined
-            }
-          >
-            <dt>{STRINGS.paipanSummaryZhifu}</dt>
-            <dd>
-              {chart ? chart.zhifu.star : <span className="qm-nil">{STRINGS.paipanInfoNil}</span>}
+            <dd className={chart ? undefined : 'qm-nil'}>
+              {chart ? chart.pillars.hour : STRINGS.paipanInfoNil}
             </dd>
           </div>
-          <div
-            className="qm-key is-zhishi"
-            title={
-              chart
-                ? STRINGS.paipanTooltipZhishiSummary(chart.zhishi.door, chart.zhishi.palace)
-                : undefined
-            }
-          >
-            <dt>{STRINGS.paipanSummaryZhishi}</dt>
-            <dd>
-              {chart ? (
-                formatDoorName(chart.zhishi.door)
-              ) : (
-                <span className="qm-nil">{STRINGS.paipanInfoNil}</span>
-              )}
-            </dd>
+        </dl>
+
+        <div className="qm-info-tail">
+          <div className="qm-ju">
+            {chart ? (
+              <>
+                <strong data-field="ju-name">
+                  {chart.dun}
+                  {chart.ju.palace}局
+                </strong>
+                <span>
+                  {chart.jieqi} {chart.yuan}
+                </span>
+              </>
+            ) : (
+              <>
+                <strong className="qm-nil">{STRINGS.paipanEmptyTitle}</strong>
+                <span className="qm-ju-empty">{STRINGS.paipanEmptyPrompt}</span>
+              </>
+            )}
           </div>
+
+          <dl className="qm-keys">
+            <div className="qm-key">
+              <dt>{STRINGS.paipanSummaryXunshou}</dt>
+              <dd className={chart ? undefined : 'qm-nil'}>
+                {chart ? chart.xunshou : STRINGS.paipanInfoNil}
+              </dd>
+            </div>
+            <div
+              className="qm-key is-zhifu"
+              title={
+                chart
+                  ? STRINGS.paipanTooltipZhifuSummary(chart.zhifu.star, chart.zhifu.palace)
+                  : undefined
+              }
+            >
+              <dt>{STRINGS.paipanSummaryZhifu}</dt>
+              <dd className={chart ? undefined : 'qm-nil'}>
+                {chart ? chart.zhifu.star : STRINGS.paipanInfoNil}
+              </dd>
+            </div>
+            <div
+              className="qm-key is-zhishi"
+              title={
+                chart
+                  ? STRINGS.paipanTooltipZhishiSummary(chart.zhishi.door, chart.zhishi.palace)
+                  : undefined
+              }
+            >
+              <dt>{STRINGS.paipanSummaryZhishi}</dt>
+              <dd className={chart ? undefined : 'qm-nil'}>
+                {chart ? formatDoorName(chart.zhishi.door) : STRINGS.paipanInfoNil}
+              </dd>
+            </div>
+          </dl>
         </div>
-      </dl>
+      </div>
 
       <div className="qm-board-stage">
         <div

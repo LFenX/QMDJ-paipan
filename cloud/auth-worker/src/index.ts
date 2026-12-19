@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
+import { apiKeyRequest } from './api-keys.ts'
 import { hashPassword, isValidEmail, normalizeEmail, randomHex } from './crypto.ts'
 import { download } from './download.ts'
 import { licenseRequest } from './license.ts'
@@ -51,6 +52,9 @@ async function route(request: Request, env: Env, deps: Dependencies) {
   const pathname = new URL(request.url).pathname
   const now = (deps.now ?? Date.now)()
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
+  if (pathname === '/v1/api-keys' || pathname.startsWith('/v1/api-keys/')) {
+    return apiKeyRequest(request, env, now, readInput)
+  }
   if (pathname.startsWith('/v1/license/') || pathname.startsWith('/v1/admin/')) {
     return licenseRequest(request, env, ip, now, readInput)
   }

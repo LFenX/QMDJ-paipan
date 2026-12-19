@@ -87,7 +87,7 @@ test('拒绝错误 Host、浏览器跨站请求、表单和超长内容', async 
   assert.equal(received.length, 0)
 })
 
-test('本地联调可注册、创建激活码并由另一账号用同一会话激活', async t => {
+test('本地联调可注册、激活并用同一会话管理官方 API 密钥', async t => {
   const received: Mail[] = []
   let publicKey = ''
   const server = await startLocal(0, mail => received.push(mail), key => { publicKey = key })
@@ -115,6 +115,14 @@ test('本地联调可注册、创建激活码并由另一账号用同一会话�
   const verifier = await crypto.subtle.importKey('raw', Buffer.from(publicKey, 'base64'), 'Ed25519', false, ['verify'])
   assert.ok(await crypto.subtle.verify('Ed25519', verifier, Buffer.from(signature, 'base64url'), Buffer.from(body)))
   assert.equal((await post('license/check', { device }, user)).state, 'active')
+  const api = await post('api-keys', { name: '联调' }, user)
+  assert.deepEqual(await post('api-keys/check', { calls: 3 }, api.key), { id: api.record.id })
+  const list = await fetch(base + 'api-keys', { headers: { Authorization: 'Bearer ' + user } })
+  assert.equal(list.status, 200)
+  const { keys } = await list.json()
+  assert.equal(keys.length, 1)
+  assert.equal(keys[0].calls, 3)
+  assert.deepEqual(await post('api-keys/' + api.record.id + '/delete', {}, user), { ok: true })
   await post('auth/logout', {}, user)
   const after = await fetch(base + 'license/check', {
     method: 'POST', body: JSON.stringify({ device }),

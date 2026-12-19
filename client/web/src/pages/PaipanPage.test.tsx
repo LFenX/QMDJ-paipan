@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { getLunarYear } from '../../dev/calendar'
 import { ApiClient } from '../api/client'
 import type { PaipanChart } from '../api/types'
+import { hourToShichen } from '../paipan/constants'
 import { STRINGS } from '../strings'
 import { PaipanPage } from './PaipanPage'
 
@@ -115,7 +116,7 @@ describe('PaipanPage interactions', () => {
     })
     expect(screen.queryByText('阴遁5局-丙申')).not.toBeInTheDocument()
     expect(screen.queryByText(SAMPLE_CHART.header)).not.toBeInTheDocument()
-    expect(container.querySelector('.qm-pillar.is-now')).toHaveTextContent('时丙申')
+    expect(container.querySelector('.qm-pillar.is-now')).toHaveTextContent('时柱丙申')
     expect(screen.getByText('2023年11月4日 15时30分')).toBeInTheDocument()
     expect(screen.getByText('二〇二三年九月廿一')).toBeInTheDocument()
     expect(screen.getByText('属兔，平年')).toBeInTheDocument()
@@ -538,5 +539,137 @@ describe('PaipanPage interactions', () => {
     } finally {
       window.matchMedia = origMatchMedia
     }
+  })
+
+  it('maps all 24 hours to the twelve shichen and handles empty/out-of-range values', () => {
+    const expected: Record<number, string> = {
+      0: '子时',
+      1: '丑时',
+      2: '丑时',
+      3: '寅时',
+      4: '寅时',
+      5: '卯时',
+      6: '卯时',
+      7: '辰时',
+      8: '辰时',
+      9: '巳时',
+      10: '巳时',
+      11: '午时',
+      12: '午时',
+      13: '未时',
+      14: '未时',
+      15: '申时',
+      16: '申时',
+      17: '酉时',
+      18: '酉时',
+      19: '戌时',
+      20: '戌时',
+      21: '亥时',
+      22: '亥时',
+      23: '子时',
+    }
+    for (let h = 0; h < 24; h++) {
+      expect(hourToShichen(h)).toBe(expected[h])
+      expect(hourToShichen(String(h))).toBe(expected[h])
+    }
+    expect(hourToShichen('')).toBeNull()
+    expect(hourToShichen('   ')).toBeNull()
+    expect(hourToShichen(-1)).toBeNull()
+    expect(hourToShichen(24)).toBeNull()
+    expect(hourToShichen('abc')).toBeNull()
+  })
+
+  it('renders unified input bar with up=next / down=prev arrows, live sizer, shichen badge, and empty info bar state (ui-016)', async () => {
+    const user = userEvent.setup()
+    let submittedSolar: Record<string, unknown> | null = null
+
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/calendar/now') {
+        return jsonResponse({
+          solar: { year: 2026, month: 12, day: 20, hour: 5, minute: 58 },
+          lunar: { year: 2026, month: 11, day: 12, is_leap_month: false, hour: 23, minute: 59 },
+          ganzhi: { year: '丙午', month: '庚子', day: '戊辰', hour: '乙卯', jieqi: '大雪' },
+        })
+      }
+      if (url.startsWith('/api/calendar/lunar-year?year=')) {
+        const year = Number(new URL(url, 'http://127.0.0.1').searchParams.get('year'))
+        return jsonResponse(getLunarYear(year))
+      }
+      if (url === '/api/paipan/solar') {
+        submittedSolar = JSON.parse(String(init?.body)) as Record<string, unknown>
+        return jsonResponse(SAMPLE_CHART)
+      }
+      return jsonResponse({ error: { code: 'not_found', message: '未找到' } }, 404)
+    })
+
+    const api = new ApiClient({ token: 'tok', fetcher })
+    const { container } = render(<PaipanPage api={api} />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldHour })).toHaveValue('5')
+    })
+
+    // Empty state before paipan: 待排盘 + prompt + 7 muted dashes + no .is-now highlight
+    expect(screen.getByText(STRINGS.paipanEmptyTitle)).toBeInTheDocument()
+    expect(screen.getByText(STRINGS.paipanEmptyPrompt)).toBeInTheDocument()
+    expect(container.querySelectorAll('.qm-info dd.qm-nil')).toHaveLength(7)
+    expect(container.querySelector('.qm-pillar.is-now')).toBeNull()
+
+    // Shichen badge shows 卯时 for hour 5, updates to 丑时/子时, and is never sent to backend
+    expect(container.querySelector('.qm-shichen')).toHaveTextContent('卯时')
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
+    await waitFor(() => {
+      expect(submittedSolar).toEqual({ year: 2026, month: 12, day: 20, hour: 5, minute: 58 })
+    })
+    expect(submittedSolar).not.toHaveProperty('shichen')
+
+    // Desktop up arrow (.is-up) increments (+1) and down arrow (.is-down) decrements (-1), disabling at bounds
+    const minUp = container.querySelector<HTMLButtonElement>('.qm-seg.is-n .qm-seg-step.is-up')!
+    const minDown = container.querySelector<HTMLButtonElement>('.qm-seg.is-n .qm-seg-step.is-down')!
+    expect(minUp).toHaveAttribute('aria-label', STRINGS.paipanStepNext(STRINGS.paipanFieldMinute))
+    expect(minDown).toHaveAttribute('aria-label', STRINGS.paipanStepPrev(STRINGS.paipanFieldMinute))
+    expect(minUp).toBeEnabled()
+    await user.click(minUp)
+    expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldMinute })).toHaveValue('59')
+    expect(minUp).toBeDisabled()
+    await user.click(minDown)
+    expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldMinute })).toHaveValue('58')
+    expect(minUp).toBeEnabled()
+
+    // Sizer mirrors live typed value so input width expands without field-sizing
+    const yearInput = screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })
+    const yearSizer = container.querySelector('.qm-seg.is-y .qm-seg-sizer')!
+    expect(yearSizer).toHaveTextContent('2026')
+    await user.click(yearInput)
+    await user.clear(yearInput)
+    await user.type(yearInput, '2033')
+    expect(yearSizer).toHaveTextContent('2033')
+    await user.keyboard('{Enter}')
+
+    // Clicking unit label inside segment opens dropdown
+    fireEvent.mouseDown(container.querySelector('.qm-seg.is-m .qm-field-unit')!)
+    expect(screen.getByRole('listbox', { name: STRINGS.paipanFieldMonth })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    // Lunar shows 子时 for 23时, Ganzhi hides shichen badge
+    await user.click(screen.getByRole('tab', { name: STRINGS.paipanModeLunar }))
+    await waitFor(() => {
+      expect(container.querySelector('.qm-shichen')).toHaveTextContent('子时')
+    })
+    await user.click(screen.getByRole('tab', { name: STRINGS.paipanModeGanzhi }))
+    expect(container.querySelector('.qm-shichen')).toBeNull()
+
+    // Clear resets back to solar/empty: hides shichen badge, restores 待排盘 + 7 dashes
+    await user.click(screen.getByRole('tab', { name: STRINGS.paipanModeSolar }))
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnClear }))
+    expect(container.querySelector('.qm-shichen')).toBeNull()
+    expect(screen.getByText(STRINGS.paipanEmptyTitle)).toBeInTheDocument()
+    expect(container.querySelectorAll('.qm-info dd.qm-nil')).toHaveLength(7)
+
+    // Incomplete submit still displays error alert cleanly without being covered by 待排盘
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
+    expect(screen.getByRole('alert')).toHaveTextContent(STRINGS.paipanIncompleteInput)
+    expect(screen.getByText(STRINGS.paipanEmptyTitle)).toBeInTheDocument()
   })
 })

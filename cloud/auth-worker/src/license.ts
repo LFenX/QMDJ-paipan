@@ -7,6 +7,13 @@ import { limit } from './otp.ts'
 import { requireSession } from './session.ts'
 import { RequestError, type Env, type Input } from './types.ts'
 
+export function ownerEmail(env: Env) {
+  // 未配置时不能匹配任何账号。
+  return normalizeEmail(env.OWNER_EMAIL) || null
+}
+
+export const validLicense = 'revoked_at = 0 AND (expires_at = 0 OR expires_at > ?)'
+
 interface Device {
   id: string
   name: string
@@ -51,7 +58,7 @@ async function activate(env: Env, uid: string, device: Device, raw: unknown, now
     db.prepare(
       `INSERT INTO license_devices (user_id, device_id, key_id, name, os, version, first_seen, last_seen)
        SELECT user_id, ?, id, ?, ?, ?, ?, ? FROM license_keys k
-       WHERE id = ? AND user_id = ? AND revoked_at = 0 AND (expires_at = 0 OR expires_at > ?)
+       WHERE id = ? AND user_id = ? AND ${validLicense}
          AND (max_devices = 0
               OR EXISTS (SELECT 1 FROM license_devices WHERE key_id = k.id AND device_id = ? AND pending = 0)
               OR (SELECT COUNT(*) FROM license_devices WHERE key_id = k.id AND pending = 0) < max_devices)
@@ -102,7 +109,7 @@ async function check(env: Env, uid: string, owner: boolean, device: Device, rows
       `UPDATE license_devices SET pending = 0, first_seen = ?, name = ?, os = ?, version = ?, last_seen = MAX(last_seen, ?)
        WHERE user_id = ? AND device_id = ? AND pending = 1 AND EXISTS (
          SELECT 1 FROM license_keys k WHERE k.id = license_devices.key_id AND k.user_id = license_devices.user_id
-           AND revoked_at = 0 AND (expires_at = 0 OR expires_at > ?)
+           AND ${validLicense}
            AND (max_devices = 0 OR (SELECT COUNT(*) FROM license_devices WHERE key_id = k.id AND pending = 0) < max_devices)
        )`,
     ).bind(now, name, os, version, now, uid, dev, now),
@@ -130,8 +137,7 @@ export async function licenseRequest(
 ) {
   const url = new URL(request.url)
   const { user } = await requireSession(request, env.DB, now)
-  const email = normalizeEmail(env.OWNER_EMAIL)
-  const owner = !!email && email === normalizeEmail(user.email)
+  const owner = ownerEmail(env) === normalizeEmail(user.email)
   if (url.pathname.startsWith('/v1/admin/')) {
     if (!owner) throw new RequestError(403, 'owner_required', '只有终极管理员可以操作')
     return adminRequest(env.DB, request.method, url, await read(request), now, user.id)
