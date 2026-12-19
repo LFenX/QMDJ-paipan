@@ -29,12 +29,18 @@ var (
 	setPlacement         = user32.NewProc("SetWindowPlacement")
 	getDpiForSystem      = user32.NewProc("GetDpiForSystem")
 	getDpiForWindow      = user32.NewProc("GetDpiForWindow")
+	monitorFromWindow    = user32.NewProc("MonitorFromWindow")
+	getMonitorInfo       = user32.NewProc("GetMonitorInfoW")
+	getWindowRect        = user32.NewProc("GetWindowRect")
+	getClientRect        = user32.NewProc("GetClientRect")
+	isZoomed             = user32.NewProc("IsZoomed")
+	isArranged           = user32.NewProc("IsWindowArranged")
 	systemParametersInfo = user32.NewProc("SystemParametersInfoW")
 	adjustForDPI         = user32.NewProc("AdjustWindowRectExForDpi")
 )
 
 const (
-	width, height       = 1100, 720
+	width, height       = 1240, 860
 	minWidth, minHeight = 900, 640
 	styleResizable      = 0x00cf0000
 	showNormal          = 1
@@ -110,14 +116,80 @@ func frameFor(w, h, dpi int32, style uintptr) point {
 	return point{r.Right - r.Left, r.Bottom - r.Top}
 }
 
-func initialRect(width, height int32, style uintptr) rect {
+func workArea(handle uintptr) rect {
+	if handle != 0 {
+		var info struct {
+			Size          uint32
+			Monitor, Work rect
+			Flags         uint32
+		}
+		info.Size = uint32(unsafe.Sizeof(info))
+		monitor, _, _ := monitorFromWindow.Call(handle, 2)
+		if ok, _, _ := getMonitorInfo.Call(monitor, uintptr(unsafe.Pointer(&info))); ok != 0 {
+			return info.Work
+		}
+	}
 	var area rect
 	systemParametersInfo.Call(0x30, 0, uintptr(unsafe.Pointer(&area)), 0)
-	size := frameFor(width, height, dpiFor(0), style)
+	return area
+}
+
+func initialRect(w, h int32, style uintptr) rect {
+	area, dpi := workArea(0), dpiFor(0)
+	if style != styleResizable {
+		return centered(area, frameFor(w, h, dpi, style))
+	}
+	return geometry{area, dpi, frame(0, 0, dpi)}.initial()
+}
+
+func centered(area rect, size point) rect {
 	if area.Right <= area.Left || area.Bottom <= area.Top {
 		return rect{Right: size.X, Bottom: size.Y}
 	}
 	w, h := min(size.X, area.Right-area.Left), min(size.Y, area.Bottom-area.Top)
 	x, y := area.Left+(area.Right-area.Left-w)/2, area.Top+(area.Bottom-area.Top-h)/2
 	return rect{x, y, x + w, y + h}
+}
+
+func position(handle uintptr, r rect) {
+	setWindowPos.Call(handle, 0, uintptr(r.Left), uintptr(r.Top),
+		uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), 0x0014)
+}
+
+func normalWindow(handle uintptr) bool {
+	if minimized, _, _ := isIconic.Call(handle); minimized != 0 {
+		return false
+	}
+	if maximized, _, _ := isZoomed.Call(handle); maximized != 0 {
+		return false
+	}
+	// 贴边分屏也会收到 SIZE_RESTORED，Windows 10 1903 起可单独判断。
+	if isArranged.Find() == nil {
+		arranged, _, _ := isArranged.Call(handle)
+		return arranged == 0
+	}
+	return true
+}
+
+func adjustWindow(handle uintptr, first bool) {
+	if !normalWindow(handle) {
+		return
+	}
+	var outer, client rect
+	if ok, _, _ := getWindowRect.Call(handle, uintptr(unsafe.Pointer(&outer))); ok == 0 {
+		return
+	}
+	if ok, _, _ := getClientRect.Call(handle, uintptr(unsafe.Pointer(&client))); ok == 0 {
+		return
+	}
+	// Edge 自绘标题栏，实际非客户区与 WebView2 的系统边框不同。
+	inset := point{outer.Right - outer.Left - client.Right, outer.Bottom - outer.Top - client.Bottom}
+	g := geometry{workArea(handle), dpiFor(handle), inset}
+	target := g.resize(outer, 0)
+	if first {
+		target = g.initial()
+	}
+	if target != outer {
+		position(handle, target)
+	}
 }
