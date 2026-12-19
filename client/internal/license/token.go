@@ -29,6 +29,7 @@ type claims struct {
 }
 
 var errInvalid = errors.New("许可无效，请联网重新核对")
+var errOtherDevice = errors.New("许可属于其他设备")
 
 func publicKey(value string) (ed25519.PublicKey, error) {
 	raw, err := base64.StdEncoding.Strict().DecodeString(value)
@@ -51,11 +52,14 @@ func verify(text, uid, device string, key ed25519.PublicKey) (claims, error) {
 	}
 	data, err := encoding.DecodeString(body)
 	var c claims
-	if err != nil || json.Unmarshal(data, &c) != nil || c.Audience != "" || c.Version != 1 || c.Key == "" || c.UID != uid || c.Device != device {
+	if err != nil || json.Unmarshal(data, &c) != nil || c.Audience != "" || c.Version != 1 || c.Key == "" || c.UID != uid || c.Device == "" {
 		return claims{}, errInvalid
 	}
 	if c.Issued <= 0 || c.Renew <= c.Issued || c.Renew-c.Issued > offlineWindow.Milliseconds() || c.Expires != 0 && c.Renew > c.Expires {
 		return claims{}, errInvalid
+	}
+	if c.Device != device {
+		return claims{}, errOtherDevice
 	}
 	return c, nil
 }

@@ -8,6 +8,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/LFenX/QMDJ-paipan/client/internal/localconfig"
 )
 
 type point struct{ X, Y int32 }
@@ -57,8 +59,7 @@ func (b bounds) valid() bool {
 
 func readBounds(path string) bounds {
 	var b bounds
-	data, err := os.ReadFile(path)
-	if err == nil && json.Unmarshal(data, &b) == nil && b.valid() {
+	if localconfig.Read(path, &b) && b.valid() {
 		return b
 	}
 	return bounds{}
