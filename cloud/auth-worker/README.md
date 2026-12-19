@@ -1,4 +1,4 @@
-# 温氏奇门遁甲排盘账号服务
+# 奇门遁甲排盘账号服务
 
 独立的 Cloudflare Worker，只处理邮箱注册、登录、密码和会话。使用单独的 D1 数据库，排盘输入和结果留在客户端。登录代码改编自 [lg-monitor 的 sync-worker](https://github.com/LFenX/lg-monitor/tree/main/cloud/sync-worker)，复用部分保留原版权头。
 

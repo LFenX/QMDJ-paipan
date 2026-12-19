@@ -41,6 +41,7 @@ try {
     $flags = "-s -w -H windowsgui -X main.version=$Version -X main.accountURL=$AccountURL"
     go build -trimpath -tags webui -ldflags $flags -o build/qmdj.exe ./cmd/qmdj
     if ($LASTEXITCODE -ne 0) { throw '客户端编译失败。' }
+    & (Join-Path $PSScriptRoot 'set-icon.ps1') (Join-Path $root 'build\qmdj.exe')
     Write-Host "已生成 client\build\qmdj.exe（$Version）"
 }
 finally {

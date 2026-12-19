@@ -15,13 +15,13 @@ export async function sendOTP(env: Env, { email, purpose, code }: Mail): Promise
     throw new RequestError(502, 'mail_failed', '邮件服务尚未配置')
   }
 
-  const subject = `温氏奇门遁甲排盘 · ${action}验证码`
-  const intro = `你正在为温氏奇门遁甲排盘${action}。请在客户端输入以下验证码。`
+  const subject = `奇门遁甲排盘 · ${action}验证码`
+  const intro = `你正在为奇门遁甲排盘${action}。请在客户端输入以下验证码。`
   const tip = '验证码 10 分钟内有效，只能使用一次。请勿告诉他人。如非本人操作，请忽略此邮件。'
   const text = [intro, code, tip].join('\n\n')
   const html = `<div style="background:#f2efe6;padding:24px;color:#141413;font-family:'Microsoft YaHei',sans-serif">
     <div style="max-width:480px;margin:auto;background:#faf9f5;border:1px solid #e8e5db;border-radius:16px;padding:24px">
-      <strong>温氏奇门遁甲排盘</strong><p>${intro}</p>
+      <strong>奇门遁甲排盘</strong><p>${intro}</p>
       <p style="color:#c96442;font:700 32px monospace;letter-spacing:6px">${code}</p>
       <p style="font-size:14px;color:#73726c">${tip}</p>
     </div></div>`

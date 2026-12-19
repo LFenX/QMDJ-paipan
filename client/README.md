@@ -1,4 +1,4 @@
-# 温氏奇门遁甲排盘 Windows 客户端
+# 奇门遁甲排盘 Windows 客户端
 
 ## 一键构建
 
@@ -37,7 +37,7 @@ node .\cloud\auth-worker\dev\server.ts
 
 这条命令会重新构建程序，支持同样的 `-Version` 和 `-AccountURL` 参数。若编译器没有加入 PATH 且不在默认安装目录，用 `-CompilerPath` 指定 `ISCC.exe`。产物在 `client\build\qmdj-<版本>-windows-amd64-setup.exe`。不传服务地址时生成的版本仍无法首次登录。构建脚本不会签名、发布或上传文件。
 
-[简体中文安装向导](screenshots/client-004-installer.png) 面向 Windows 10/11 x64。安装前请先关闭排盘程序。向导只为当前用户创建开始菜单快捷方式和卸载登记，不要求管理员权限。
+简体中文安装向导面向 Windows 10/11 x64。安装前请先关闭排盘程序。向导只为当前用户创建开始菜单快捷方式和卸载登记，不要求管理员权限。
 
 | 用途 | 路径 |
 | --- | --- |
@@ -49,3 +49,7 @@ node .\cloud\auth-worker\dev\server.ts
 打包完成后运行 `.\client\scripts\test-installer.ps1`，可用 `-CompilerPath` 指定编译器。测试以 `client\build\` 下独立目录替代程序目录和开始菜单，不创建卸载登记。它检查首次安装、覆盖安装、程序文件哈希、快捷方式及卸载后保留的模拟设置。
 
 简体中文翻译取自 [lg-monitor](https://github.com/LFenX/lg-monitor/blob/main/scripts/ChineseSimplified.isl)，按本机编译器的消息表调整并保留作者署名。体积、启动和内存对比见[实测记录](BENCHMARK.md)。
+
+## 图标
+
+图形是八扇门围着中五宫，右下角亮起的一扇是开门（本位乾六宫）。修改时编辑并运行 [make_icon.py](../assets/make_icon.py)，网页的 `BrandMark.tsx` 和 `index.html` 使用 `assets/qmdj.svg` 的同一组路径，需要一起改。构建脚本会用 [set-icon.ps1](scripts/set-icon.ps1) 把 `assets/qmdj.ico` 写入 `qmdj.exe`。
