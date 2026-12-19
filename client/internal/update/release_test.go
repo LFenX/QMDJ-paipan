@@ -67,6 +67,29 @@ func TestPublicRelease(t *testing.T) {
 	}
 }
 
+func TestInstallerSize(t *testing.T) {
+	for _, tc := range []struct {
+		status       int
+		length, want int64
+	}{{200, 1024, 1024}, {200, -1, 0}, {200, maxInstaller + 1, 0}, {405, 100, 0}, {0, 0, 0}} {
+		s := newSource()
+		s.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			if r.Method != "HEAD" || r.URL.String() != downloadURL("0.2.0")+asset("0.2.0") {
+				t.Fatal(r.Method, r.URL)
+			}
+			if tc.status == 0 {
+				return nil, errors.New("offline")
+			}
+			resp := reply(r, "", tc.status)
+			resp.ContentLength = tc.length
+			return resp, nil
+		})
+		if got := s.size(t.Context(), "0.2.0"); got != tc.want {
+			t.Errorf("HEAD %d, length %d: got %d", tc.status, tc.length, got)
+		}
+	}
+}
+
 func TestChecksum(t *testing.T) {
 	name := asset("0.2.0")
 	sum := hash("binary")
