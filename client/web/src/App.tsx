@@ -13,6 +13,7 @@ import { TokenErrorView } from './pages/TokenErrorView'
 import { STRINGS } from './strings'
 import { applyTheme, resolveInitialTheme } from './theme'
 import type { Theme } from './theme'
+import { useSessionRefresh } from './useSessionRefresh'
 
 export interface AppProps {
   token: string
@@ -21,6 +22,20 @@ export interface AppProps {
 
 function isLicenseBlocked(license: License | null): boolean {
   return Boolean(license && !license.owner && license.state !== 'active' && license.state !== 'off')
+}
+
+function sameLicense(a: License | null, b: License): boolean {
+  if (!a) return false
+  return (
+    a.state === b.state &&
+    a.owner === b.owner &&
+    a.label === b.label &&
+    a.expires_at === b.expires_at &&
+    a.tail === b.tail &&
+    a.problem === b.problem &&
+    (a.usage?.today_seconds ?? 0) === (b.usage?.today_seconds ?? 0) &&
+    (a.usage?.total_seconds ?? 0) === (b.usage?.total_seconds ?? 0)
+  )
 }
 
 function isAdminLocation(): boolean {
@@ -52,6 +67,7 @@ export function App({ token, client: injectedClient }: AppProps) {
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
   const [license, setLicense] = useState<License | null>(null)
+  const [licenseGateOpen, setLicenseGateOpen] = useState(false)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [tokenError, setTokenError] = useState<string | null>(null)
@@ -74,22 +90,41 @@ export function App({ token, client: injectedClient }: AppProps) {
     }
   }, [])
 
+  const handleSignInRequired = useCallback((nextAccount?: Account) => {
+    setAccount((prev) => {
+      if (nextAccount) {
+        return {
+          ...nextAccount,
+          signed_in: false,
+          email: '',
+          avatar: '',
+          offline: false,
+          last_email: nextAccount.last_email || prev?.last_email || prev?.email || '',
+        }
+      }
+      return prev ? { ...prev, signed_in: false, email: '', avatar: '', offline: false } : prev
+    })
+    setLicense(null)
+    setLicenseGateOpen(false)
+    setSessionNotice(null)
+    clearAdminLocation()
+    setPage('login')
+  }, [])
+
   const api = useMemo(() => {
     const instance = injectedClient ?? new ApiClient({ token })
     instance.onBadToken = () => setTokenError(STRINGS.tokenErrorLead)
-    instance.onSignInRequired = () => {
-      setAccount((prev) => (prev ? { ...prev, signed_in: false, email: '', avatar: '' } : prev))
-      setLicense(null)
-      setSessionNotice(null)
-      clearAdminLocation()
-      setPage('login')
-    }
+    instance.onSignInRequired = () => handleSignInRequired()
     instance.onLicenseRequired = () => {
+      setLicenseGateOpen(true)
       clearAdminLocation()
       setPage('paipan')
       void instance
         .getLicense()
-        .then((next) => setLicense(next))
+        .then((next) => {
+          setLicense(next)
+          setLicenseGateOpen(isLicenseBlocked(next))
+        })
         .catch(() => {
           setLicense((prev) =>
             prev && isLicenseBlocked(prev)
@@ -113,7 +148,7 @@ export function App({ token, client: injectedClient }: AppProps) {
       setSessionNotice(STRINGS.adminOwnerRevokedNotice)
     }
     return instance
-  }, [injectedClient, token])
+  }, [injectedClient, token, handleSignInRequired])
 
   useEffect(() => {
     applyTheme(theme, false)
@@ -152,7 +187,35 @@ export function App({ token, client: injectedClient }: AppProps) {
 
   const handleLicenseUpdated = useCallback((next: License) => {
     setLicense(next)
+    setLicenseGateOpen(isLicenseBlocked(next))
     if (!next.owner) {
+      clearAdminLocation()
+      setPage((prev) => (prev === 'admin' ? 'paipan' : prev))
+    }
+  }, [])
+
+  const handleAccountRefreshed = useCallback((nextAccount: Account) => {
+    setAccount((prev) => {
+      if (!prev || prev.email !== nextAccount.email) {
+        return nextAccount
+      }
+      if (prev.signed_in === nextAccount.signed_in && prev.offline === nextAccount.offline) {
+        return prev
+      }
+      return {
+        ...prev,
+        signed_in: nextAccount.signed_in,
+        offline: nextAccount.offline,
+      }
+    })
+  }, [])
+
+  const handleLicenseRefreshed = useCallback((nextLicense: License) => {
+    setLicense((prev) => (sameLicense(prev, nextLicense) ? prev : nextLicense))
+    // Keep the active chart on screen if a license becomes blocked in the background;
+    // Settings updates immediately and the next paipan triggers ActivationPage.
+    setLicenseGateOpen((prev) => prev && isLicenseBlocked(nextLicense))
+    if (!nextLicense.owner) {
       clearAdminLocation()
       setPage((prev) => (prev === 'admin' ? 'paipan' : prev))
     }
@@ -161,6 +224,8 @@ export function App({ token, client: injectedClient }: AppProps) {
   const handleSignedIn = useCallback(
     (nextAccount: Account, requestedRemember: boolean) => {
       setAccount(nextAccount)
+      setLicense(null)
+      setLicenseGateOpen(false)
       setPage('paipan')
       clearAdminLocation()
       if (requestedRemember && !nextAccount.remember) {
@@ -171,6 +236,7 @@ export function App({ token, client: injectedClient }: AppProps) {
       void fetchLicenseQuietly(api)
         .then((lic) => {
           setLicense(lic)
+          setLicenseGateOpen(isLicenseBlocked(lic))
         })
         .catch(() => {
           // Handled via global token/sign-in callbacks.
@@ -182,6 +248,7 @@ export function App({ token, client: injectedClient }: AppProps) {
   const handleLoggedOut = useCallback((nextAccount: Account) => {
     setAccount(nextAccount)
     setLicense(null)
+    setLicenseGateOpen(false)
     setSessionNotice(null)
     clearAdminLocation()
     setPage('login')
@@ -200,6 +267,7 @@ export function App({ token, client: injectedClient }: AppProps) {
         setAccount(acc)
         if (!acc.signed_in) {
           setLicense(null)
+          setLicenseGateOpen(false)
           clearAdminLocation()
           setPage('login')
           return
@@ -207,6 +275,7 @@ export function App({ token, client: injectedClient }: AppProps) {
         const lic = await fetchLicenseQuietly(api, controller.signal)
         if (controller.signal.aborted) return
         setLicense(lic)
+        setLicenseGateOpen(isLicenseBlocked(lic))
         if (isAdminLocation()) {
           if (lic?.owner) {
             setPage('admin')
@@ -249,13 +318,21 @@ export function App({ token, client: injectedClient }: AppProps) {
   }, [account?.signed_in, license?.owner])
 
   const updates = useUpdates(api, !loading && !bootError && !tokenError)
+  const sessionRefreshEnabled = !loading && !bootError && !tokenError && Boolean(account?.signed_in)
+  useSessionRefresh({
+    api,
+    enabled: sessionRefreshEnabled,
+    onAccountRefreshed: handleAccountRefreshed,
+    onLicenseRefreshed: handleLicenseRefreshed,
+    onSignedOut: handleSignInRequired,
+  })
 
   if (tokenError !== null) {
     return <TokenErrorView message={tokenError} onRetry={() => setReloadSeq((n) => n + 1)} />
   }
 
   const isOwner = Boolean(license?.owner)
-  const licenseBlocked = isLicenseBlocked(license)
+  const licenseBlocked = licenseGateOpen && isLicenseBlocked(license)
   const showLogin = !account?.signed_in || page === 'login'
   const activePage: PageView = showLogin
     ? 'login'
