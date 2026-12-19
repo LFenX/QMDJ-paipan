@@ -12,7 +12,7 @@
 
 ## 错误
 
-所有失败都是 `{"error": {"code": "...", "message": "中文，可直接显示"}}`，HTTP 状态 4xx 或 5xx。前端按 `code` 决定行为，原样显示 `message`。限流类错误另带 `"retry_after_seconds": 42`。
+所有失败都是 `{"error": {"code": "...", "message": "中文，可直接显示"}}`，HTTP 状态 4xx 或 5xx。前端按 `code` 决定行为，原样显示 `message`。限流类错误（429）在 `error` 里面另带剩余秒数：`{"error": {"code": "otp_cooldown", "message": "...", "retry_after_seconds": 42}}`。
 
 | code | 状态 | 前端行为 |
 |---|---|---|
@@ -37,6 +37,8 @@
 ```
 
 未登录时 `signed_in` 为 `false`，`email` 为空串，`last_email` 是上次登录的邮箱，没有则为空串。`offline` 表示登录状态有效但暂时连不上账号服务，这时照常可用。
+
+`remember` 为 `false` 时，会话只在程序运行期间有效：关掉程序后要重新登录，只保留 `last_email`。
 
 | 接口 | 请求 | 成功返回 |
 |---|---|---|
@@ -74,6 +76,8 @@
 ```
 
 前端只填入，不自己推算。
+
+`ganzhi` 的口径（`rules.md` 的 Q1）还没定，定之前 Go 可以不返回这个键；前端遇到没有 `ganzhi` 时，禁用干支页的“获取当前时间”。
 
 ## 排盘
 
