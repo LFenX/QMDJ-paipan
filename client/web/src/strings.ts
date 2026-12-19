@@ -225,6 +225,7 @@ export const STRINGS = {
   updatesApplying: '正在启动更新程序…',
   updatesApplyingAndroid: '正在打开系统安装界面…',
   updatesApplyingDesc: (v: string) => (v ? `即将关闭并安装 ${v}，请稍候` : '即将关闭并安装，请稍候'),
+  updatesApplyingDescAndroid: '如果系统提示不允许安装，请先开启权限，再返回重试',
   updatesAndroidPermissionHint: '请在系统设置中允许奇门遁甲安装应用，再返回重试',
   updatesDownloadFailed: '更新下载失败',
   updatesApplyFailed: '更新启动失败',

@@ -205,7 +205,7 @@ function UpdateContent({
       ? Math.min(100, Math.floor((s.done / s.size) * 100))
       : null
   const readyDesc = isAndroid ? S.updatesReadyDescAndroid : S.updatesReadyDesc
-  const applyingDesc = isAndroid ? S.updatesAndroidPermissionHint : S.updatesApplyingDesc(s.version)
+  const applyingDesc = isAndroid ? S.updatesApplyingDescAndroid : S.updatesApplyingDesc(s.version)
   const errDetail = errorFallbackDetail(s, platform)
 
   return (

@@ -251,10 +251,10 @@ describe('安卓平台更新与通用文案（ui-015）', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '安装更新' })[0])
     expect(action).toHaveBeenCalledWith('apply')
 
-    // 3. Android: applying -> "正在打开系统安装界面…" + install-unknown-apps hint
+    // 3. Android: applying -> "正在打开系统安装界面…" + conditional permission hint
     view.rerender(renderAll({ state: 'applying' }, 'android'))
     expect(screen.getAllByText('正在打开系统安装界面…', { selector: 'b' })).toHaveLength(2)
-    expect(screen.getAllByText('请在系统设置中允许奇门遁甲安装应用，再返回重试')).toHaveLength(2)
+    expect(screen.getAllByText('如果系统提示不允许安装，请先开启权限，再返回重试')).toHaveLength(2)
     expect(screen.queryByText(/即将关闭并安装|重启/)).toBeNull()
 
     // 4. Android: apply error with empty message falls back to unknown-apps permission hint
