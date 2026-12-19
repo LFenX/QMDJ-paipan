@@ -84,3 +84,39 @@ test('拒绝错误 Host、浏览器跨站请求、表单和超长内容', async 
   assert.equal(large.status, 413)
   assert.equal(received.length, 0)
 })
+
+test('本地联调可注册、创建激活码并由另一账号用同一会话激活', async t => {
+  const received: Mail[] = []
+  let publicKey = ''
+  const server = await startLocal(0, mail => received.push(mail), key => { publicKey = key })
+  t.after(() => server.close())
+  const addr = server.address()
+  assert.ok(addr && typeof addr === 'object')
+  const base = 'http://127.0.0.1:' + addr.port + '/v1/'
+  async function post(path: string, body: unknown, token?: string) {
+    const headers = new Headers({ 'Content-Type': 'application/json' })
+    if (token) headers.set('Authorization', 'Bearer ' + token)
+    const response = await fetch(base + path, { method: 'POST', headers, body: JSON.stringify(body) })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  async function register(email: string) {
+    await post('auth/otp/request', { email, purpose: 'register' })
+    return (await post('auth/register', { email, code: received.at(-1)!.code })).token
+  }
+  const admin = await register('owner@example.com')
+  const user = await register(email)
+  const { key } = await post('admin/keys', { label: '联调', days: 7, max_devices: 1 }, admin)
+  const device = { id: 'dev-local', os: 'android', name: '安卓手机', version: 'dev' }
+  const result = await post('license/activate', { device, key }, user)
+  const [body, signature] = result.token.split('.')
+  const verifier = await crypto.subtle.importKey('raw', Buffer.from(publicKey, 'base64'), 'Ed25519', false, ['verify'])
+  assert.ok(await crypto.subtle.verify('Ed25519', verifier, Buffer.from(signature, 'base64url'), Buffer.from(body)))
+  assert.equal((await post('license/check', { device }, user)).state, 'active')
+  await post('auth/logout', {}, user)
+  const after = await fetch(base + 'license/check', {
+    method: 'POST', body: JSON.stringify({ device }),
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + user },
+  })
+  assert.equal(after.status, 401)
+})
