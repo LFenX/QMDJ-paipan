@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { STRINGS } from '../strings'
+import { Glyph } from './Glyph'
 
 export interface FilterSelectOption {
   value: string
@@ -27,6 +29,28 @@ const POPUP_MAX_HEIGHT = 236
 const POPUP_GAP = 6
 const VIEWPORT_EDGE_PAD = 10
 const OPTION_ROW_HEIGHT = 32
+const SHEET_MEDIA_QUERY = '(max-width: 559px), (max-height: 500px) and (orientation: landscape)'
+
+function useIsBottomSheet(): boolean {
+  const [sheet, setSheet] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+    return window.matchMedia(SHEET_MEDIA_QUERY).matches
+  })
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia(SHEET_MEDIA_QUERY)
+    const update = () => setSheet(mq.matches)
+    update()
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', update)
+      return () => mq.removeEventListener('change', update)
+    }
+    return undefined
+  }, [])
+
+  return sheet
+}
 
 function normalizeOption(item: string | FilterSelectOption): FilterSelectOption {
   return typeof item === 'string' ? { value: item, label: item } : item
@@ -75,8 +99,8 @@ function filterAndRank(options: readonly FilterSelectOption[], keyword: string):
 
 /*
  * Unified ‹ value › searchable combobox shared across solar, lunar, and ganzhi modes.
- * Supports direct typing, keyboard navigation, stepper buttons, upward flipping when
- * space below is insufficient, and single-open coordination across all fields.
+ * Renders an anchored popover on desktop and a touch-friendly bottom sheet on phones
+ * (never opening native OS pickers) while supporting direct typing and keyboard nav.
  */
 export function FilterSelect({
   id,
@@ -91,6 +115,7 @@ export function FilterSelect({
 }: FilterSelectProps) {
   const instanceId = useId()
   const listboxId = `${instanceId}-listbox`
+  const isSheet = useIsBottomSheet()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const comboRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -109,6 +134,7 @@ export function FilterSelect({
 
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState(displayLabel)
+  const [sheetQuery, setSheetQuery] = useState('')
   const [filtering, setFiltering] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const [placement, setPlacement] = useState<'bottom' | 'top'>('bottom')
@@ -125,10 +151,12 @@ export function FilterSelect({
     }
   }, [displayLabel, filtering, value])
 
-  const filtered = useMemo(
-    () => (filtering ? filterAndRank(normalized, query) : normalized),
-    [filtering, normalized, query],
-  )
+  const filtered = useMemo(() => {
+    if (isSheet) {
+      return sheetQuery.trim() ? filterAndRank(normalized, sheetQuery) : normalized
+    }
+    return filtering ? filterAndRank(normalized, query) : normalized
+  }, [filtering, isSheet, normalized, query, sheetQuery])
 
   const emitChange = useCallback(
     (nextValue: string) => {
@@ -156,15 +184,19 @@ export function FilterSelect({
 
   const closePopup = useCallback(
     (commitPending = true) => {
-      if (commitPending && filtering) {
-        finalizeStrictInput(query)
+      if (!isSheet) {
+        if (commitPending && filtering) {
+          finalizeStrictInput(query)
+        } else {
+          setFiltering(false)
+          if (!allowCustomValue) setQuery(displayLabel)
+        }
       } else {
-        setFiltering(false)
-        if (!allowCustomValue) setQuery(displayLabel)
+        setSheetQuery('')
       }
       setOpen(false)
     },
-    [allowCustomValue, displayLabel, filtering, finalizeStrictInput, query],
+    [allowCustomValue, displayLabel, filtering, finalizeStrictInput, isSheet, query],
   )
 
   const openPopup = useCallback(() => {
@@ -172,6 +204,7 @@ export function FilterSelect({
     window.dispatchEvent(new CustomEvent<string>(OPEN_EVENT, { detail: instanceId }))
     if (!open) {
       shouldCenterScrollRef.current = true
+      setSheetQuery('')
       setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0)
     }
     setOpen(true)
@@ -190,9 +223,20 @@ export function FilterSelect({
     return () => window.removeEventListener(OPEN_EVENT, onSiblingOpen)
   }, [closePopup, instanceId, open])
 
-  // Close when clicking outside the field.
+  // Close desktop popover on outside click; close mobile sheet on Escape key.
   useEffect(() => {
     if (!open) return
+    if (isSheet) {
+      const onKey = (event: globalThis.KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          closePopup(false)
+          inputRef.current?.focus()
+        }
+      }
+      window.addEventListener('keydown', onKey)
+      return () => window.removeEventListener('keydown', onKey)
+    }
     const onOutside = (event: MouseEvent) => {
       if (rootRef.current && event.target instanceof Node && !rootRef.current.contains(event.target)) {
         closePopup(true)
@@ -200,22 +244,22 @@ export function FilterSelect({
     }
     document.addEventListener('mousedown', onOutside)
     return () => document.removeEventListener('mousedown', onOutside)
-  }, [closePopup, open])
+  }, [closePopup, isSheet, open])
 
   // Sync highlighted option when opening or filtering.
   useEffect(() => {
     if (!open) return
-    if (filtering) {
+    if ((!isSheet && filtering) || (isSheet && sheetQuery.trim() !== '')) {
       setActiveIndex(0)
       return
     }
     const idx = filtered.findIndex((opt) => opt.value === value)
     setActiveIndex(idx >= 0 ? idx : 0)
-  }, [filtering, filtered, open, value])
+  }, [filtering, filtered, isSheet, open, sheetQuery, value])
 
-  // Decide downward vs upward popup placement based on available viewport space.
+  // Decide downward vs upward popover placement on desktop based on viewport space.
   useLayoutEffect(() => {
-    if (!open) return
+    if (!open || isSheet) return
     const measure = () => {
       const anchor = comboRef.current
       if (!anchor) return
@@ -246,9 +290,9 @@ export function FilterSelect({
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', measure, true)
     }
-  }, [filtered.length, open])
+  }, [filtered.length, isSheet, open])
 
-  // Scroll the selected/active option inside the popup without scrolling the page.
+  // Scroll the selected/active option inside the list without scrolling the page.
   useLayoutEffect(() => {
     if (!open || !listRef.current) return
     const listEl = listRef.current
@@ -272,6 +316,7 @@ export function FilterSelect({
     lastEmittedRef.current = opt.value
     onChange(opt.value)
     setQuery(opt.label)
+    setSheetQuery('')
     setFiltering(false)
     setOpen(false)
   }
@@ -296,6 +341,13 @@ export function FilterSelect({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (disabled) return
+    if (isSheet) {
+      if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
+        event.preventDefault()
+        openPopup()
+      }
+      return
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       if (!open) {
@@ -336,6 +388,7 @@ export function FilterSelect({
   }
 
   const handleComboBlur = (event: FocusEvent<HTMLDivElement>) => {
+    if (isSheet) return
     const nextFocused = event.relatedTarget
     if (nextFocused instanceof Node && comboRef.current?.contains(nextFocused)) {
       return
@@ -345,6 +398,7 @@ export function FilterSelect({
 
   const activeOptionId =
     open && filtered.length > 0 ? `${listboxId}-opt-${Math.min(activeIndex, filtered.length - 1)}` : undefined
+  const showSheetSearch = normalized.length > 12 || allowCustomValue
 
   return (
     <div ref={rootRef} className={open ? 'qm-field is-open' : 'qm-field'}>
@@ -372,22 +426,25 @@ export function FilterSelect({
           aria-controls={listboxId}
           aria-activedescendant={activeOptionId}
           autoComplete="off"
+          readOnly={isSheet}
           placeholder={placeholder}
           value={query}
           disabled={disabled}
           onFocus={(e) => {
+            if (isSheet) return
             openPopup()
             justFocusedRef.current = true
             e.currentTarget.select()
           }}
           onMouseUp={(e) => {
-            if (justFocusedRef.current) {
+            if (!isSheet && justFocusedRef.current) {
               justFocusedRef.current = false
               e.preventDefault()
             }
           }}
           onClick={() => openPopup()}
           onChange={(e) => {
+            if (isSheet) return
             const next = e.target.value
             setQuery(next)
             setFiltering(true)
@@ -416,7 +473,7 @@ export function FilterSelect({
             if (open) {
               closePopup(true)
             } else {
-              inputRef.current?.focus()
+              if (!isSheet) inputRef.current?.focus()
               openPopup()
             }
           }}
@@ -436,13 +493,14 @@ export function FilterSelect({
           </svg>
         </button>
 
-        {open && (
+        {open && !isSheet && (
           <ul
             id={listboxId}
             ref={listRef}
             role="listbox"
             aria-label={label}
             data-placement={placement}
+            data-presentation="popover"
             style={{ maxHeight: `${popMaxHeight}px` }}
             className={placement === 'top' ? 'qm-combo-pop is-above' : 'qm-combo-pop'}
           >
@@ -487,6 +545,92 @@ export function FilterSelect({
       <label className="qm-field-unit" htmlFor={id}>
         {unit}
       </label>
+
+      {open &&
+        isSheet &&
+        createPortal(
+          <div
+            className="qm-sheet-backdrop"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                closePopup(false)
+              }
+            }}
+          >
+            <div
+              className="qm-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-label={STRINGS.paipanSheetTitle(label)}
+            >
+              <div className="qm-sheet-handle" aria-hidden="true" />
+              <div className="qm-sheet-head">
+                <strong>{STRINGS.paipanSheetTitle(label)}</strong>
+                <button
+                  type="button"
+                  className="qm-btn ghost icon qm-sheet-close"
+                  aria-label={STRINGS.avatarDialogClose}
+                  onClick={() => closePopup(false)}
+                >
+                  <Glyph name="close" size={16} />
+                </button>
+              </div>
+
+              {showSheetSearch && (
+                <div className="qm-sheet-search">
+                  <input
+                    type="search"
+                    className="qm-input"
+                    aria-label={STRINGS.paipanSheetSearchPlaceholder(label)}
+                    placeholder={STRINGS.paipanSheetSearchPlaceholder(label)}
+                    value={sheetQuery}
+                    onChange={(e) => setSheetQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        if (filtered.length > 0) {
+                          commitOption(filtered[0])
+                        } else if (allowCustomValue && sheetQuery.trim()) {
+                          commitOption({ value: sheetQuery.trim(), label: sheetQuery.trim() })
+                        }
+                      }
+                    }}
+                  />
+                </div>
+              )}
+
+              <ul
+                id={listboxId}
+                ref={listRef}
+                role="listbox"
+                aria-label={label}
+                data-presentation="sheet"
+                className="qm-sheet-list"
+              >
+                {filtered.length === 0 ? (
+                  <li className="qm-combo-empty" role="presentation">
+                    {STRINGS.paipanNoMatch}
+                  </li>
+                ) : (
+                  filtered.map((opt, idx) => (
+                    <li
+                      key={opt.value}
+                      id={`${listboxId}-opt-${idx}`}
+                      role="option"
+                      aria-selected={opt.value === value}
+                      className="qm-sheet-opt"
+                      onClick={() => commitOption(opt)}
+                    >
+                      <span>{opt.label}</span>
+                      {opt.value === value && <Glyph name="check" size={16} className="qm-sheet-check" />}
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

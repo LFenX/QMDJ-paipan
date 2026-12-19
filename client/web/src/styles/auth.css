@@ -330,3 +330,64 @@
     margin-top: 12px;
   }
 }
+
+@media (max-width: 559px) {
+  .qm-auth-card {
+    padding: 16px 14px;
+  }
+
+  .qm-auth-tabs button {
+    height: 40px;
+    font-size: 14px;
+  }
+
+  .qm-auth-form .qm-input {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .qm-btn.qm-code-send {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+
+  .qm-auth-remember {
+    min-height: 40px;
+    align-items: center;
+  }
+
+  .qm-auth-remember input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+    background-size: 13px 13px;
+  }
+
+  .qm-auth-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .qm-auth-actions .qm-btn.primary {
+    width: 100%;
+    height: 44px;
+    font-size: 15px;
+  }
+
+  .qm-auth-links {
+    justify-content: space-between;
+  }
+
+  .qm-auth-link {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 4px;
+    font-size: 13.5px;
+  }
+
+  .qm-code-cell {
+    height: 46px;
+    font-size: 20px;
+  }
+}

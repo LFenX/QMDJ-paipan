@@ -563,36 +563,38 @@ export function PaipanPage({ api }: PaipanPageProps) {
             </button>
           </div>
 
-          <button
-            type="button"
-            className="qm-btn qm-tool-btn"
-            disabled={nowButtonDisabled}
-            title={
-              mode === 'ganzhi' && !ganzhiNowAvailable
-                ? STRINGS.paipanBtnNowGanzhiDisabled
-                : undefined
-            }
-            onClick={() => void applyNowToMode(mode)}
-          >
-            {loadingNow ? STRINGS.paipanBtnNowLoading : STRINGS.paipanBtnNow}
-          </button>
+          <div className="qm-tool-actions">
+            <button
+              type="button"
+              className="qm-btn qm-tool-btn"
+              disabled={nowButtonDisabled}
+              title={
+                mode === 'ganzhi' && !ganzhiNowAvailable
+                  ? STRINGS.paipanBtnNowGanzhiDisabled
+                  : undefined
+              }
+              onClick={() => void applyNowToMode(mode)}
+            >
+              {loadingNow ? STRINGS.paipanBtnNowLoading : STRINGS.paipanBtnNow}
+            </button>
 
-          <button
-            type="button"
-            className="qm-btn qm-tool-btn"
-            disabled={submitting}
-            onClick={handleClear}
-          >
-            {STRINGS.paipanBtnClear}
-          </button>
+            <button
+              type="button"
+              className="qm-btn qm-tool-btn"
+              disabled={submitting}
+              onClick={handleClear}
+            >
+              {STRINGS.paipanBtnClear}
+            </button>
 
-          <button
-            type="submit"
-            className="qm-btn qm-tool-btn qm-go-btn"
-            disabled={submitting || loadingLunar}
-          >
-            {submitting ? STRINGS.paipanBtnSubmitting : STRINGS.paipanBtnSubmit}
-          </button>
+            <button
+              type="submit"
+              className="qm-btn qm-tool-btn qm-go-btn"
+              disabled={submitting || loadingLunar}
+            >
+              {submitting ? STRINGS.paipanBtnSubmitting : STRINGS.paipanBtnSubmit}
+            </button>
+          </div>
         </div>
 
         {mode === 'solar' && (

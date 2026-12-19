@@ -186,3 +186,53 @@
     padding: 14px 16px;
   }
 }
+
+@media (max-width: 559px) {
+  .qm-settings-page {
+    padding-top: 12px;
+    padding-bottom: calc(28px + var(--safe-bottom));
+    gap: 14px;
+  }
+
+  .qm-settings-card {
+    padding: 14px;
+  }
+
+  .qm-account-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .qm-account-actions {
+    width: 100%;
+  }
+
+  .qm-account-actions .qm-btn {
+    flex: 1 1 0;
+    height: 42px;
+  }
+
+  .qm-pwd-form .qm-input {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .qm-pwd-form-actions {
+    width: 100%;
+  }
+
+  .qm-pwd-form-actions .qm-btn {
+    flex: 1 1 0;
+    height: 42px;
+  }
+
+  .qm-theme-seg {
+    width: 100%;
+  }
+
+  .qm-theme-seg button {
+    flex: 1;
+    justify-content: center;
+    height: 40px;
+  }
+}
