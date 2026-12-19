@@ -28,6 +28,7 @@ type State struct {
 type session struct {
 	Base        string
 	Token       string
+	UID         string
 	Email       string
 	HasPassword bool
 	Remember    bool
@@ -41,7 +42,7 @@ type Client struct {
 	store     Store
 	// 账号请求按顺序生效，排盘只读取本机登录标记，不等待网络。
 	mu        sync.Mutex
-	active    atomic.Bool
+	active    atomic.Pointer[session]
 	current   session
 	offline   bool
 	persisted bool
@@ -57,14 +58,21 @@ func New(address string, store Store) *Client {
 		if saved.Remember && saved.Email != "" && saved.Token != "" {
 			c.current = saved
 			c.persisted = true
-			c.active.Store(true)
+			c.active.Store(&saved)
 		}
 	}
 	return c
 }
 
 func (c *Client) Configured() bool { return c.base != "" }
-func (c *Client) SignedIn() bool   { return c.active.Load() }
+func (c *Client) SignedIn() bool   { return c.active.Load() != nil }
+
+func (c *Client) UID() string {
+	if s := c.active.Load(); s != nil {
+		return s.UID
+	}
+	return ""
+}
 
 func (c *Client) state() State {
 	s := c.current
@@ -92,12 +100,16 @@ func (c *Client) save(next session) {
 		}
 	}
 	c.current = next
-	c.active.Store(next.Token != "")
+	if next.Token != "" {
+		c.active.Store(&next)
+	} else {
+		c.active.Store(nil)
+	}
 	c.offline = false
 }
 
 func (c *Client) forget() {
-	c.active.Store(false)
+	c.active.Store(nil)
 	c.save(session{Base: c.base, LastEmail: c.current.LastEmail})
 }
 
@@ -116,7 +128,8 @@ func (c *Client) Status(ctx context.Context) State {
 		c.offline = true
 	default:
 		c.offline = false
-		if c.current.HasPassword != result.HasPassword {
+		if c.current.HasPassword != result.HasPassword || c.current.UID != result.UID {
+			c.current.UID = result.UID
 			c.current.HasPassword = result.HasPassword
 			c.save(c.current)
 		}
@@ -190,7 +203,7 @@ func (c *Client) Submit(ctx context.Context, action string, in Form) (any, error
 			return nil, unavailable()
 		}
 		next := session{
-			Base: c.base, Token: result.Token, Email: result.Email, LastEmail: result.Email,
+			Base: c.base, Token: result.Token, UID: result.UID, Email: result.Email, LastEmail: result.Email,
 			Remember: in.Remember && result.Remember, HasPassword: result.HasPassword,
 		}
 		c.save(next)

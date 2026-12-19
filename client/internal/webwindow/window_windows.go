@@ -336,6 +336,8 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 	_ = view.Show()
 	view.Resize()
 	if dialog == nil {
+		appWindow.Store(handle)
+		defer appWindow.Store(0)
 		view.Navigate(target)
 	} else {
 		view.ProcessFailedCallback = func(_ *edge.ICoreWebView2, _ *edge.ICoreWebView2ProcessFailedEventArgs) {

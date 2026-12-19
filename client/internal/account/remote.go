@@ -46,6 +46,7 @@ type Timing struct {
 
 type reply struct {
 	Timing
+	UID         string `json:"uid"`
 	OK          bool   `json:"ok"`
 	Email       string `json:"email"`
 	Token       string `json:"token"`

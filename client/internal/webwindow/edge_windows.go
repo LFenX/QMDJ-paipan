@@ -146,6 +146,8 @@ func runEdge(target, profile, path string, focus func()) error {
 		return errors.New("无法识别 Edge 窗口")
 	}
 	setProp.Call(handle, uintptr(unsafe.Pointer(edgeMark)), 1)
+	appWindow.Store(handle)
+	defer appWindow.Store(0)
 	// Edge 可能沿用浏览器自己记住的位置。首次打开时以客户端工作区为准。
 	adjustWindow(handle, !readBounds(path).restore(handle), rect{})
 	resize := edgeResize{stable: windowRect(handle)}

@@ -39,8 +39,9 @@ func TestGatewayFailureDoesNotInvalidateSession(t *testing.T) {
 	}))
 	defer remote.Close()
 	c := New(remote.URL, failedStore{})
-	c.active.Store(true)
-	c.current = session{Token: rand.Text(), Email: "sample@example.com"}
+	saved := session{Token: rand.Text(), Email: "sample@example.com"}
+	c.current = saved
+	c.active.Store(&saved)
 	state := c.Status(t.Context())
 	if !state.SignedIn || !state.Offline {
 		t.Fatal("网关异常不能当成账号服务确认失效")
