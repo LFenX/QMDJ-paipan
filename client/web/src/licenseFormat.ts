@@ -62,32 +62,3 @@ export function formatRemainingDays(expiresAtMs: number, nowMs = Date.now()): st
   const days = Math.ceil(diff / DAY_MS)
   return `剩余 ${days} 天`
 }
-
-export async function copyToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // Fall back to execCommand for WebViews without Clipboard API permission.
-    }
-  }
-  if (typeof document === 'undefined') return false
-  const area = document.createElement('textarea')
-  area.value = text
-  area.setAttribute('readonly', '')
-  area.style.position = 'fixed'
-  area.style.opacity = '0'
-  area.style.pointerEvents = 'none'
-  document.body.appendChild(area)
-  area.select()
-  let ok = false
-  try {
-    ok = document.execCommand('copy')
-  } catch {
-    ok = false
-  } finally {
-    document.body.removeChild(area)
-  }
-  return ok
-}

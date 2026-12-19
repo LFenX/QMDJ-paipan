@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import type { AdminUsageDay } from '../api/types'
+import type { AdminUsageDay, AppPlatform } from '../api/types'
 import { formatDuration } from '../licenseFormat'
 import { STRINGS } from '../strings'
 
 export interface DailyDurationChartProps {
   days: readonly AdminUsageDay[]
+  platform?: AppPlatform
 }
 
 function shortDayLabel(day: string): string {
@@ -26,7 +27,7 @@ function selectTickIndices(length: number): number[] {
   return Array.from(result).sort((a, b) => a - b)
 }
 
-export function DailyDurationChart({ days }: DailyDurationChartProps) {
+export function DailyDurationChart({ days, platform = 'windows' }: DailyDurationChartProps) {
   const [selectedIndex, setSelectedIndex] = useState(() => (days.length > 0 ? days.length - 1 : -1))
   const barRefs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -76,7 +77,11 @@ export function DailyDurationChart({ days }: DailyDurationChartProps) {
   }
 
   return (
-    <div className="qm-chart" role="region" aria-label={STRINGS.adminUsageChartAria}>
+    <div
+      className="qm-chart"
+      role="region"
+      aria-label={platform === 'android' ? STRINGS.adminUsageChartAriaAndroid : STRINGS.adminUsageChartAria}
+    >
       <div className="qm-chart-head">
         <span className="qm-chart-detail" role="status" aria-live="polite">
           {STRINGS.adminUsageChartDetail(

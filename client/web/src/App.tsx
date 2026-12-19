@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiClient, ApiError } from './api/client'
+import { resolvePlatform } from './api/types'
 import type { Account, AppInfo, License } from './api/types'
 import { TopBar } from './components/TopBar'
 import type { PageView } from './components/TopBar'
@@ -317,7 +318,8 @@ export function App({ token, client: injectedClient }: AppProps) {
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [account?.signed_in, license?.owner])
 
-  const updates = useUpdates(api, !loading && !bootError && !tokenError)
+  const platform = resolvePlatform(appInfo?.platform)
+  const updates = useUpdates(api, !loading && !bootError && !tokenError, platform)
   const sessionRefreshEnabled = !loading && !bootError && !tokenError && Boolean(account?.signed_in)
   useSessionRefresh({
     api,
@@ -328,7 +330,13 @@ export function App({ token, client: injectedClient }: AppProps) {
   })
 
   if (tokenError !== null) {
-    return <TokenErrorView message={tokenError} onRetry={() => setReloadSeq((n) => n + 1)} />
+    return (
+      <TokenErrorView
+        message={tokenError}
+        platform={platform}
+        onRetry={() => setReloadSeq((n) => n + 1)}
+      />
+    )
   }
 
   const isOwner = Boolean(license?.owner)
@@ -410,6 +418,7 @@ export function App({ token, client: injectedClient }: AppProps) {
                 <ActivationPage
                   api={api}
                   license={license}
+                  platform={platform}
                   onLicenseUpdated={handleLicenseUpdated}
                 />
               )
@@ -436,7 +445,7 @@ export function App({ token, client: injectedClient }: AppProps) {
             )}
 
             {activePage === 'admin' && isOwner && (
-              <AdminPage api={api} isOwner={isOwner} />
+              <AdminPage api={api} isOwner={isOwner} platform={platform} />
             )}
           </>
         )}

@@ -1,8 +1,11 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiClient } from '../api/client'
-import type { Update } from '../api/types'
+import type { AppPlatform, Update } from '../api/types'
+import { App } from '../App'
+import { TokenErrorView } from '../pages/TokenErrorView'
 import { STRINGS as S } from '../strings'
+import { DailyDurationChart } from './DailyDurationChart'
 import { UpdateBar, UpdateCard, UpdateSettings, formatCheckedAt, useUpdates } from './Update'
 
 const base: Update = {
@@ -218,5 +221,165 @@ describe('版本与更新（ui-010）', () => {
     unmount()
     await tick(5000)
     expect(fetcher).toHaveBeenCalledTimes(7)
+  })
+})
+
+describe('安卓平台更新与通用文案（ui-015）', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('安卓上使用系统安装界面文案且不出现 Windows 专有说法，缺省 platform 时保持 Windows 文案不变', () => {
+    const action = vi.fn()
+    const renderAll = (patch: Partial<Update>, platform?: AppPlatform) => (
+      <>
+        <UpdateBar updates={{ status: { ...base, ...patch }, act: action, platform }} />
+        <UpdateSettings updates={{ status: { ...base, ...patch }, act: action, platform }} platform={platform} />
+      </>
+    )
+
+    // 1. Android: none -> "暂无安卓更新"
+    const view = render(renderAll({ state: 'none', version: '' }, 'android'))
+    expect(screen.getByText('暂无安卓更新', { selector: 'b' })).toBeInTheDocument()
+    expect(screen.queryByText(S.updatesNone)).toBeNull()
+
+    // 2. Android: ready -> button "安装更新", desc "系统会请你确认安装", no restart wording
+    view.rerender(renderAll({ state: 'ready', size: 9_000_000, done: 9_000_000 }, 'android'))
+    expect(screen.getAllByRole('button', { name: '安装更新' })).toHaveLength(2)
+    expect(screen.getAllByText('系统会请你确认安装')).toHaveLength(2)
+    expect(screen.queryByText(/重启并更新|重启后自动更新|关闭并安装/)).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: '安装更新' })[0])
+    expect(action).toHaveBeenCalledWith('apply')
+
+    // 3. Android: applying -> "正在打开系统安装界面…" + install-unknown-apps hint
+    view.rerender(renderAll({ state: 'applying' }, 'android'))
+    expect(screen.getAllByText('正在打开系统安装界面…', { selector: 'b' })).toHaveLength(2)
+    expect(screen.getAllByText('请在系统设置中允许奇门遁甲安装应用，再返回重试')).toHaveLength(2)
+    expect(screen.queryByText(/即将关闭并安装|重启/)).toBeNull()
+
+    // 4. Android: apply error with empty message falls back to unknown-apps permission hint
+    view.rerender(renderAll({ state: 'error', during: 'apply', message: '' }, 'android'))
+    expect(screen.getAllByText('无法打开安装界面')).toHaveLength(2)
+    expect(screen.getAllByText('请在系统设置中允许奇门遁甲安装应用，再返回重试')).toHaveLength(2)
+
+    // 5. Missing platform defaults to Windows and keeps Windows wording unchanged
+    view.rerender(renderAll({ state: 'ready', size: 9_000_000, done: 9_000_000 }, undefined))
+    expect(screen.getAllByRole('button', { name: '重启并更新' })).toHaveLength(2)
+    expect(screen.getAllByText('重启后自动更新，登录和设置都会保留')).toHaveLength(2)
+
+    view.rerender(renderAll({ state: 'none', version: '' }, undefined))
+    expect(screen.getByText('已是最新版本', { selector: 'b' })).toBeInTheDocument()
+  })
+
+  it('安卓上进入系统安装界面后若取消并返回，状态回到可再次安装的 ready 状态', async () => {
+    vi.useFakeTimers()
+    const respond = (state: Update['state']) =>
+      Response.json({ ...base, state, size: 9_000_000, done: 9_000_000 })
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(respond('ready'))
+      .mockResolvedValueOnce(respond('applying'))
+      .mockResolvedValueOnce(respond('ready'))
+
+    const api = new ApiClient({ token: '', fetcher })
+    const { result, unmount } = renderHook(() => useUpdates(api, true, 'android'))
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.status?.state).toBe('ready')
+    expect(result.current.platform).toBe('android')
+
+    // Tap "安装更新" -> enters applying
+    await act(async () => {
+      result.current.act('apply')
+    })
+    expect(result.current.status?.state).toBe('applying')
+
+    // User cancels in Android system installer and returns to app -> focus reads ready again
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(result.current.status?.state).toBe('ready')
+    unmount()
+  })
+
+  it('根据 GET /api/app 的 platform 切换激活页隐私说明、柱形图提示与令牌错误提示，Windows 保持不变', async () => {
+    function createPlatformApp(platform?: AppPlatform) {
+      const fetcher = vi.fn<typeof fetch>(async (input) => {
+        const url = String(input)
+        if (url === '/api/app') {
+          return Response.json(
+            platform
+              ? { version: '0.3.0', account_service_configured: true, platform }
+              : { version: '0.3.0', account_service_configured: true },
+          )
+        }
+        if (url === '/api/account') {
+          return Response.json({
+            signed_in: true,
+            email: 'demo@example.com',
+            avatar: '',
+            has_password: true,
+            remember: true,
+            offline: false,
+            last_email: 'demo@example.com',
+          })
+        }
+        if (url === '/api/license') {
+          return Response.json({
+            state: 'missing',
+            owner: false,
+            label: '',
+            expires_at: 0,
+            tail: '',
+            problem: '',
+            usage: { today_seconds: 0, total_seconds: 0 },
+          })
+        }
+        if (url === '/api/update') {
+          return Response.json({ ...base, state: 'ready', size: 9_000_000, done: 9_000_000 })
+        }
+        return Response.json({ error: { code: 'not_found', message: '未找到' } }, { status: 404 })
+      })
+      return new ApiClient({ token: 'tok', fetcher })
+    }
+
+    // Android app: ActivationPage shows "不采集设备用户名" and TopBar UpdateBar shows "安装更新"
+    const androidView = render(<App token="tok" client={createPlatformApp('android')} />)
+    expect(await screen.findByText(/不采集设备用户名/)).toBeInTheDocument()
+    expect(screen.queryByText(/计算机用户名/)).toBeNull()
+    const topBarAndroid = screen.getByRole('banner', { name: S.topBarAria })
+    expect(await within(topBarAndroid).findByRole('button', { name: '安装更新' })).toBeInTheDocument()
+    expect(within(topBarAndroid).getByText('系统会请你确认安装')).toBeInTheDocument()
+    androidView.unmount()
+
+    // Missing platform -> defaults to Windows ("不采集计算机用户名" + "重启并更新")
+    const winView = render(<App token="tok" client={createPlatformApp(undefined)} />)
+    expect(await screen.findByText(/不采集计算机用户名/)).toBeInTheDocument()
+    const topBarWin = screen.getByRole('banner', { name: S.topBarAria })
+    expect(await within(topBarWin).findByRole('button', { name: '重启并更新' })).toBeInTheDocument()
+    winView.unmount()
+
+    // Chart aria-label & TokenErrorView omit keyboard/desktop wording on Android while keeping Windows unchanged
+    const sampleDays = [{ day: '2026-12-20', users: 2, seconds: 3600, charts: 5, api_calls: 1 }]
+    const extras = render(
+      <>
+        <DailyDurationChart days={sampleDays} platform="android" />
+        <TokenErrorView platform="android" />
+      </>,
+    )
+    expect(screen.getByRole('region', { name: S.adminUsageChartAriaAndroid })).toBeInTheDocument()
+    expect(screen.getByText(S.tokenErrorHintAndroid)).toBeInTheDocument()
+    expect(screen.queryByText(/方向键|桌面|计算机/)).toBeNull()
+
+    extras.rerender(
+      <>
+        <DailyDurationChart days={sampleDays} platform="windows" />
+        <TokenErrorView platform="windows" />
+      </>,
+    )
+    expect(screen.getByRole('region', { name: S.adminUsageChartAria })).toBeInTheDocument()
+    expect(screen.getByText(S.tokenErrorHint)).toBeInTheDocument()
   })
 })
