@@ -7,6 +7,7 @@ export type Update = {
   version: string
   size: number
   done: number
+  checked_at?: number
 }
 
 export type ApiErrorCode =

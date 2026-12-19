@@ -3,7 +3,7 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
-import type { GanzhiInput, PaipanChart, SolarInput } from '../src/api/types.ts'
+import type { GanzhiInput, PaipanChart, SolarInput, Update } from '../src/api/types.ts'
 import { CalendarMockError, getCalendarNow, getLunarYear } from './calendar.ts'
 import { MockAccountService } from './mockAccount.ts'
 import type { DevConfigPatch } from './mockAccount.ts'
@@ -175,6 +175,17 @@ export function createDevMockPlugin(): Plugin {
   })
   const paipanProxy = new PythonPaipanProxy()
   let includeGanzhiNow = process.env.QMDJ_MOCK_NO_GANZHI !== '1'
+  const defaultUpdate = (): Update => ({
+    state: 'dev',
+    current: accountService.getApp().version,
+    version: '',
+    during: '',
+    message: '',
+    done: 0,
+    size: 0,
+    checked_at: 0,
+  })
+  let mockUpdate: Update = defaultUpdate()
 
   return {
     name: 'qmdj-dev-mock-api',
@@ -204,13 +215,21 @@ export function createDevMockPlugin(): Plugin {
           }
           if (parsed.value.reset === true) {
             includeGanzhiNow = true
+            mockUpdate = defaultUpdate()
           }
           if (typeof parsed.value.include_ganzhi === 'boolean') {
             includeGanzhiNow = parsed.value.include_ganzhi
           }
+          if (typeof parsed.value.update === 'object' && parsed.value.update !== null) {
+            mockUpdate = {
+              ...mockUpdate,
+              ...(parsed.value.update as Partial<Update>),
+            }
+          }
           sendJson(res, 200, {
             ...accountService.applyDevConfig(parsed.value as DevConfigPatch),
             include_ganzhi: includeGanzhiNow,
+            update: mockUpdate,
           })
           return
         }
@@ -229,15 +248,28 @@ export function createDevMockPlugin(): Plugin {
         }
 
         if (pathname === '/api/update' && method === 'GET') {
-          sendJson(res, 200, {
-            state: 'dev',
-            current: accountService.getApp().version,
-            version: '',
-            during: '',
-            message: '',
-            done: 0,
-            size: 0,
-          })
+          sendJson(res, 200, mockUpdate)
+          return
+        }
+
+        if (pathname.startsWith('/api/update/') && method === 'POST') {
+          const action = pathname.slice('/api/update/'.length)
+          if (action === 'check' && mockUpdate.state !== 'dev') {
+            mockUpdate = { ...mockUpdate, checked_at: Date.now() }
+          } else if (action === 'download' && (mockUpdate.state === 'available' || mockUpdate.state === 'error')) {
+            mockUpdate = {
+              ...mockUpdate,
+              state: 'downloading',
+              during: '',
+              message: '',
+              done: mockUpdate.size > 0 ? Math.floor(mockUpdate.size / 2) : 0,
+            }
+          } else if (action === 'cancel' && mockUpdate.state === 'downloading') {
+            mockUpdate = { ...mockUpdate, state: 'available', done: 0 }
+          } else if (action === 'apply' && mockUpdate.state === 'ready') {
+            mockUpdate = { ...mockUpdate, state: 'applying' }
+          }
+          sendJson(res, 200, mockUpdate)
           return
         }
 
