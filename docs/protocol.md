@@ -4,7 +4,8 @@
 |---|---|---|
 | 用户 | 仓库主人 | 定产品决策，提供密钥和部署，随时可以在任何 PR 直接留言 |
 | 总控 `claude` | Claude 会话 | 派任务、审查、合并、跨线协调，写 `python/` |
-| 执行者 `codex-client` | Codex 会话 | `client` 线：Go 客户端和登录服务 |
+| 执行者 `codex-client` | Codex 会话 | `client` 线：Go 客户端的排盘核心、窗口、本机接口、打包，以及登录服务 |
+| 执行者 `ag-ui` | Antigravity 会话 | `ui` 线：Go 客户端的全部前端页面 |
 | 执行者 `codex-legacy` | Codex 会话 | `legacy` 线：旧 Python 客户端与 exe |
 
 执行者**不合并、不推 `main`、不强推**。
@@ -34,14 +35,14 @@ python scripts/bridge.py wait --me codex-client   # 最长阻塞 8 分钟
 python scripts/bridge.py ack  --me codex-client   # 处理完再确认
 ```
 
-1. `wait` 作为**前台**命令运行，命令超时设到 600 秒以上。输出 `BRIDGE_IDLE` 就再跑一次，不用汇报。
+1. `wait` 作为**前台**命令运行，命令超时设到 600 秒以上；工具会掐断长命令时，用 `--max-minutes 4` 调短。输出 `BRIDGE_IDLE` 就再跑一次，不用汇报。
 2. 有 `BRIDGE_EVENT` 就处理，做完再 `ack`。没确认的消息下次会重新出现，所以会话中断不丢消息。
 3. 手上有活时先干活，到里程碑或交付后再 `wait`。没有活了发一条 `idle`，继续等。
 
 ## 一个任务的过程
 
 1. 总控在频道发 `task`，执行者回 `ack`，写一两句计划。
-2. 从最新 `origin/main` 开分支 `codex/<线>-<简述>`，首次推送就开**草稿 PR**，打标签，在频道发 `pr-opened`。
+2. 从最新 `origin/main` 开分支 `codex/<线>-<简述>`（Antigravity 用 `ag/ui-<简述>`），首次推送就开**草稿 PR**，打标签，在频道发 `pr-opened`。
 3. 有疑问在任务 PR 发 `question`，不受影响的部分继续做。
 4. 做完合并最新 `main`，跑完验证，转正式，发 `delivery`。
 5. 总控 `review`，要返工就改完再交付。通过后由总控合并并发 `merged`。
@@ -54,7 +55,8 @@ python scripts/bridge.py ack  --me codex-client   # 处理完再确认
 
 1. 任何部署、域名、数据库、DNS 操作，真实发送邮件
 2. 不可撤销的操作：删数据、删分支、改写历史
-3. 改动排盘规则，或 `golden/`、`data/`、`docs/rules.md`、`docs/contract.md`
+3. 改动排盘规则，或 `golden/`、`data/`、`docs/rules.md`
+   （接口约定 `docs/contract.md`、`docs/client-api.md` 有问题发 `question`，由总控定）
 4. 新的付费服务，或任务书没写的产品功能
 
 ## 这是公开仓库

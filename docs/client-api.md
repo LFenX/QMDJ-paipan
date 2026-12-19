@@ -1,0 +1,88 @@
+# 新客户端本机接口
+
+`client/web/`（前端，`ag-ui`）和 `client/internal/api/`（Go，`codex-client`）之间的约定。两边照它并行开发，要改先在 PR 里发 `question`，由总控定稿。
+
+## 连接
+
+- Go 在 `127.0.0.1` 的随机端口提供页面和接口，同源。
+- 窗口打开 `http://127.0.0.1:<端口>/#token=<启动令牌>`。前端读出令牌后立刻用 `history.replaceState` 去掉地址里的部分，存进 `sessionStorage`（刷新页面仍可用），不写 `localStorage`，不打印。
+- 每个 `/api/` 请求带 `Authorization: Bearer <启动令牌>`。缺少或错误时返回 401 `bad_token`，页面提示“请重新打开程序”。
+- 启动令牌只证明请求来自本窗口，与账号登录无关。**账号的会话令牌由 Go 保管，任何接口都不返回它。**
+- 请求和响应都是 UTF-8 JSON，字段用 `snake_case`。
+
+## 错误
+
+所有失败都是 `{"error": {"code": "...", "message": "中文，可直接显示"}}`，HTTP 状态 4xx 或 5xx。前端按 `code` 决定行为，原样显示 `message`。限流类错误另带 `"retry_after_seconds": 42`。
+
+| code | 状态 | 前端行为 |
+|---|---|---|
+| `bad_token` | 401 | 整页提示重新打开程序 |
+| `sign_in_required` | 403 | 回到登录页 |
+| `account_not_found` | 404 | 切到注册，保留已填邮箱 |
+| `account_exists` | 409 | 切到验证码登录，保留已填邮箱 |
+| `invalid_email` `invalid_code` `code_expired` `weak_password` `invalid_credentials` `current_password_required` | 400 | 在对应输入框下显示 |
+| `otp_cooldown` `rate_limited` | 429 | 显示，并按 `retry_after_seconds` 倒计时 |
+| `mail_failed` `network_error` | 502 | 显示，可重试 |
+| `service_not_configured` | 503 | 登录页说明“账号服务尚未配置” |
+| `invalid_date` `out_of_range` `not_leap_month` `invalid_ganzhi` `invalid_jieqi` `bad_request` | 400 | 在排盘输入区显示 |
+
+## 程序与账号
+
+`GET /api/app` → `{"version": "0.1.0", "account_service_configured": true}`
+
+`GET /api/account` → 账号状态，下面记作 `Account`：
+
+```json
+{"signed_in": true, "email": "demo@example.com", "has_password": true, "remember": true, "offline": false, "last_email": "demo@example.com"}
+```
+
+未登录时 `signed_in` 为 `false`，`email` 为空串，`last_email` 是上次登录的邮箱，没有则为空串。`offline` 表示登录状态有效但暂时连不上账号服务，这时照常可用。
+
+| 接口 | 请求 | 成功返回 |
+|---|---|---|
+| `POST /api/account/code` | `email`，`purpose`：`register`、`login` 或 `reset` | `{"cooldown_seconds": 60, "expires_in_seconds": 600}` |
+| `POST /api/account/register` | `email` `code` `remember`，可选 `password` | `Account` |
+| `POST /api/account/login/code` | `email` `code` `remember` | `Account` |
+| `POST /api/account/login/password` | `email` `password` `remember` | `Account` |
+| `POST /api/account/password/reset` | `email` `code` `new_password` | `{"ok": true}`，不自动登录 |
+| `POST /api/account/password` | `new_password`，已有密码时还要 `current_password` | `Account` |
+| `POST /api/account/logout` | 空对象 | `Account`（断网也成功） |
+
+验证码 6 位数字。密码 8 到 128 个字符。
+
+## 历法
+
+`GET /api/calendar/lunar-year?year=2025` → 供农历下拉使用：
+
+```json
+{"year": 2025, "leap_month": 6, "months": [
+  {"month": 6, "is_leap_month": false, "name": "六月", "days": 30},
+  {"month": 6, "is_leap_month": true, "name": "闰六月", "days": 29}
+]}
+```
+
+`months` 按时间顺序列出全年 12 或 13 个月（上面只摘了两个）。`days` 是该月**可以排盘的最大日**：2100 年十二月只有初一在支持范围内，所以是 1。
+
+`GET /api/calendar/now` → “获取当前时间”用，一次给出三种输入方式的值：
+
+```json
+{
+  "solar": {"year": 2025, "month": 8, "day": 1, "hour": 10, "minute": 0},
+  "lunar": {"year": 2025, "month": 6, "day": 8, "is_leap_month": true, "hour": 10, "minute": 0},
+  "ganzhi": {"year": "乙巳", "month": "癸未", "day": "壬寅", "hour": "乙巳", "jieqi": "大暑"}
+}
+```
+
+前端只填入，不自己推算。
+
+## 排盘
+
+需要已登录，否则返回 `sign_in_required`。
+
+| 接口 | 请求 |
+|---|---|
+| `POST /api/paipan/solar` | `year month day hour minute` |
+| `POST /api/paipan/lunar` | `year month day is_leap_month hour minute` |
+| `POST /api/paipan/ganzhi` | `year month day hour jieqi` |
+
+返回 [`contract.md`](contract.md) 的结构。路径、请求和返回与 `python/qmdj_paipan.py serve` 相同，所以前端开发时可以把 `/api/paipan/` 直接代理到它，拿到真实结果。
