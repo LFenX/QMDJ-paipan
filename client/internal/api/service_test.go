@@ -145,6 +145,7 @@ func TestServiceWindow(t *testing.T) {
 	}
 	f.revoked.Store(true)
 	expect(t, send(s, "account", nil), 200, "")
+	waitForProfile(t, s)
 	if s.service.Status().Running {
 		t.Fatal("会话撤销后应停止服务")
 	}

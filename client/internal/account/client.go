@@ -40,7 +40,7 @@ type Client struct {
 	base      string
 	http      *http.Client
 	store     Store
-	// 账号请求按顺序生效，排盘只读取本机登录标记，不等待网络。
+	// 登录变更按顺序生效，核对结果只对发起请求的那份会话有效。
 	mu        sync.Mutex
 	active    atomic.Pointer[session]
 	current   session
@@ -113,13 +113,24 @@ func (c *Client) forget() {
 	c.save(session{Base: c.base, LastEmail: c.current.LastEmail})
 }
 
-func (c *Client) Status(ctx context.Context) State {
+func (c *Client) Local() State {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.SignedIn() {
+	return c.state()
+}
+
+func (c *Client) Status(ctx context.Context) State {
+	current := c.active.Load()
+	if current == nil {
+		return c.Local()
+	}
+	// 核对可能一直等到网络超时，此时窗口仍需要反复读取本地状态。
+	result, problem := c.request(ctx, "me", Form{}, current.Token)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if current != c.active.Load() || ctx.Err() != nil {
 		return c.state()
 	}
-	result, problem := c.request(ctx, "me", Form{}, c.current.Token)
 	switch {
 	case problem != nil && problem.Code == "sign_in_required":
 		c.forget()
