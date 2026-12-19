@@ -6,7 +6,7 @@ import type { Theme } from '../theme'
 import { BrandMark } from './BrandMark'
 import { Glyph } from './Glyph'
 
-export type PageView = 'paipan' | 'login'
+export type PageView = 'paipan' | 'settings' | 'login'
 
 export interface TopBarProps {
   page: PageView
@@ -42,15 +42,26 @@ export function TopBar({
 
       <nav className="qm-tb-nav" aria-label={STRINGS.mainNavAria}>
         {signedIn ? (
-          <button
-            type="button"
-            className="qm-tb-item"
-            aria-current={page === 'paipan' ? 'page' : undefined}
-            onClick={() => onNavigate('paipan')}
-          >
-            <Glyph name="grid" size={15} />
-            <span>{STRINGS.navPaipan}</span>
-          </button>
+          <>
+            <button
+              type="button"
+              className="qm-tb-item"
+              aria-current={page === 'paipan' ? 'page' : undefined}
+              onClick={() => onNavigate('paipan')}
+            >
+              <Glyph name="grid" size={15} />
+              <span>{STRINGS.navPaipan}</span>
+            </button>
+            <button
+              type="button"
+              className="qm-tb-item"
+              aria-current={page === 'settings' ? 'page' : undefined}
+              onClick={() => onNavigate('settings')}
+            >
+              <Glyph name="settings" size={15} />
+              <span>{STRINGS.navSettings}</span>
+            </button>
+          </>
         ) : (
           <button
             type="button"
@@ -66,32 +77,33 @@ export function TopBar({
 
       <div className="qm-tb-right">
         {signedIn && account?.offline && (
-          <span className="qm-tag is-warn" title={STRINGS.statusOfflineTitle}>
+          <span className="qm-tag is-warn" role="status" title={STRINGS.statusOfflineTitle}>
             <span className="qm-status-dot is-offline" aria-hidden="true" />
             {STRINGS.statusOffline}
           </span>
         )}
 
-        {account && (
-          <div
-            className={signedIn ? 'qm-account-pill is-signed' : 'qm-account-pill'}
-            title={signedIn ? account.email : STRINGS.statusSignedOut}
-          >
-            <span
-              className={
-                signedIn
-                  ? account.offline
-                    ? 'qm-status-dot is-offline'
-                    : 'qm-status-dot is-online'
-                  : 'qm-status-dot'
-              }
-              aria-hidden="true"
-            />
-            <span className="qm-account-email">
-              {signedIn ? account.email : STRINGS.statusSignedOut}
-            </span>
-          </div>
-        )}
+        {account &&
+          (signedIn ? (
+            <button
+              type="button"
+              className="qm-account-pill is-signed"
+              title={account.email}
+              aria-label={STRINGS.accountPillAria(account.email)}
+              onClick={() => onNavigate('settings')}
+            >
+              <span
+                className={account.offline ? 'qm-status-dot is-offline' : 'qm-status-dot is-online'}
+                aria-hidden="true"
+              />
+              <span className="qm-account-email">{account.email}</span>
+            </button>
+          ) : (
+            <div className="qm-account-pill" title={STRINGS.statusSignedOut}>
+              <span className="qm-status-dot" aria-hidden="true" />
+              <span className="qm-account-email">{STRINGS.statusSignedOut}</span>
+            </div>
+          ))}
 
         {appInfo?.version && (
           <span className="qm-tb-version qm-mono">v{appInfo.version}</span>

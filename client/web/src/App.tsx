@@ -5,6 +5,7 @@ import { TopBar } from './components/TopBar'
 import type { PageView } from './components/TopBar'
 import { LoginPage } from './pages/LoginPage'
 import { PaipanPage } from './pages/PaipanPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { TokenErrorView } from './pages/TokenErrorView'
 import { STRINGS } from './strings'
 import { applyTheme, resolveInitialTheme } from './theme'
@@ -41,6 +42,11 @@ export function App({ token, client: injectedClient }: AppProps) {
     applyTheme(theme, false)
   }, [theme])
 
+  const handleSelectTheme = useCallback((next: Theme) => {
+    applyTheme(next, true)
+    setTheme(next)
+  }, [])
+
   const handleToggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next: Theme = prev === 'light' ? 'dark' : 'light'
@@ -57,6 +63,12 @@ export function App({ token, client: injectedClient }: AppProps) {
     } else {
       setSessionNotice(null)
     }
+  }, [])
+
+  const handleLoggedOut = useCallback((nextAccount: Account) => {
+    setAccount(nextAccount)
+    setSessionNotice(null)
+    setPage('login')
   }, [])
 
   useEffect(() => {
@@ -92,6 +104,7 @@ export function App({ token, client: injectedClient }: AppProps) {
   }
 
   const showLogin = !account?.signed_in || page === 'login'
+  const activePage: PageView = showLogin ? 'login' : page === 'settings' ? 'settings' : 'paipan'
 
   return (
     <div className="qm-shell">
@@ -100,7 +113,7 @@ export function App({ token, client: injectedClient }: AppProps) {
       </a>
 
       <TopBar
-        page={showLogin ? 'login' : 'paipan'}
+        page={activePage}
         onNavigate={setPage}
         theme={theme}
         onToggleTheme={handleToggleTheme}
@@ -151,7 +164,23 @@ export function App({ token, client: injectedClient }: AppProps) {
                 </div>
               </div>
             )}
-            <PaipanPage api={api} />
+
+            {/* Keep PaipanPage mounted while signed in so visiting Settings does not discard the active chart. */}
+            <div hidden={activePage !== 'paipan'}>
+              <PaipanPage api={api} />
+            </div>
+
+            {activePage === 'settings' && account && (
+              <SettingsPage
+                api={api}
+                appInfo={appInfo}
+                account={account}
+                theme={theme}
+                onSelectTheme={handleSelectTheme}
+                onAccountUpdated={setAccount}
+                onLoggedOut={handleLoggedOut}
+              />
+            )}
           </>
         )}
       </main>

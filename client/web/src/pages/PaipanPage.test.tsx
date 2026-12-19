@@ -265,4 +265,48 @@ describe('PaipanPage interactions', () => {
       expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldJieqi })).toHaveValue('大暑')
     })
   })
+
+  it('closes previous FilterSelect dropdown on Tab and Shift+Tab so only one listbox stays open', async () => {
+    const user = userEvent.setup()
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      if (String(input) === '/api/calendar/now') {
+        return jsonResponse({
+          solar: { year: 2025, month: 8, day: 1, hour: 10, minute: 0 },
+          lunar: { year: 2025, month: 6, day: 8, is_leap_month: true, hour: 10, minute: 0 },
+          ganzhi: { year: '乙巳', month: '癸未', day: '壬寅', hour: '乙巳', jieqi: '大暑' },
+        })
+      }
+      return jsonResponse({ error: { code: 'not_found', message: '未找到' } }, 404)
+    })
+
+    const api = new ApiClient({ token: 'tok', fetcher })
+    render(<PaipanPage api={api} />)
+
+    await user.click(screen.getByRole('tab', { name: STRINGS.paipanModeGanzhi }))
+
+    const yearCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldYearPillar })
+    const monthCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldMonthPillar })
+
+    await user.click(yearCombo)
+    expect(screen.getAllByRole('listbox')).toHaveLength(1)
+    expect(yearCombo).toHaveAttribute('aria-expanded', 'true')
+
+    // Tab to second combobox -> first closes, only second listbox is open
+    await user.tab()
+    expect(monthCombo).toHaveFocus()
+    expect(screen.getAllByRole('listbox')).toHaveLength(1)
+    expect(yearCombo).toHaveAttribute('aria-expanded', 'false')
+    expect(monthCombo).toHaveAttribute('aria-expanded', 'true')
+
+    // Shift+Tab back to first combobox -> second closes, only first listbox is open
+    await user.tab({ shift: true })
+    expect(yearCombo).toHaveFocus()
+    expect(screen.getAllByRole('listbox')).toHaveLength(1)
+    expect(monthCombo).toHaveAttribute('aria-expanded', 'false')
+    expect(yearCombo).toHaveAttribute('aria-expanded', 'true')
+
+    // Tab away completely (Shift+Tab to submit button) -> zero listboxes remain open
+    await user.tab({ shift: true })
+    expect(screen.queryAllByRole('listbox')).toHaveLength(0)
+  })
 })

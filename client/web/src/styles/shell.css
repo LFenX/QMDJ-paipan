@@ -179,6 +179,19 @@
   border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
 }
 
+button.qm-account-pill {
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+button.qm-account-pill:hover {
+  background: var(--fill);
+  border-color: var(--line-2);
+  color: var(--text);
+}
+
 .qm-account-email {
   overflow: hidden;
   text-overflow: ellipsis;

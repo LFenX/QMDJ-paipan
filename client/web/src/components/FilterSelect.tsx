@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+import type { FocusEvent, KeyboardEvent } from 'react'
 import { STRINGS } from '../strings'
 
 export interface FilterSelectProps {
@@ -124,8 +124,17 @@ export function FilterSelect({
 
   const activeOptionId = open && filtered.length > 0 ? `${listboxId}-opt-${activeIndex}` : undefined
 
+  const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
+    const nextFocused = event.relatedTarget
+    if (nextFocused instanceof Node && rootRef.current?.contains(nextFocused)) {
+      return
+    }
+    setOpen(false)
+    setFiltering(false)
+  }
+
   return (
-    <div ref={rootRef} className="qm-combo">
+    <div ref={rootRef} className="qm-combo" onBlur={handleBlur}>
       <input
         id={id}
         type="text"
