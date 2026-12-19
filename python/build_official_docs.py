@@ -9,6 +9,7 @@ import json
 import sys
 from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 import qmdj_paipan as q
 import qmdj_steps as s
@@ -16,6 +17,7 @@ import qmdj_steps as s
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "client" / "cmd" / "qmdj-api" / "site" / "index.html"
 ORIGIN = "https://qmdj.lfen.ink"
+MARK = (ROOT / "assets" / "qmdj.svg").read_text("utf-8").strip()
 SOLAR = {"year": 2026, "month": 12, "day": 20, "hour": 10, "minute": 30}
 LUNAR = {"year": 2025, "month": 6, "day": 8, "is_leap_month": True, "hour": 10}
 GANZHI = {"year": "丙午", "month": "庚子", "day": "戊辰", "hour": "丁巳", "jieqi": "大雪"}
@@ -217,13 +219,21 @@ def content():
 
     pages = [
         ("开始", "start", "快速开始", "把时间发过来，就能得到一张排好的盘。",
-         "<ol><li>打开“奇门遁甲排盘”客户端，登录并激活。</li><li>点右下角“API 服务”，选“官方 API”，创建一个密钥并保存好。</li>"
+         "<ol><li><a href="#download">下载客户端</a>，安装后登录并激活。</li><li>点右下角“API 服务”，选“官方 API”，创建一个密钥并保存好。</li>"
          "<li>把代码里的 <code>qmdj-sk-你的密钥</code> 换成你的密钥，运行。</li></ol>"
          '<p>不想写代码，可以先在 <a href="#try">在线调试</a> 里试。</p>'
          f'<h3>地址</h3>{route(ORIGIN, "HTTPS")}<p>发送和返回的内容都是 JSON，时间都是北京时间。</p>'
          f'<h3>这次请求算的是什么</h3><p>{when}：{steps["dingju"]["ju_name"]}，值符{chart["zhifu"]["star"]}，值使{chart["zhishi"]["door"]}门。'
          "旁边的九宫就是用返回的 <code>palaces</code> 画出来的。</p>",
          call("/v1/paipan/solar", SOLAR, True) + board(chart)),
+
+        ("开始", "download", "下载客户端", "排盘、创建密钥都在客户端里。这里下载的始终是最新版。",
+         '<p class="get"><a class="go" href="/download">下载 Windows 客户端</a><span>Windows 10 或 11（64 位），约 11 MB</span></p>'
+         "<h3>安装</h3><ol><li>打开下载好的文件，按提示安装，不需要管理员权限。</li><li>用邮箱注册并登录。</li>"
+         "<li>填入激活码，就可以排盘了。激活码由软件作者发放。</li></ol>"
+         '<p class="note">如果 Windows 提示“已保护你的电脑”，点“更多信息”，再点“仍要运行”。出现这个提示，是因为安装包还没有数字签名。</p>'
+         "<h3>更新</h3><p>有新版本时客户端会提醒，点一下就能更新，不用再来这里下载。登录状态和设置都会保留。</p>"
+         '<h3>想先了解排盘</h3><p><a href="/guide">排盘规则图解</a> 把每一步都做成了动画，不装客户端也能看。</p>', None),
 
         ("开始", "key", "密钥", "每个请求都要带上密钥，服务器靠它认出是谁在调用。",
          "<p>放在请求头里，写法固定：</p><pre>Authorization: Bearer qmdj-sk-你的密钥</pre>"
@@ -360,7 +370,7 @@ def build():
                  f'{text}<div class="next">{before}{after}</div></div>{show}</article>\n')
     page = Path(__file__).with_name("official_docs.html").read_text("utf-8")
     options = "".join(f"<option>{path}</option>" for path in examples)
-    for mark, value in (("nav", nav), ("pages", html), ("options", options), ("examples", text_of(examples))):
+    for mark, value in (("icon", quote(MARK)), ("mark", MARK.replace("<svg", '<svg aria-hidden="true"', 1)), ("nav", nav), ("pages", html), ("options", options), ("examples", text_of(examples))):
         page = page.replace("{{" + mark + "}}", value)
     return page
 
