@@ -3,14 +3,21 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { handleRequest } from '../src/index.ts'
 import type { Mail } from '../src/mail.ts'
 import type { Env } from '../src/types.ts'
+import { createSigningKey } from './license-keygen.ts'
 import { openLocalD1 } from '../test/d1.ts'
 
 const host = '127.0.0.1'
 
-export async function startLocal(port: number, display: (mail: Mail) => void) {
+export async function startLocal(port: number, display: (mail: Mail) => void, showPublicKey?: (key: string) => void) {
   const db = openLocalD1()
   // 只传入内存库和本机收件函数，避免读取环境中的发信配置。
-  const env = { DB: db as unknown as Env['DB'] }
+  const env: Env = { DB: db as unknown as Env['DB'], OWNER_EMAIL: 'owner@example.com' }
+  // 本机联调不读取线上签名材料，每次启动的许可证随内存账号库一起失效。
+  const publicKey = createSigningKey(value => {
+    env.LICENSE_SIGNING_KEY = value
+    return true
+  })
+  showPublicKey?.(publicKey)
   const send = async (_env: Env, mail: Mail) => display(mail)
 
   async function serve(req: IncomingMessage, res: ServerResponse) {
@@ -21,7 +28,7 @@ export async function startLocal(port: number, display: (mail: Mail) => void) {
       res.writeHead(403).end()
       return
     }
-    if (!req.url?.startsWith('/v1/auth/') || (req.method !== 'GET' && req.method !== 'POST')) {
+    if (!req.url || !/^\/v1\/(?:auth|admin|license)\//.test(req.url) || (req.method !== 'GET' && req.method !== 'POST')) {
       res.writeHead(404).end()
       return
     }
@@ -80,7 +87,7 @@ if (import.meta.main) {
       const server = await startLocal(port, ({ purpose, code }) => {
         const action = { register: '注册', login: '登录', reset: '重设密码' }[purpose]
         console.log('[仅本机] ' + action + '验证码 ' + code)
-      })
+      }, key => console.log('本次联调公钥 ' + key))
       console.log('本机账号服务 http://' + host + ':' + port + '，不发邮件。按 Ctrl+C 退出并清空内存数据。')
       process.once('SIGINT', () => server.close())
       process.once('SIGTERM', () => server.close())
