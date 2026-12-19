@@ -6,7 +6,7 @@
 | 总控 `claude` | Claude 会话 | 派任务、审查、合并、跨线协调，写 `python/` |
 | 执行者 `codex-client` | Codex 会话 | `client` 线：Go 客户端的排盘核心、窗口、本机接口、打包，以及登录服务 |
 | 执行者 `ag-ui` | Antigravity 会话 | `ui` 线：Go 客户端的全部前端页面 |
-| 执行者 `codex-legacy` | Codex 会话 | `legacy` 线：旧 Python 客户端与 exe |
+| 执行者 `codex-legacy` | Codex 会话 | `legacy` 线：旧 Python 客户端与 exe；激活码的云端服务（[`license.md`](license.md) 的 cloud-001）；安卓版（[`lanes/android.md`](lanes/android.md)） |
 
 执行者**不合并、不推 `main`、不强推**。
 

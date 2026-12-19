@@ -25,6 +25,9 @@
 | `mail_failed` `network_error` | 502 | 显示，可重试 |
 | `invalid_avatar` | 400 | 在选择头像的窗口里显示 |
 | `storage_error` | 500 | 显示，可重试。退出登录时本机登录信息没删掉，或头像没存下时出现 |
+| `license_required` | 403 | 打开激活页 |
+| `invalid_key` `key_expired` `key_revoked` `key_bound` `key_device_limit` | 400 或 409 | 在激活码输入框下显示 |
+| `owner_required` | 403 | 退出管理页，回到排盘 |
 | `service_not_configured` | 503 | 登录页说明“账号服务尚未配置” |
 | `invalid_date` `out_of_range` `not_leap_month` `invalid_ganzhi` `invalid_jieqi` `bad_request` | 400 | 在排盘输入区显示 |
 
@@ -65,6 +68,27 @@
 | `POST /api/account/avatar` | `avatar` | `Account` |
 
 内置头像的键与 lgmon 相同。上传的图片由前端先缩到 160 像素以内，整个字符串不超过 64 KB。需要已登录，否则返回 `sign_in_required`；不合规返回 400 `invalid_avatar`，`message` 可直接显示；存不下返回 500 `storage_error`。头像只存在本机。
+
+## 激活与管理
+
+规则见 [`license.md`](license.md)。`GET /api/license` → 许可状态，下面记作 `License`：
+
+```json
+{"state": "active", "owner": false, "label": "张三", "expires_at": 1769000000000, "tail": "K7MNP", "problem": "", "usage": {"today_seconds": 1200, "total_seconds": 90000}}
+```
+
+`state` 取值见 `license.md`。`expires_at` 是 UTC 毫秒，0 表示不过期。`problem` 是可直接显示的中文，例如“暂时连不上激活服务，3 天内仍可使用”。`usage` 是本机本账号的使用时长。需要已登录。
+
+| 接口 | 请求 | 成功返回 |
+|---|---|---|
+| `POST /api/license/activate` | `key` | `License` |
+| `GET /api/admin/keys` | | 与云端相同 |
+| `POST /api/admin/keys` | `label` `days` `max_devices` | 与云端相同 |
+| `POST /api/admin/keys/<id>` | `action`，延长时加 `days` | 与云端相同 |
+| `POST /api/admin/keys/<id>/devices/<设备>/remove` | 空对象 | 与云端相同 |
+| `GET /api/admin/usage?days=30` | | 与云端相同 |
+
+管理接口由 Go 带上会话令牌转发，前端拿不到令牌。`owner` 为 `false` 时返回 403 `owner_required`。
 
 ## 更新
 
