@@ -47,18 +47,19 @@ func localWorker(t *testing.T) (base, key string, inbox *json.Decoder) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = stdin.Close(); _ = cmd.Wait() })
 	inbox = json.NewDecoder(out)
 	var init struct {
 		Port      int
 		PublicKey string
 	}
 	if inbox.Decode(&init) != nil {
+		_ = stdin.Close()
 		if e, ok := cmd.Wait().(*exec.ExitError); ok && e.ExitCode() == 77 {
 			t.Skip("本机 Worker 联调需要 Node.js 22.18 或更新版本")
 		}
 		t.Fatal("无法启动本机 Worker")
 	}
+	t.Cleanup(func() { _ = stdin.Close(); _ = cmd.Wait() })
 	return fmt.Sprintf("http://127.0.0.1:%d", init.Port), init.PublicKey, inbox
 }
 
@@ -92,8 +93,8 @@ func TestLocalLicenseWorker(t *testing.T) {
 			t.Fatal("没有收到本机注册响应")
 		}
 		resp := send(s, "account/register", map[string]any{"email": address, "code": code, "remember": true})
-		expect(t, resp, 200, "")
-		if s.accounts.UID() == "" || strings.Contains(resp.Body.String(), s.accounts.UID()) || hasPrivateData(expect(t, resp, 200, "")) {
+		state := expect(t, resp, 200, "")
+		if s.accounts.UID() == "" || strings.Contains(resp.Body.String(), s.accounts.UID()) || hasPrivateData(state) {
 			t.Fatal("账号编号应只在 Go 内使用")
 		}
 		return s

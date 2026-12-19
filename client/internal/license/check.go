@@ -108,7 +108,7 @@ func (m *Manager) Check(ctx context.Context, focus bool) Status {
 	if missingID {
 		m.accounts.Status(ctx)
 	}
-	_ = m.request(ctx, nil)
+	_ = m.request(ctx, nil, "")
 	return m.Status()
 }
 
@@ -116,18 +116,24 @@ func (m *Manager) Activate(ctx context.Context, key string) (Status, error) {
 	if m.key == nil {
 		return Status{State: "off"}, nil
 	}
+	// 排队等待核对时可能切换账号，激活码不能绑定到后登录的用户。
+	uid := m.accounts.UID()
 	m.exchange.Lock()
 	defer m.exchange.Unlock()
-	if err := m.request(ctx, &key); err != nil {
+	if err := m.request(ctx, &key, uid); err != nil {
 		return Status{}, err
 	}
 	return m.Status(), nil
 }
 
-func (m *Manager) request(ctx context.Context, key *string) error {
+func (m *Manager) request(ctx context.Context, key *string, expectedUID string) error {
 	m.mu.Lock()
 	m.syncLocked()
 	uid := m.uid
+	if key != nil && uid != expectedUID {
+		m.mu.Unlock()
+		return &account.Error{Status: 403, Code: "sign_in_required", Message: "账号已切换，请重新提交"}
+	}
 	if uid == "" {
 		m.retryAt = m.now().Add(retryCheck)
 		m.mu.Unlock()

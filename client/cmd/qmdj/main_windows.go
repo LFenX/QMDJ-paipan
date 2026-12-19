@@ -27,10 +27,14 @@ var (
 
 const title = "奇门遁甲排盘"
 
+func releaseConfigured(address, mode, key string) bool {
+	return address == "https://qmdj-auth.lfen.ink" && mode == "enforce" && license.ValidPublicKey(key)
+}
+
 func main() {
 	// 转发地址也包含正式域名，只在二进制里搜索域名无法证明账号服务配置正确。
 	if len(os.Args) == 2 && os.Args[1] == "--verify-release" {
-		if accountURL != "https://qmdj-auth.lfen.ink" || licenseMode != "enforce" || !license.ValidPublicKey(licensePublicKey) {
+		if !releaseConfigured(accountURL, licenseMode, licensePublicKey) {
 			os.Exit(1)
 		}
 		return

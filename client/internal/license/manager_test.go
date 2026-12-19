@@ -50,11 +50,12 @@ func fixture(t *testing.T) *backend {
 }
 
 func (b *backend) open() *Manager {
-	m, err := New(b, b.cfg)
+	cfg := b.cfg
+	cfg.Now = func() time.Time { return b.now }
+	m, err := New(b, cfg)
 	if err != nil {
 		b.t.Fatal(err)
 	}
-	m.now = func() time.Time { return b.now }
 	return m
 }
 
@@ -142,6 +143,11 @@ func TestPerAccountAndDevice(t *testing.T) {
 	b.signedIn = true
 	b.uid = "account-b"
 	b.state = "missing"
+	before := b.requests
+	code := rand.Text()
+	if err := m.request(ctx, &code, "account-a"); err == nil || before != b.requests {
+		t.Fatal("切换账号后发送了上一个账号提交的激活码")
+	}
 	if m.Check(ctx, true).State != "missing" || m.Access() != "license_required" {
 		t.Fatal("账号串用")
 	}
