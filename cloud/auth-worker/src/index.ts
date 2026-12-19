@@ -2,6 +2,7 @@
 
 import { hashPassword, isValidEmail, normalizeEmail, randomHex } from './crypto.ts'
 import { download } from './download.ts'
+import { licenseRequest } from './license.ts'
 import type { Mail } from './mail.ts'
 import { consumeCode, limit, requestCode } from './otp.ts'
 import { checkPassword, issue, password, resetPassword, sessionRequest } from './session.ts'
@@ -48,15 +49,18 @@ const postPaths = new Set(['otp/request', 'register', 'otp/verify', 'login', 'pa
 
 async function route(request: Request, env: Env, deps: Dependencies) {
   const pathname = new URL(request.url).pathname
+  const now = (deps.now ?? Date.now)()
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
+  if (pathname.startsWith('/v1/license/') || pathname.startsWith('/v1/admin/')) {
+    return licenseRequest(request, env, ip, now, readInput)
+  }
   const prefix = '/v1/auth/'
   const path = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : ''
   if (!(request.method === 'GET' && path === 'me') && !(request.method === 'POST' && postPaths.has(path))) {
     throw new RequestError(404, 'not_found', '没有这个接口')
   }
   const input = await readInput(request)
-  const now = (deps.now ?? Date.now)()
   const db = env.DB
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown'
   if (path === 'me' || path === 'logout' || path === 'password') {
     return sessionRequest(request, db, path, input, ip, now)
   }
