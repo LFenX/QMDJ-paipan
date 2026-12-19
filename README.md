@@ -19,6 +19,6 @@
 ## 判定对错的依据
 
 - [`golden/`](golden)：由原 exe 的字节码直接跑出的标准结果，1080 种局时组合全覆盖
-- [`data/calendar_1900_2100.json`](data/calendar_1900_2100.json)：1900–2100 年的交节日与农历月表，与 exe 逐日一致
+- [`data/calendar_1900_2100.json`](data/calendar_1900_2100.json)：1900–2100 年精确到分的交节时刻（北京时间）与农历月表。交节时刻由 `scripts/gen_solar_terms.py` 生成
 
 任何实现和黄金样本不一致，都是实现错了。不要改样本去迁就代码。

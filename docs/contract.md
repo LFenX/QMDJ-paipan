@@ -10,7 +10,7 @@
 | 农历 `lunar` | `year month day is_leap_month hour minute`，范围 1900 年正月初一至对应公历 2100-12-31 |
 | 干支 `ganzhi` | `year month day hour`（均为六十甲子）和 `jieqi`。不校验四柱之间是否自洽，与原程序一致 |
 
-`hour` 0–23，`minute` 0–59。分钟不影响结果，只回显。
+`hour` 0–23，`minute` 0–59。交节日当天，时和分决定用旧节气还是新节气；其余日子分钟只回显。
 
 ## 输出
 
