@@ -22,6 +22,8 @@ const (
 	wmSetFocus      = 0x0007
 	wmGetMinMaxInfo = 0x0024
 	wmSizing        = 0x0214
+	wmEnterSizeMove = 0x0231
+	wmExitSizeMove  = 0x0232
 	wmAdjustSize    = 0x8000
 	wmDPIChanged    = 0x02e0
 	wmClose         = 0x0010
@@ -180,6 +182,7 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 	}()
 	ready := false
 	adjusting := false
+	var dragStart rect
 	proc := windows.NewCallback(func(handle, msg, wParam, lParam uintptr) uintptr {
 		switch msg {
 		case wmActivate:
@@ -214,7 +217,7 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 				return 0
 			}
 		case wmAdjustSize:
-			if dialog == nil && !adjusting {
+			if dialog == nil && !adjusting && dragStart == (rect{}) {
 				adjusting = true
 				adjustWindow(handle, false)
 				adjusting = false
@@ -222,7 +225,7 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 			return 0
 		case wmSize:
 			// 等系统完成贴边分屏或还原后再检查，避免把分屏误判为普通窗口。
-			if dialog == nil && wParam == 0 && !adjusting {
+			if dialog == nil && wParam == 0 && !adjusting && dragStart == (rect{}) {
 				postWindowMessage(handle, wmAdjustSize)
 			}
 			if ready {
@@ -247,15 +250,28 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 				break
 			}
 			limits := *(**minMaxInfo)(unsafe.Pointer(&lParam))
-			size := windowGeometry(handle).fit(point{})
+			size := windowGeometry(handle).fitHeight(0)
 			limits.MinTrackSize = point{min(size.X, limits.MaxTrackSize.X), min(size.Y, limits.MaxTrackSize.Y)}
 			return 0
+		case wmEnterSizeMove:
+			if dialog == nil {
+				dragStart = windowRect(handle)
+			}
+		case wmExitSizeMove:
+			if dialog == nil {
+				dragStart = rect{}
+				postWindowMessage(handle, wmAdjustSize)
+			}
 		case wmSizing:
 			if dialog != nil || !normalWindow(handle) {
 				break
 			}
 			proposed := *(**rect)(unsafe.Pointer(&lParam))
-			*proposed = windowGeometry(handle).resize(*proposed, wParam)
+			start := dragStart
+			if start == (rect{}) {
+				start = windowRect(handle)
+			}
+			*proposed = windowGeometry(handle).resize(*proposed, wParam, start)
 			return 1
 		case wmDPIChanged:
 			suggested := *(**rect)(unsafe.Pointer(&lParam))

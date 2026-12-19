@@ -40,8 +40,10 @@ var (
 )
 
 const (
-	width, height       = 1240, 860
-	minWidth, minHeight = 900, 640
+	height              = 970
+	boardOffset         = 270 - 48
+	width               = height - boardOffset
+	minWidth, minHeight = 560, 640
 	styleResizable      = 0x00cf0000
 	showNormal          = 1
 	showMaximized       = 3
@@ -171,6 +173,12 @@ func normalWindow(handle uintptr) bool {
 	return true
 }
 
+func windowRect(handle uintptr) rect {
+	var r rect
+	getWindowRect.Call(handle, uintptr(unsafe.Pointer(&r)))
+	return r
+}
+
 func adjustWindow(handle uintptr, first bool) {
 	if !normalWindow(handle) {
 		return
@@ -185,7 +193,7 @@ func adjustWindow(handle uintptr, first bool) {
 	// Edge 自绘标题栏，实际非客户区与 WebView2 的系统边框不同。
 	inset := point{outer.Right - outer.Left - client.Right, outer.Bottom - outer.Top - client.Bottom}
 	g := geometry{workArea(handle), dpiFor(handle), inset}
-	target := g.resize(outer, 0)
+	target := g.resize(outer, 0, rect{})
 	if first {
 		target = g.initial()
 	}
