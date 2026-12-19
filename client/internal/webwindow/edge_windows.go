@@ -92,6 +92,32 @@ func edgeWindow(pid uint32) uintptr {
 	}
 }
 
+type edgeResize struct {
+	stable, pending rect
+}
+
+func (e *edgeResize) settled(r rect, dragging bool) bool {
+	if dragging || r == e.stable {
+		e.pending = rect{}
+		return false
+	}
+	// 有些 Edge 版本自己处理拖动，不能单靠系统的移动状态判断结束。
+	if e.pending != r {
+		e.pending = r
+		return false
+	}
+	e.pending = rect{}
+	return true
+}
+
+func edgeDragging(handle uintptr, thread uint32) bool {
+	const inMoveSize = 0x0002
+	var info windows.GUIThreadInfo
+	info.Size = uint32(unsafe.Sizeof(info))
+	return windows.GetGUIThreadInfo(thread, &info) == nil &&
+		(info.Flags&inMoveSize != 0 || info.Capture == windows.HWND(handle))
+}
+
 func runEdge(target, profile, path string, focus func()) error {
 	program := edgeExecutable()
 	if program == "" {
@@ -120,16 +146,15 @@ func runEdge(target, profile, path string, focus func()) error {
 		return errors.New("无法识别 Edge 窗口")
 	}
 	setProp.Call(handle, uintptr(unsafe.Pointer(edgeMark)), 1)
-	if !readBounds(path).restore(handle) {
-		// Edge 可能沿用浏览器自己记住的位置。首次打开时以客户端工作区为准。
-		adjustWindow(handle, true)
-	}
+	// Edge 可能沿用浏览器自己记住的位置。首次打开时以客户端工作区为准。
+	adjustWindow(handle, !readBounds(path).restore(handle), rect{})
+	resize := edgeResize{stable: windowRect(handle)}
 	// 浏览器关闭应用窗口后可能仍驻留，接口的生存期应跟随窗口。
 	var last bounds
 	var active bool
 	for windows.IsWindow(windows.HWND(handle)) {
 		var owner uint32
-		windows.GetWindowThreadProcessId(windows.HWND(handle), &owner)
+		thread, _ := windows.GetWindowThreadProcessId(windows.HWND(handle), &owner)
 		if owner != pid {
 			break
 		}
@@ -138,8 +163,12 @@ func runEdge(target, profile, path string, focus func()) error {
 			focus()
 		}
 		active = foreground == handle
-		// Edge 在独立进程中处理拖动，主程序收不到它的 WM_SIZING。
-		adjustWindow(handle, false)
+		if !normalWindow(handle) {
+			resize = edgeResize{}
+		} else if resize.settled(windowRect(handle), edgeDragging(handle, thread)) {
+			adjustWindow(handle, false, resize.stable)
+			resize.stable = windowRect(handle)
+		}
 		if b := snapshot(handle); b.valid() {
 			last = b
 		}

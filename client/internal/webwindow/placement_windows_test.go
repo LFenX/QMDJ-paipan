@@ -55,9 +55,10 @@ func TestFirstWindow(t *testing.T) {
 			g := geometry{area, dpi, frame(0, 0, dpi)}
 			b := g.initial()
 			w, h := b.Right-b.Left-g.inset.X, b.Bottom-b.Top-g.inset.Y
-			wantW := min(1240*dpi/96, area.Right-area.Left-g.inset.X)
-			wantH := min(860*dpi/96, area.Bottom-area.Top-g.inset.Y, wantW*5/7)
-			if w != wantW || h != wantH || w*5 < h*7 {
+			maxW := area.Right - area.Left - g.inset.X
+			wantH := min(970*dpi/96, area.Bottom-area.Top-g.inset.Y, maxW+222*dpi/96)
+			wantW := min(maxW, max(560*dpi/96, wantH-222*dpi/96))
+			if w != wantW || h != wantH {
 				t.Errorf("工作区 %+v，DPI %d，客户区 %d×%d，预期 %d×%d", area, dpi, w, h, wantW, wantH)
 			}
 			dx := (b.Left - area.Left) - (area.Right - b.Right)
@@ -74,45 +75,111 @@ func TestResizeMinimum(t *testing.T) {
 		g    geometry
 		want point
 	}{
-		{geometry{rect{0, 0, 1920, 1040}, 96, point{16, 39}}, point{916, 679}},
-		{geometry{rect{0, 0, 1920, 1040}, 120, point{20, 48}}, point{1145, 848}},
-		{geometry{rect{0, 0, 1920, 1040}, 144, point{22, 56}}, point{1372, 1016}},
-		{geometry{rect{0, 0, 1366, 728}, 144, point{22, 56}}, point{1366, 728}},
-		{geometry{rect{0, 0, 1080, 1840}, 144, point{22, 56}}, point{1080, 811}},
+		{geometry{rect{0, 0, 1920, 1040}, 96, point{16, 39}}, point{576, 679}},
+		{geometry{rect{0, 0, 1920, 1040}, 120, point{20, 48}}, point{720, 848}},
+		{geometry{rect{0, 0, 1920, 1040}, 144, point{22, 56}}, point{862, 1016}},
+		{geometry{rect{0, 0, 1366, 728}, 144, point{22, 56}}, point{862, 728}},
+		{geometry{rect{0, 0, 1080, 1840}, 144, point{22, 56}}, point{862, 1016}},
 	} {
-		if got := tc.g.fit(point{}); got != tc.want {
+		if got := tc.g.fitHeight(0); got != tc.want {
 			t.Errorf("最小窗口 %v，预期 %v", got, tc.want)
 		}
 	}
 }
 
 func TestSizingEdges(t *testing.T) {
+	for _, dpi := range []int32{96, 120, 144} {
+		g := geometry{rect{0, 0, 3000, 2300}, dpi, frame(0, 0, dpi)}
+		start := g.initial()
+		for edge := uintptr(1); edge <= 8; edge++ {
+			left := edge == 1 || edge == 4 || edge == 7
+			top := edge >= 3 && edge <= 5
+			for _, delta := range []point{{90, 30}, {20, 80}, {-105, -30}, {-15, -90}} {
+				r := start
+				if edge != 3 && edge != 6 {
+					if left {
+						r.Left -= delta.X
+					} else {
+						r.Right += delta.X
+					}
+				}
+				if edge != 1 && edge != 2 {
+					if top {
+						r.Top -= delta.Y
+					} else {
+						r.Bottom += delta.Y
+					}
+				}
+				got := g.resize(r, edge, start)
+				if inferred := changedEdge(start, r); inferred != edge {
+					t.Errorf("Edge 推断方向 %d，预期 %d", inferred, edge)
+				}
+				want := delta.Y
+				if edge == 1 || edge == 2 || (edge != 3 && edge != 6 && (delta.X == 90 || delta.X == -105)) {
+					want = delta.X
+				}
+				if got.size() != (point{start.size().X + want, start.size().Y + want}) {
+					t.Errorf("DPI %d，方向 %d，拖动 %v，预期宽高变化 %d，实际窗口 %v", dpi, edge, delta, want, got)
+				}
+				if left && got.Right != start.Right || !left && got.Left != start.Left || top && got.Bottom != start.Bottom || !top && got.Top != start.Top {
+					t.Errorf("方向 %d 拖动改变了对边 %+v", edge, got)
+				}
+			}
+		}
+	}
+}
+
+func TestPortraitRestore(t *testing.T) {
 	g := geometry{rect{0, 0, 1920, 1080}, 96, point{16, 39}}
-	for edge := uintptr(1); edge <= 8; edge++ {
-		proposal := rect{200, 80, 1090, 1030}
-		got := g.resize(proposal, edge)
-		if got.Right-got.Left != 916 || got.Bottom-got.Top != 681 {
-			t.Errorf("边 %d 未按客户区最小宽度和比例限制 %+v", edge, got)
+	for _, tc := range []struct{ before, want rect }{
+		{rect{45, 48, 1301, 947}, rect{45, 48, 699, 947}},
+		{rect{45, 48, 699, 947}, rect{45, 48, 699, 947}},
+		{rect{45, 48, 1100, 767}, rect{45, 48, 621, 767}},
+		{rect{1450, 60, 2700, 959}, rect{1266, 60, 1920, 959}},
+		{rect{-80, -60, 2050, 1150}, rect{0, 0, 835, 1080}},
+	} {
+		if got := g.resize(tc.before, 0, rect{}); got != tc.want {
+			t.Errorf("旧窗口 %v，实际 %v，预期 %v", tc.before, got, tc.want)
 		}
-		left := edge == 1 || edge == 4 || edge == 7
-		top := edge >= 3 && edge <= 5
-		if left && got.Right != proposal.Right || !left && got.Left != proposal.Left || top && got.Bottom != proposal.Bottom || !top && got.Top != proposal.Top {
-			t.Errorf("边 %d 改变了对边 %+v", edge, got)
+	}
+}
+
+func TestPortraitLimits(t *testing.T) {
+	g := geometry{rect{0, 0, 1920, 1080}, 96, point{16, 39}}
+	for _, tc := range []struct {
+		height int32
+		want   point
+	}{
+		{610, point{560, 640}}, {640, point{560, 640}}, {720, point{560, 720}},
+		{781, point{560, 781}}, {782, point{560, 782}}, {783, point{561, 783}},
+		{1500, point{819, 1041}},
+	} {
+		if got := g.fitHeight(tc.height + 39); got != (point{tc.want.X + 16, tc.want.Y + 39}) {
+			t.Errorf("高度 %d，实际 %v", tc.height, got)
 		}
 	}
-	valid := rect{45, 48, 1200, 790}
-	if got := g.resize(valid, 0); got != valid {
-		t.Fatalf("用户保存的有效窗口位置发生了变化 %+v", got)
+	short := rect{20, 20, 596, 739}
+	if got := g.resize(rect{20, 20, 560, 739}, 2, short); got != short {
+		t.Errorf("最小宽度处不应增高 %v", got)
 	}
-	tall := rect{45, 48, 1061, 990}
-	if got := g.resize(tall, 0); got != (rect{45, 48, 1061, 801}) {
-		t.Fatalf("旧窗口调整比例后位置或尺寸错误 %+v", got)
+}
+
+func TestEdgeWaitsForRelease(t *testing.T) {
+	start := rect{100, 90, 800, 1035}
+	mid := rect{100, 90, 700, 1035}
+	end := rect{100, 90, 640, 1035}
+	e := edgeResize{stable: start}
+	for _, r := range []rect{mid, mid, mid, end, end} {
+		if e.settled(r, true) {
+			t.Fatal("拖动时不应调整 Edge 窗口")
+		}
 	}
-	if got := g.resize(rect{-80, -60, 2050, 1150}, 8); got != g.area {
-		t.Errorf("拖动超出工作区 %+v", got)
+	if e.settled(mid, false) || e.settled(end, false) || !e.settled(end, false) {
+		t.Fatal("应等到松手且尺寸稳定后才校正")
 	}
-	if got := g.resize(rect{320, 100, 2200, 950}, 2); got != (rect{320, 100, 1920, 950}) {
-		t.Errorf("拖过右边界时左边应固定 %+v", got)
+	e.stable = end
+	if e.settled(end, false) || e.settled(end, false) {
+		t.Fatal("稳定后不应重复校正")
 	}
 }
 
