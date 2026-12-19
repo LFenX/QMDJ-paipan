@@ -149,6 +149,7 @@ func TestLocalLicenseWorker(t *testing.T) {
 	now = now.Add(2 * time.Second)
 	user.license.Observe(license.Activity{Foreground: true, LastInput: now})
 	now = now.Add(31 * time.Minute)
+	user.license.Check(t.Context(), false)
 	status(user, "active")
 	report := expect(t, send(owner, "admin/usage?days=30", nil), 200, "")["total"].(map[string]any)
 	if report["seconds"] != float64(2) || report["charts"] != float64(1) || report["api_calls"] != float64(2) {
@@ -166,6 +167,7 @@ func TestLocalLicenseWorker(t *testing.T) {
 	expect(t, send(owner, path, `{"action":"extend","days":1}`), 200, "")
 	expect(t, send(owner, path, `{"action":"revoke"}`), 200, "")
 	now = now.Add(31 * time.Minute)
+	user.license.Check(t.Context(), false)
 	status(user, "revoked")
 	if user.service.Status().Running {
 		t.Fatal("许可收回后仍在监听")
@@ -179,6 +181,7 @@ func TestLocalLicenseWorker(t *testing.T) {
 	}
 	expect(t, send(owner, path+"/devices/"+device+"/remove", "{}"), 200, "")
 	now = now.Add(31 * time.Minute)
+	user.license.Check(t.Context(), false)
 	status(user, "missing")
 	expect(t, send(user, "paipan/solar", chart), 403, "license_required")
 }

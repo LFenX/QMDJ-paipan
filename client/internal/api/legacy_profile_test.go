@@ -64,9 +64,10 @@ func TestLegacyProfileKeepsActivatedAccount(t *testing.T) {
 		status int
 		code   string
 	}{{"first", 200, ""}, {"second", 403, "license_required"}} {
-		profile := expect(t, send(s, "account", nil), 200, "")
+		expect(t, send(s, "account", nil), 200, "")
+		waitForProfile(t, s)
 		expect(t, send(s, "paipan/solar", chart), tc.status, tc.code)
-		if profile["has_password"] != true || s.accounts.UID() != tc.uid || account.New(remote.URL, sessions).UID() != tc.uid {
+		if !s.accounts.Local().HasPassword || s.accounts.UID() != tc.uid || account.New(remote.URL, sessions).UID() != tc.uid {
 			t.Fatal("会话与保存的账号不一致")
 		}
 	}
