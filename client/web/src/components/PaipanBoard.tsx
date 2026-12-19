@@ -1,5 +1,6 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
+import type { ReactNode } from 'react'
 import type { Palace, PaipanChart, SolarInput } from '../api/types'
 import { PALACE_GRID_ORDER, PALACE_NAMES_BY_NUMBER } from '../paipan/constants'
 import { STRINGS } from '../strings'
@@ -13,6 +14,7 @@ export interface PaipanBoardProps {
   onRefreshStale?: () => void
   onDismissError?: () => void
   onDismissLunarNotice?: () => void
+  footerEnd?: ReactNode
 }
 
 function formatSolarEcho(solar: SolarInput): string {
@@ -215,6 +217,7 @@ export function PaipanBoard({
   onRefreshStale,
   onDismissError,
   onDismissLunarNotice,
+  footerEnd,
 }: PaipanBoardProps) {
   const byNumber = chart ? new Map<number, Palace>(chart.palaces.map((p) => [p.number, p])) : null
   const solarEcho = chart?.solar ? formatSolarEcho(chart.solar) : null
@@ -408,6 +411,8 @@ export function PaipanBoard({
           <span className="is-earth">{STRINGS.paipanLegendEarth}</span>
           <span className="is-door">{STRINGS.paipanLegendDoor}</span>
         </div>
+
+        {footerEnd}
       </div>
     </div>
   )
