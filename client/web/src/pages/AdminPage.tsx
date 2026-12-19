@@ -821,11 +821,14 @@ export function AdminPage({ api, isOwner, initialTab = 'keys' }: AdminPageProps)
                 </button>
               ))}
             </div>
-            {usage && (
-              <span className="qm-admin-usage-period">
-                {STRINGS.adminUsagePeriod(usage.from, usage.to)}
-              </span>
-            )}
+            <div className="qm-admin-usage-meta">
+              {usage && (
+                <span className="qm-admin-usage-period">
+                  {STRINGS.adminUsagePeriod(usage.from, usage.to)}
+                </span>
+              )}
+              <span className="qm-admin-usage-hint">{STRINGS.adminUsageUploadHint}</span>
+            </div>
           </div>
 
           {usageError && (
