@@ -16,7 +16,7 @@
       const now = a.hash === `#${id}`
       if (now && !a.hasAttribute('aria-current')) a.scrollIntoView({ block: 'nearest' })
       a.toggleAttribute('aria-current', now)
-      a.classList.toggle('within', !now && a.hash === `#${page.id}`)
+      a.classList.toggle('within', !now && [`#${page.id}`, `#${page.dataset.group}`].includes(a.hash))
     })
   }
   const show = (id, focus) => {
@@ -51,10 +51,14 @@
   show(location.hash.slice(1))
 }
 
-// The animations: one picture after another, forwards or backwards. They start by themselves once, when they come into view.
+// The animations: one picture after another, forwards or backwards. Each plays through once by itself when it is in
+// view, one at a time, because several can be on a wide screen together.
 const PLAYERS = []
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+const playNext = () => {
+  if (!calm.matches && !PLAYERS.some((p) => p.playing())) PLAYERS.find((p) => p.waiting())?.start()
+}
 function mountPlayer(root, frames) {
-  const calm = matchMedia('(prefers-reduced-motion: reduce)')
   const live = document.createElement('div')
   live.className = 'live'
   live.innerHTML = `<p class="say" aria-live="polite"></p><div class="view"></div>
@@ -68,7 +72,8 @@ function mountPlayer(root, frames) {
   let i = 0
   let timer = 0
   let slow = false
-  let started = false
+  let visible = false
+  let finished = false // played through, or taken over by the reader
   const label = () => { play.textContent = timer ? '暂停' : i === frames.length - 1 ? '重播' : '播放' }
   const stop = () => { clearTimeout(timer); timer = 0; label() }
   const draw = (moving) => {
@@ -81,7 +86,8 @@ function mountPlayer(root, frames) {
     $('[data-act=back]').disabled = i === 0
     $('[data-act=on]').disabled = i === frames.length - 1
     label()
-    if (!moving || calm.matches) return
+    // With reduced motion nothing starts by itself; once the reader asks, the movement is the content.
+    if (!moving) return
     const pace = slow ? 2 : 1
     $('.view').querySelectorAll('[data-fly]').forEach((item) => {
       const [x, y] = item.dataset.fly.split(' ')
@@ -92,14 +98,15 @@ function mountPlayer(root, frames) {
   // Long sentences stay longer.
   const wait = () => (1300 + $('.say').textContent.length * 70) * (slow ? 2 : 1)
   const next = () => {
-    if (i === frames.length - 1) return stop()
     i++
     draw(true)
-    if (i === frames.length - 1) return stop()
-    timer = setTimeout(next, wait())
+    if (i < frames.length - 1) return void (timer = setTimeout(next, wait()))
+    stop()
+    finished = true
+    setTimeout(playNext, 1500)
   }
   const start = () => {
-    started = true
+    if (frames.length === 1) return
     if (i === frames.length - 1) { i = 0; draw(false) }
     timer = setTimeout(next, wait())
     label()
@@ -107,8 +114,12 @@ function mountPlayer(root, frames) {
   live.addEventListener('click', (event) => {
     const act = event.target.closest('[data-act]')?.dataset.act
     if (!act) return
-    started = true
-    if (act === 'play') return timer ? stop() : start()
+    finished = true
+    if (act === 'play') {
+      if (timer) return stop()
+      PLAYERS.forEach((p) => p.stop())
+      return start()
+    }
     if (act === 'slow') {
       slow = !slow
       return event.target.setAttribute('aria-pressed', slow)
@@ -119,10 +130,13 @@ function mountPlayer(root, frames) {
     draw(act === 'on')
   })
   const self = {
-    root, stop,
-    seen(visible) {
-      if (!visible) stop()
-      else if (!started && !calm.matches) start()
+    stop, start,
+    playing: () => timer !== 0,
+    waiting: () => visible && !finished,
+    seen(now) {
+      visible = now
+      if (!now) stop()
+      playNext()
     },
     load(more, autoplay) {
       stop()
