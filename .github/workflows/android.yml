@@ -7,7 +7,8 @@ on:
       - 'client/android/**'
       - 'client/cmd/qmdj-engine/**'
       - 'client/scripts/build-android.ps1'
-      - 'client/internal/**/*_android.go'
+      - 'client/internal/**'
+      - 'client/web/**'
 permissions:
   contents: read
 jobs:
@@ -39,7 +40,7 @@ jobs:
         working-directory: client
         run: |
           go vet -tags qmdj_mobile ./cmd/qmdj-engine
-          go test -count=1 -tags qmdj_mobile ./cmd/qmdj-engine ./internal/paipan
+          go test -count=1 -tags qmdj_mobile ./cmd/qmdj-engine ./internal/paipan ./internal/license ./internal/chartapi
       - name: 准备 SDK
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
       - name: 构建调试包
