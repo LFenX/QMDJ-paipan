@@ -80,13 +80,17 @@ func TestAndroidUpdate(t *testing.T) {
 			t.Cleanup(m.Close)
 			m.source.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
 				switch r.URL.String() {
-				case releases + "/latest":
-					return redirect(r, page(version)), nil
+				case proxyRoot + "latest":
+					return reply(r, `{"version":"1.2.3"}`, 200), nil
 				case downloadURL(version) + "SHA256SUMS":
 					return reply(r, hash("exe")+"  "+asset(version)+"\n"+hash("apk")+"  "+filename+"\n", 200), nil
-				case downloadURL(version) + filename:
+				case downloadURL(version) + filename, proxyRoot + "android/v" + version:
+					direct := r.URL.String() == downloadURL(version)+filename
 					if r.Method == http.MethodHead {
 						probes.Add(1)
+						if direct && mode != "windows-only" && mode != "network" {
+							t.Error("转发已返回大小时不应再探测")
+						}
 						if mode == "windows-only" {
 							return reply(r, "", 404), nil
 						}
@@ -95,13 +99,11 @@ func TestAndroidUpdate(t *testing.T) {
 						}
 						return reply(r, "apk", 200), nil
 					}
-					if mode != "corrupt" || downloads.Load() != 1 {
+					if direct && (mode != "corrupt" || downloads.Load() != 1) {
 						t.Error("转发失败前不应直连下载")
 					}
-					fallthrough
-				case "https://qmdj-auth.lfen.ink/download/android/v" + version:
 					if r.Method != http.MethodGet {
-						t.Error("转发只用于下载 APK")
+						t.Error("应使用 GET 下载 APK")
 					}
 					downloads.Add(1)
 					if mode == "corrupt" {
@@ -122,10 +124,10 @@ func TestAndroidUpdate(t *testing.T) {
 			}
 			m.Action("check")
 			m.pending.Wait()
-			if probes.Load() != 1 {
-				t.Fatal("每次检查只需探测一次新 APK", probes.Load())
-			}
 			if mode == "windows-only" || mode == "network" {
+				if probes.Load() != 2 {
+					t.Fatal("转发失败时没有直连确认 APK")
+				}
 				want := "none"
 				if mode == "network" {
 					want = "error"

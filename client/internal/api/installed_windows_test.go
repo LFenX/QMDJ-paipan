@@ -26,7 +26,9 @@ type localRelease struct {
 
 func (l localRelease) RoundTrip(r *http.Request) (*http.Response, error) {
 	switch r.URL.Host {
-	case "github.com", "qmdj-auth.lfen.ink":
+	case "github.com":
+		return nil, fmt.Errorf("测试环境无法直连 GitHub")
+	case "qmdj-auth.lfen.ink":
 		r = r.Clone(r.Context())
 		r.URL.Scheme, r.URL.Host = l.base.Scheme, l.base.Host
 	default:
@@ -55,7 +57,6 @@ func TestInstalledUpdate(t *testing.T) {
 	defer windows.CloseHandle(mutex)
 
 	const file = "qmdj-setup-0.2.0.exe"
-	const prefix = "/LFenX/QMDJ-paipan/releases"
 	payload, err := os.ReadFile(filepath.Join(root, file))
 	if err != nil {
 		t.Fatal("缺少测试更新包")
@@ -64,11 +65,15 @@ func TestInstalledUpdate(t *testing.T) {
 	corrupt := err == nil
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case prefix + "/latest":
-			http.Redirect(w, r, "https://github.com"+prefix+"/tag/v0.2.0", 302)
-		case prefix + "/download/v0.2.0/SHA256SUMS":
+		case "/download/latest":
+			fmt.Fprint(w, `{"version":"0.2.0"}`)
+		case "/download/v0.2.0/SHA256SUMS":
 			fmt.Fprintf(w, "%x  %s\n", sha256.Sum256(payload), file)
-		case "/download/v0.2.0", prefix + "/download/v0.2.0/" + file:
+		case "/download/v0.2.0":
+			if r.Method == http.MethodHead {
+				w.Header().Set("Content-Length", fmt.Sprint(len(payload)))
+				return
+			}
 			if corrupt {
 				w.Write([]byte("bad"))
 				return
@@ -127,7 +132,7 @@ func TestInstalledUpdate(t *testing.T) {
 		t.Fatal("更新状态超时", want)
 		return update.Status{}
 	}
-	if wait("available").Version != "0.2.0" {
+	if st := wait("available"); st.Version != "0.2.0" || st.Size != int64(len(payload)) {
 		t.Fatal("未发现新版本")
 	}
 	request("download")

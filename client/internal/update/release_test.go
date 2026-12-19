@@ -61,7 +61,7 @@ func TestPublicRelease(t *testing.T) {
 			}
 			return redirect(r, tc.location), nil
 		})
-		v, err := s.latest(t.Context())
+		v, err := s.githubLatest(t.Context())
 		if v != tc.want || (err != nil) != tc.fail {
 			t.Errorf("%+v => %s, %v", tc, v, err)
 		}
@@ -75,6 +75,9 @@ func TestInstallerSize(t *testing.T) {
 	}{{200, 1024, 1024}, {200, -1, 0}, {200, maxInstaller + 1, 0}, {405, 100, 0}, {0, 0, 0}} {
 		s := newSource()
 		s.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			if r.Method == "HEAD" && r.URL.String() == proxyRoot+"v0.2.0" {
+				return reply(r, "", http.StatusNotFound), nil
+			}
 			if r.Method != "HEAD" || r.URL.String() != downloadURL("0.2.0")+asset("0.2.0") {
 				t.Fatal(r.Method, r.URL)
 			}

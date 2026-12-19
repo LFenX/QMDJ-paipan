@@ -5,6 +5,7 @@ package update
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -16,6 +17,13 @@ import (
 
 const releases = "https://github.com/LFenX/QMDJ-paipan/releases"
 const proxyRoot = "https://qmdj-auth.lfen.ink/download/"
+
+// 查版本、探测安装包和核对缓存各最多试两个来源，最慢共等待 24 秒。
+const (
+	versionTimeout  = 4 * time.Second
+	probeTimeout    = 3 * time.Second
+	manifestTimeout = 5 * time.Second
+)
 const versionPattern = `(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)`
 
 var stable = regexp.MustCompile("^" + versionPattern + "$")
@@ -92,15 +100,31 @@ func (s source) size(ctx context.Context, version string) int64 {
 }
 
 func (s source) probe(ctx context.Context, version string) (int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	size, relayErr := s.probeAt(ctx, s.pkg.relay+version, true)
+	if relayErr == nil || ctx.Err() != nil {
+		return size, relayErr
+	}
+	size, err := s.probeAt(ctx, downloadURL(version)+s.pkg.name(version), false)
+	// GitHub 若已有 APK 就以它为准。无法直连时才采信转发服务明确标记的缺包。
+	if err != nil && errors.Is(relayErr, errMissing) {
+		return 0, errMissing
+	}
+	return size, err
+}
+
+func (s source) probeAt(ctx context.Context, url string, relay bool) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
-	resp, err := request(ctx, &s.client, http.MethodHead, downloadURL(version)+s.pkg.name(version))
+	resp, err := request(ctx, &s.client, http.MethodHead, url)
 	if err != nil {
 		return 0, errCheck
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusNotFound:
+		if relay && resp.Header.Get("X-QMDJ-Asset") != "missing" {
+			return 0, errCheck
+		}
 		return 0, errMissing
 	case http.StatusOK:
 		if resp.ContentLength > maxInstaller {
@@ -129,8 +153,42 @@ var errCheck = errors.New("暂时无法检查更新，请检查网络后重试�
 var errSums = errors.New("无法获取安装包的校验值，请稍后重试。")
 
 func (s source) latest(ctx context.Context) (string, error) {
-	// GitHub 的 latest 只指向正式版。只读本站这个仓库的跳转目标，不打开目标网页。
-	ctx, stop := context.WithTimeout(ctx, 20*time.Second)
+	if v, err := s.relayLatest(ctx); err == nil || ctx.Err() != nil {
+		return v, err
+	}
+	return s.githubLatest(ctx)
+}
+
+func (s source) relayLatest(ctx context.Context) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
+	defer cancel()
+	resp, err := get(ctx, &s.client, proxyRoot+"latest")
+	if err != nil {
+		return "", errCheck
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", errCheck
+	}
+	// 只有明确的空版本才表示没有正式版，旧服务的 404 和错误页面都要重试。
+	var result struct {
+		Version *string `json:"version"`
+	}
+	const limit = 1024
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || len(body) > limit || json.Unmarshal(body, &result) != nil || result.Version == nil {
+		return "", errCheck
+	}
+	v := *result.Version
+	if len(v) > 64 || v != "" && !stable.MatchString(v) {
+		return "", errCheck
+	}
+	return v, nil
+}
+
+func (s source) githubLatest(ctx context.Context) (string, error) {
+	// 只读本站这个仓库的跳转目标，不打开目标网页。
+	ctx, stop := context.WithTimeout(ctx, versionTimeout)
 	defer stop()
 	client := s.client
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -163,23 +221,41 @@ func (s source) latest(ctx context.Context) (string, error) {
 }
 
 func (s source) checksum(ctx context.Context, version string) (string, error) {
-	ctx, stop := context.WithTimeout(ctx, 20*time.Second)
-	defer stop()
-	// 转发服务只传安装包，校验清单始终独立取自 GitHub。
-	resp, err := get(ctx, &s.client, downloadURL(version)+"SHA256SUMS")
+	// 能直连时独立核对转发来的安装包。明确缺失或无效的清单不能靠换源放行。
+	name := s.pkg.name(version)
+	sum, err := s.checksumAt(ctx, downloadURL(version)+"SHA256SUMS", name)
+	if errors.Is(err, errCheck) && ctx.Err() == nil {
+		sum, err = s.checksumAt(ctx, proxyRoot+"v"+version+"/SHA256SUMS", name)
+	}
 	if err != nil {
 		return "", errSums
 	}
+	return sum, nil
+}
+
+func (s source) checksumAt(ctx context.Context, url, name string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, manifestTimeout)
+	defer cancel()
+	resp, err := get(ctx, &s.client, url)
+	if err != nil {
+		return "", errCheck
+	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", errSums
+	if resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode/100 == 5 {
+		return "", errCheck
 	}
 	const limit = 64 << 10
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil || len(data) > limit {
+	if resp.StatusCode != http.StatusOK || resp.ContentLength > limit {
 		return "", errSums
 	}
-	return readSum(string(data), s.pkg.name(version))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if len(data) > limit {
+		return "", errSums
+	}
+	if err != nil {
+		return "", errCheck
+	}
+	return readSum(string(data), name)
 }
 
 func readSum(data, name string) (string, error) {
