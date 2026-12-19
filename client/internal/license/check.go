@@ -69,7 +69,7 @@ func (m *Manager) accept(data []byte, now time.Time, activating bool) error {
 }
 
 func (m *Manager) due(now time.Time, focus bool) bool {
-	if !m.signedIn {
+	if !m.signedIn || m.deviceUnsaved {
 		return false
 	}
 	if !m.retryAt.IsZero() && now.Before(m.retryAt) && m.retryAt.Sub(now) <= retryCheck {
@@ -127,6 +127,9 @@ func (m *Manager) Activate(ctx context.Context, key string) (Status, error) {
 }
 
 func (m *Manager) request(ctx context.Context, key *string, expectedUID string) error {
+	if m.deviceUnsaved {
+		return &account.Error{Status: 500, Code: "storage_error", Message: deviceProblem}
+	}
 	m.mu.Lock()
 	m.syncLocked()
 	uid := m.uid

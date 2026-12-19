@@ -25,6 +25,26 @@ func reserve(t *testing.T) (net.Listener, int) {
 	return ln, ln.Addr().(*net.TCPAddr).Port
 }
 
+func TestDamagedServiceSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "service.json")
+	for _, data := range []string{
+		`{"port":9876,"enabled":true`,
+		`{"port":70000,"enabled":true}`,
+		`{"port":9876,"enabled":true}` + strings.Repeat(" ", 8192),
+	} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		service := chartapi.New("dev", path, func() string { return "" }, nil)
+		service.Sync()
+		st := service.Status()
+		service.Close()
+		if st.Running || st.Port != 8765 || st.Error != "" {
+			t.Fatal("服务设置损坏后应恢复默认端口并保持关闭")
+		}
+	}
+}
+
 func TestServiceWindow(t *testing.T) {
 	f := newWorker(t)
 	s := testServer(t, f.URL, &memoryStore{})
