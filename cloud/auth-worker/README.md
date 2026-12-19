@@ -1,6 +1,6 @@
 # 奇门遁甲排盘账号服务
 
-独立的 Cloudflare Worker，处理邮箱注册、登录、密码、会话、许可、使用统计和安装包转发。账号使用单独的 D1 数据库，排盘输入和结果留在客户端。登录代码改编自 [lg-monitor 的 sync-worker](https://github.com/LFenX/lg-monitor/tree/main/cloud/sync-worker)，复用部分保留原版权头。
+独立的 Cloudflare Worker，处理邮箱注册、登录、密码、会话、许可、官方 API 密钥、使用统计和安装包转发。账号服务使用单独的 D1 数据库，不接收排盘输入和结果。登录代码改编自 [lg-monitor 的 sync-worker](https://github.com/LFenX/lg-monitor/tree/main/cloud/sync-worker)，复用部分保留原版权头。
 
 ## 安装包转发
 
@@ -74,9 +74,26 @@ npm test
 
 `npm test` 中的半小时核对测试先同步 31 天，再模拟一天 48 次核对。其中 24 次只增长今天的时长，另 24 次原样重传。按 SQLite `total_changes()` 实测，优化前共变更 1584 行，平均每次 33 行，优化后共变更 120 行，平均每次 2.5 行。这个数字只统计表内变更。[D1 的写入统计](https://developers.cloudflare.com/d1/platform/pricing/)还会计算索引写入，实际用量以平台统计为准。
 
-### 本地 Wrangler 验收
+## 官方 API 密钥
 
-用 Node.js 22.19 或更高版本执行以下命令，可在本地 Wrangler 和临时 D1 中复验旧库升级、登录和七个接口。先按上文完成 `npm ci`。验收脚本只使用随机生成的测试数据和内存密钥，无需登录 Cloudflare。
+[官方 API 约定](../../docs/official-api.md)列出了四个账号服务接口。列出、创建和删除密钥要带登录会话，账号只能管理自己的密钥。创建和核对时，账号须有至少一个已激活、未收回且未到期的激活码，或为管理员。未设置 `OWNER_EMAIL` 时无人享有管理员权限。到期或收回后仍可列出、删除密钥，许可恢复后原密钥继续可用。
+
+每个账号最多保留 5 个密钥。名称去掉首尾空白后为 1 至 40 个字符。完整密钥仅在创建成功时返回一次，D1 只保存 SHA-256 和末四位。删除账号时会同时删除所属密钥。
+
+`POST /v1/api-keys/check` 从 `Authorization` 请求头读取密钥。缺失、格式错误、查不到和已删除均回 401 `invalid_api_key`。密钥存在时，`calls` 必须是 0 至 100000 的整数，缺失或不合法回 400 `bad_request`。传 0 只核对权限，不写库。正数表示新增的成功调用次数，服务在同一条语句里累计次数并更新 `last_used`。时间为 UTC 毫秒。核对成功仅返回密钥编号。
+
+### 从已有许可服务升级和回退
+
+仅在仓库主人确认上线后执行。沿用现有数据库、Worker 配置和机密，无需新建数据库、生成签名密钥或重新配置邮件。
+
+1. 先运行下方的本地验收，记录当前线上 Worker 版本，核对已有的 `wrangler.local.toml` 和 D1 绑定。
+2. 按文末第 2 步执行 `schema.sql`，在原许可库补建 `api_keys` 和账号索引。重复执行保留原有数据。若建表失败，先保持原版本运行。
+3. 确认建表成功后，只执行文末第 4 步的 `wrangler deploy`。用已激活的测试账号创建、列出密钥，以 `calls=0` 核对，再删除并确认直接核对返回 401。不要把密钥写进命令行、日志或截图。
+4. 如需回退，先暂停官方 API 的对外调用，避免命中已有授权缓存。将账号 Worker 恢复到第 1 步记录的版本，保留新增表和索引。旧代码不读写新表，原账号和许可可继续使用。修复后按第 2、3 步重新验证，再恢复对外调用。
+
+## 本地 Wrangler 验收
+
+用 Node.js 22.19 或更高版本执行以下命令，可在本地 Wrangler 和临时 D1 中复验旧库重复升级、登录、许可、官方 API 密钥、并发限额和调用次数累计。先按上文完成 `npm ci`。验收脚本只使用随机生成的测试数据和内存密钥，无需登录 Cloudflare。
 
 ```powershell
 npm install --no-save --package-lock=false wrangler@4.176.0
@@ -95,7 +112,7 @@ npm run test:wrangler
    npx wrangler d1 create qmdj-auth --config wrangler.local.toml
    ```
 
-2. 核对本地配置中只有一条目标 `[[d1_databases]]` 绑定，`binding = "DB"`、`database_name = "qmdj-auth"`，并核实库 ID。**先升级表结构，再部署代码**。下列脚本使用 `IF NOT EXISTS`，在原账号库上补建许可、设备、用量表及索引，可重复执行，保留已有账号、会话和验证码。
+2. 核对本地配置中只有一条目标 `[[d1_databases]]` 绑定，`binding = "DB"`、`database_name = "qmdj-auth"`，并核实库 ID。**先升级表结构，再部署代码**。下列脚本使用 `IF NOT EXISTS`，在原账号库上补建许可、设备、用量、官方 API 密钥表及索引，可重复执行，保留已有账号、会话和验证码。
 
    ```powershell
    npx wrangler d1 execute qmdj-auth --remote --file=./schema.sql --config wrangler.local.toml

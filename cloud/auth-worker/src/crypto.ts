@@ -26,12 +26,12 @@ export function randomHex(bytes: number): string {
   return toHex(buf)
 }
 
-export function randomToken(): string {
+export function randomToken(prefix = 'qmdj_'): string {
   const buf = new Uint8Array(32)
   crypto.getRandomValues(buf)
   let str = ''
   for (let i = 0; i < buf.length; i++) str += String.fromCharCode(buf[i])
-  return 'qmdj_' + btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return prefix + btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 export function randomOTP(): string {

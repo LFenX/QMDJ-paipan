@@ -86,3 +86,16 @@ CREATE TABLE IF NOT EXISTS license_usage (
 );
 
 CREATE INDEX IF NOT EXISTS idx_license_usage_day ON license_usage (day);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+  id         TEXT PRIMARY KEY NOT NULL,
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key_hash   TEXT NOT NULL UNIQUE,
+  name       TEXT NOT NULL,
+  tail       TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_used  INTEGER NOT NULL DEFAULT 0,
+  calls      INTEGER NOT NULL DEFAULT 0 CHECK (calls >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys (user_id);
