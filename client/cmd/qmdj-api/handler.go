@@ -205,13 +205,19 @@ func document(title string, content []byte) chartapi.Page {
 	return chartapi.Page{Content: content, Summary: title, ETag: fmt.Sprintf(`"%x"`, sha256.Sum256(content))}
 }
 
-func apiHandler(origin, listen string, keys *keyring, out io.Writer) http.Handler {
-	base, _ := url.Parse(origin)
+func apiHandler(c config, keys *keyring, out io.Writer) http.Handler {
+	base, _ := url.Parse(c.origin)
+	download := &latestDownload{account: c.account, now: time.Now}
 	handler := chartapi.NewHandler(chartapi.Options{
-		Version: version, Origin: origin, Policy: chartapi.PagePolicy + "; img-src data:", Bearer: true,
+		Version: version, Origin: c.origin, Policy: chartapi.PagePolicy + "; img-src data:", Bearer: true,
+		PublicGET: map[string]http.HandlerFunc{
+			"/download":             download.redirect,
+			"/favicon.ico":          icon("image/x-icon", favicon),
+			"/apple-touch-icon.png": icon("image/png", touchIcon),
+		},
 		Pages: map[string]chartapi.Page{"/": document("官方 API 使用说明", home), "/guide": document("排盘规则图解", guide)},
 		Validate: func(w http.ResponseWriter, r *http.Request) error {
-			if !strings.EqualFold(r.Host, base.Host) && r.Host != listen {
+			if !strings.EqualFold(r.Host, base.Host) && r.Host != c.listen {
 				return failure("invalid_host")
 			}
 			if keyInURL(r.URL) {

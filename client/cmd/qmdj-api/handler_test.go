@@ -69,7 +69,7 @@ func TestHostPublicRoutesAndCORS(t *testing.T) {
 		t.Fatal("公开接口和预检不应联系账号服务")
 		return "", ""
 	})
-	h := apiHandler(origin, local, keys, io.Discard)
+	h := apiHandler(config{origin: origin, listen: local}, keys, io.Discard)
 	for _, host := range []string{"api.example.com.invalid", "localhost:33096", "127.0.0.1", "api.example.com:33096", "127.0.0.1:33095", ""} {
 		r := request("GET", "/health", "", "")
 		r.Host = host
@@ -128,7 +128,7 @@ func TestHostPublicRoutesAndCORS(t *testing.T) {
 }
 
 func TestDocumentationRevalidation(t *testing.T) {
-	h := apiHandler(origin, local, newKeyring(allow), io.Discard)
+	h := apiHandler(config{origin: origin, listen: local}, newKeyring(allow), io.Discard)
 	for path, content := range map[string][]byte{"/": home, "/guide": guide} {
 		w := send(h, request("GET", path, "", ""))
 		checkStatus(t, w, 200, "")
@@ -163,7 +163,7 @@ func TestAnonymousErrorsAndLogPrivacy(t *testing.T) {
 		return "", invalid
 	})
 	var buf bytes.Buffer
-	h := apiHandler(origin, local, keys, &buf)
+	h := apiHandler(config{origin: origin, listen: local}, keys, &buf)
 	var message string
 	for _, r := range []*http.Request{
 		request("GET", solar, "", ""), request("GET", solar, "", "bad"), request("GET", solar, "", bad),
@@ -225,7 +225,7 @@ func TestOfficialSamples(t *testing.T) {
 	}
 	defer f.Close()
 	keys := newKeyring(allow)
-	h := apiHandler(origin, local, keys, io.Discard)
+	h := apiHandler(config{origin: origin, listen: local}, keys, io.Discard)
 	key := testKey()
 	d := json.NewDecoder(f)
 	count := 0

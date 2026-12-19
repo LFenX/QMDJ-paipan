@@ -28,6 +28,7 @@ type Page struct {
 type Options struct {
 	Version, Origin string
 	Pages           map[string]Page
+	PublicGET       map[string]http.HandlerFunc
 	Policy          string
 	Bearer          bool
 	Validate        func(http.ResponseWriter, *http.Request) error
@@ -105,12 +106,26 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Referrer-Policy", "no-referrer")
 	path := r.URL.Path
+	publicGET := h.PublicGET[path]
+	if publicGET != nil {
+		r.Pattern = path
+	}
 	if h.Bearer {
 		header.Set("Access-Control-Allow-Origin", "*")
 		header.Set("Access-Control-Expose-Headers", "X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After")
 	}
 	if err := h.Validate(w, r); err != nil {
 		reject(w, err)
+		return
+	}
+	// 文档站的公开资源也要检查地址，不加入计算接口目录。
+	if publicGET != nil {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			header.Set("Allow", "GET, HEAD")
+			reject(w, problem("method_not_allowed", "不支持这种请求方式"))
+			return
+		}
+		publicGET(w, r)
 		return
 	}
 	if !h.Bearer && (strings.HasPrefix(path, "/v1/") || path == "/health" || path == "/openapi.json") {

@@ -25,7 +25,7 @@ func TestKeyExpiryAndOutage(t *testing.T) {
 		return "record_1", ""
 	})
 	keys.now = func() time.Time { return now }
-	h := apiHandler(origin, local, keys, io.Discard)
+	h := apiHandler(config{origin: origin, listen: local}, keys, io.Discard)
 	key := testKey()
 	call := func(after time.Duration, key string, status int, want string) {
 		t.Helper()
@@ -73,7 +73,7 @@ func TestSourceErrorsAndRecovery(t *testing.T) {
 	keys := newKeyring(func(context.Context, string, int) (string, string) { checks++; return "record_1", "" })
 	now := time.Now()
 	keys.now = func() time.Time { return now }
-	h := apiHandler(origin, local, keys, io.Discard)
+	h := apiHandler(config{origin: origin, listen: local}, keys, io.Discard)
 	key := testKey()
 	call := func(ip, remote, key string) *httptest.ResponseRecorder {
 		r := request("GET", solar, "", key)
@@ -117,7 +117,7 @@ func TestRateAndSuccessfulResponseAccounting(t *testing.T) {
 	})
 	now := time.Now()
 	keys.now = func() time.Time { return now }
-	h := apiHandler(origin, local, keys, io.Discard)
+	h := apiHandler(config{origin: origin, listen: local}, keys, io.Discard)
 	key := testKey()
 	call := func() *httptest.ResponseRecorder { return send(h, request("GET", solar, "", key)) }
 	first := call()
@@ -157,7 +157,7 @@ func TestCoalescedChecksAndCapacity(t *testing.T) {
 		}
 		return "record_1", ""
 	})
-	h := apiHandler(origin, local, keys, io.Discard)
+	h := apiHandler(config{origin: origin, listen: local}, keys, io.Discard)
 	key := testKey()
 	var wg sync.WaitGroup
 	for range 20 {
@@ -235,7 +235,7 @@ func (w *disconnect) Write(b []byte) (int, error) {
 
 func TestRangeDisconnect(t *testing.T) {
 	keys := newKeyring(allow)
-	h := apiHandler(origin, local, keys, io.Discard)
+	h := apiHandler(config{origin: origin, listen: local}, keys, io.Discard)
 	key := testKey()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
