@@ -149,6 +149,7 @@ func (m *Manager) reset(state, version string) {
 	}
 	m.path, m.sum = "", ""
 }
+
 func (m *Manager) fail(during string, err error) {
 	v := m.status.Version
 	if during == "check" {

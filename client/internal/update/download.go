@@ -143,3 +143,20 @@ func prune(ctx context.Context, dir string) {
 		}
 	}
 }
+
+func verified(path, want string, start func() error) error {
+	file, err := openInstaller(path)
+	if err != nil {
+		return errHash
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxInstaller {
+		return errHash
+	}
+	sha := sha256.New()
+	if _, err = io.Copy(sha, file); err != nil || hex.EncodeToString(sha.Sum(nil)) != want {
+		return errHash
+	}
+	return start()
+}
