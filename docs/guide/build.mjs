@@ -30,6 +30,7 @@ const figure = (svg, caption, cls = '') => `<figure class="${cls}">${svg}<figcap
 const table = (head, rows, cls = '') =>
   `<div class="scroll"><table class="${cls}"><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead>` +
   `<tbody>${rows.map(([first, ...rest]) => `<tr><th scope="row">${first}</th>${rest.map((x) => (x.startsWith('<td') ? x : `<td>${x}</td>`)).join('')}</tr>`).join('')}</tbody></table></div>`
+const API_DOCS = 'https://qmdj.lfen.ink/'
 const FEI = '<span class="way fei">飞</span>'
 const ZHUAN = '<span class="way zhuan">转</span>'
 
@@ -168,6 +169,9 @@ const PARTS = [
       <p>第一次看，先看“先认识”里的四页，再从第 1 步看起。每一步都配了动画，可以播放、暂停，也可以一下一下地点“前进”。</p>
       <p>遇到不懂的词，看<a href="#words">名词解释</a>。目录里可以直接跳到任何一步。</p>
       <p class="go"><a href="#read">先看懂一张盘</a><a href="#s1">直接看第 1 步</a><a href="#try">换个时间试试</a></p>
+      <h3>直接用软件排盘</h3>
+      <p>客户端输入时间就能出盘，用的是同一套规则。下载的始终是最新版，<a href="${API_DOCS}#download">安装说明在这里</a>。</p>
+      <p class="go"><a href="${API_DOCS}download">下载 Windows 客户端</a></p>
     </div>
     ${figure(D.fullBoard(sample), `例子的完整结果。${BOARD_KEY}`, 'result')}
   </div>` },
@@ -280,7 +284,6 @@ const PARTS = [
 export const pages = PARTS
 const SECTIONS = [['', ['home']], ['先认识', 'know'], ['排盘九步', 'steps'], ['动手和查疑', ['try', 'more']]]
 
-const API_DOCS = 'https://qmdj.lfen.ink/'
 const label = (p) => p.nav ?? p.title
 const named = (p) => (p.n ? `第 ${p.n} 步　${p.title}` : label(p))
 const link = (p) => `<a href="#${p.id}">${p.n ? `<span>${p.n}</span>` : ''}${label(p)}</a>`
@@ -296,13 +299,14 @@ const pageHtml = (p, i) => {
   <nav class="turn" aria-label="翻页">${back ? `<a class="back" href="#${back.id}"><small>${back.n ? '上一步' : '上一页'}</small>${named(back)}</a>` : ''}${next ? `<a class="next" href="#${next.id}"><small>${next.n ? '下一步' : '下一页'}</small>${named(next)}</a>` : ''}</nav>
 </section>`
 }
-const mark = read('../../assets/qmdj.svg').trim().replace('<svg', '<svg class="mark-logo" aria-hidden="true"')
+const icon = read('../../assets/qmdj.svg').trim()
+const mark = icon.replace('<svg', '<svg class="mark-logo" aria-hidden="true"')
 const body = () => `
 <aside id="side">
 <div id="bar"><a class="brand" href="#home">${mark}<span>奇门遁甲排盘<small>规则图解</small></span></a>
 <button type="button" id="toggle" aria-expanded="false" aria-controls="menu">目录</button></div>
 <nav id="menu" aria-label="目录">${menu()}
-<h2>程序调用</h2><ol><li><a href="${API_DOCS}">API 文档</a></li></ol>
+<h2>软件</h2><ol><li><a href="${API_DOCS}#download">下载客户端</a></li><li><a href="${API_DOCS}">API 文档</a></li></ol>
 <button type="button" id="theme">深色</button></nav>
 </aside>
 <main>${pages.map(pageHtml).join('\n')}
@@ -318,6 +322,9 @@ export const render = () => `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>奇门遁甲排盘规则图解</title>
+<meta name="description" content="按九步手工排出奇门遁甲的盘，每一步都有说明和动画。">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(icon)}">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
 ${read('style.css').trim()}
 </style>
