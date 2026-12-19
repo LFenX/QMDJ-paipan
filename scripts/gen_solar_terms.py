@@ -152,7 +152,7 @@ def calendar_text(original, data, minutes):
             raise ValueError(f"无法识别 {key} 年的原始节气日期")
         original = original.replace(line, prefix + compact(new))
     print("跨日", changes)
-    if changes != [(1951, "冬至", "12-22", "12-23 00:00"), (2084, "春分", "03-19", "03-20 00:00")]:
+    if changes != [(1951, "冬至", "12-22", "12-23 00:00")]:
         raise ValueError("跨日条目与已核对的清单不符")
     return original
 
@@ -237,6 +237,14 @@ def main():
     minutes = {year: [] for year in range(1900, 2101)}
     for (year, _), t in zip(CASES, times):
         minutes[year].append(t.replace(second=0, microsecond=0))
+    # 唯一例外（#15）。冻结闰秒得 2084-03-20 00:00:47.097，未来自转和闰秒有不确定性。
+    # 香港天文台公布的春分和旧表均为 19 日，按裁定取当天最后一分钟，不改变全局时间模型。
+    # https://www.hko.gov.hk/tc/gts/time/calendar/pdf/files/2084.pdf
+    spring = names.index("春分")
+    if minutes[2084][spring] != dt.datetime(2084, 3, 20, 0, 0):
+        raise ValueError("2084 年春分计算值发生变化，请重新核对例外")
+    minutes[2084][spring] = dt.datetime(2084, 3, 19, 23, 59)
+    print("唯一例外：2084 年春分采用 03-19 23:59，独立核对及边界清单仍列原始时刻")
     files = {CALENDAR: calendar_text(original, data, minutes)}
     core = legacy_core()
     for path in ("golden/solar.jsonl", "golden/leap_months.jsonl"):
