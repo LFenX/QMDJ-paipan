@@ -18,6 +18,25 @@ export interface ApiServiceStatus {
   error: string
 }
 
+export interface OfficialApiKey {
+  id: string
+  name: string
+  tail: string
+  created_at: number
+  last_used: number
+  calls: number
+}
+
+export interface OfficialApiResponse {
+  url: string
+  keys: OfficialApiKey[]
+}
+
+export interface CreateOfficialApiKeyResponse {
+  key: string
+  record: OfficialApiKey
+}
+
 export type LicenseState = 'off' | 'active' | 'missing' | 'expired' | 'revoked' | 'stale'
 
 export interface LicenseUsageSummary {
@@ -147,6 +166,9 @@ export type ApiErrorCode =
   | 'port_in_use'
   | 'invalid_port'
   | 'open_failed'
+  | 'api_key_limit'
+  | 'invalid_name'
+  | 'auth_unavailable'
   | 'busy'
   | 'service_not_configured'
   | 'invalid_date'

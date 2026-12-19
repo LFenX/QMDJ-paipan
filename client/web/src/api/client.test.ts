@@ -80,4 +80,37 @@ describe('ApiClient', () => {
       code: 'network_error',
     })
   })
+
+  it('suppresses global sign-in and license redirects on /api/official endpoints while preserving onBadToken', async () => {
+    const onBadToken = vi.fn()
+    const onSignInRequired = vi.fn()
+    const onLicenseRequired = vi.fn()
+    const responses = [
+      jsonResponse({ error: { code: 'sign_in_required', message: '请先登录' } }, 403),
+      jsonResponse({ error: { code: 'license_required', message: '请先激活' } }, 403),
+      jsonResponse({ error: { code: 'bad_token', message: '令牌无效' } }, 401),
+    ]
+    const fetcher = vi.fn<typeof fetch>(async () => responses.shift()!)
+    const client = new ApiClient({
+      token: 'tok',
+      fetcher,
+      onBadToken,
+      onSignInRequired,
+      onLicenseRequired,
+    })
+
+    await expect(client.getOfficial()).rejects.toMatchObject({ status: 403, code: 'sign_in_required' })
+    await expect(client.createOfficialKey('测试')).rejects.toMatchObject({
+      status: 403,
+      code: 'license_required',
+    })
+    expect(onSignInRequired).not.toHaveBeenCalled()
+    expect(onLicenseRequired).not.toHaveBeenCalled()
+
+    await expect(client.deleteOfficialKey('k1')).rejects.toMatchObject({
+      status: 401,
+      code: 'bad_token',
+    })
+    expect(onBadToken).toHaveBeenCalledTimes(1)
+  })
 })
