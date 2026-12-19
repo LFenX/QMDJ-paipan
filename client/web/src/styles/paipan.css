@@ -828,6 +828,14 @@
 }
 
 @container (max-width: 640px) {
+  .qm-foot-row {
+    gap: 8px;
+  }
+
+  .qm-legend {
+    gap: 8px;
+  }
+
   .qm-echo-zodiac {
     display: none;
   }

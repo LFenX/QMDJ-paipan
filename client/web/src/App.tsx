@@ -173,7 +173,7 @@ export function App({ token, client: injectedClient }: AppProps) {
 
             {/* Keep PaipanPage mounted while signed in so visiting Settings does not discard the active chart. */}
             <div className="qm-paipan-host" hidden={activePage !== 'paipan'}>
-              <PaipanPage api={api} />
+              <PaipanPage api={api} active={activePage === 'paipan'} />
             </div>
 
             {activePage === 'settings' && account && (
