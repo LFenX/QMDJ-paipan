@@ -18,9 +18,14 @@ import (
 	"github.com/LFenX/QMDJ-paipan/client/internal/steps"
 )
 
+func localService() *Service {
+	return &Service{version: "0.2.0", access: func() string { return "" }, slots: make(chan struct{}, 2)}
+}
+
 func localHandler() *handler {
-	return &handler{version: "0.2.0", port: "8765", access: func() string { return "" }, success: func() {}, slots: make(chan struct{}, 2),
-		now: func() time.Time { return time.Date(2026, 12, 19, 16, 10, 0, 0, time.UTC) }}
+	h := NewHandler(localService().options("8765")).(*handler)
+	h.now = func() time.Time { return time.Date(2026, 12, 19, 16, 10, 0, 0, time.UTC) }
+	return h
 }
 
 func send(h *handler, method, path, body string) *httptest.ResponseRecorder {
@@ -147,7 +152,9 @@ func TestWindowRoutesAreAbsentAndHostIsLocal(t *testing.T) {
 		}
 	}
 	for _, access := range []string{"sign_in_required", "license_required"} {
-		h.access = func() string { return access }
+		s := localService()
+		s.access = func() string { return access }
+		h.Options = s.options("8765")
 		if got := decoded(t, send(h, "GET", "/v1/paipan/now", ""), 403); got["error"].(map[string]any)["code"] != access {
 			t.Fatal(got)
 		}
@@ -171,8 +178,10 @@ func TestRequestLimits(t *testing.T) {
 	}
 	decoded(t, send(h, "GET", "/v1/batch", ""), 405)
 	decoded(t, send(h, "PUT", "/health", ""), 405)
-	h.slots <- struct{}{}
-	h.slots <- struct{}{}
+	s := localService()
+	h.Options = s.options("8765")
+	s.slots <- struct{}{}
+	s.slots <- struct{}{}
 	decoded(t, send(h, "GET", "/v1/detail/now", ""), 429)
 }
 
@@ -243,10 +252,10 @@ func TestOfflineCatalog(t *testing.T) {
 	h := localHandler()
 	out := decoded(t, send(h, "GET", "/openapi.json", ""), 200)
 	paths := out["paths"].(map[string]any)
-	if len(paths) != len(routes) || out["openapi"] != "3.1.0" {
+	if len(paths) != len(h.routes) || out["openapi"] != "3.1.0" {
 		t.Fatal("接口说明不完整")
 	}
-	for path, r := range routes {
+	for path, r := range h.routes {
 		item := paths[path].(map[string]any)
 		if item["post"] == nil || (item["get"] == nil) != r.postOnly {
 			t.Fatal(path)

@@ -2,6 +2,7 @@ package chartapi
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"io"
 	"log"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,6 +19,19 @@ import (
 	"github.com/LFenX/QMDJ-paipan/client/internal/localconfig"
 	"github.com/LFenX/QMDJ-paipan/client/internal/paipan"
 )
+
+//go:embed index.html
+var page []byte
+
+const OfficialURL = "https://qmdj.lfen.ink"
+
+func (s *Service) OpenOfficial() error {
+	// 官方说明页不依赖本机监听器，也不能由窗口指定任意网址。
+	if s == nil || s.open == nil || s.open(OfficialURL) != nil {
+		return problem("open_failed", "无法打开浏览器，请复制服务地址访问")
+	}
+	return nil
+}
 
 type Status struct {
 	Running  bool   `json:"running"`
@@ -155,6 +170,35 @@ func (s *Service) Action(action string, port *int) (Status, error) {
 	return s.status(), nil
 }
 
+func (s *Service) options(port string) Options {
+	return Options{
+		Version: s.version, Origin: "http://127.0.0.1:" + port, Policy: PagePolicy,
+		Pages: map[string]Page{"/": {Content: page, Summary: "离线使用说明"}},
+		Validate: func(_ http.ResponseWriter, r *http.Request) error {
+			if r.Host != "127.0.0.1:"+port && !strings.EqualFold(r.Host, "localhost:"+port) {
+				return problem("invalid_host", "请使用本机地址和当前服务端口")
+			}
+			return nil
+		},
+		Begin: func(http.ResponseWriter, *http.Request, bool) (func(bool), error) {
+			if err := denied(s.access()); err != nil {
+				return nil, err
+			}
+			select {
+			case s.slots <- struct{}{}:
+				return func(success bool) {
+					defer func() { <-s.slots }()
+					if success {
+						s.success()
+					}
+				}, nil
+			default:
+				return nil, problem("busy", "同时计算的请求过多，请稍后再试")
+			}
+		},
+	}
+}
+
 func (s *Service) start(port int) *paipan.InputError {
 	if s.server != nil && port == s.config.Port {
 		return nil
@@ -175,8 +219,7 @@ func (s *Service) start(port int) *paipan.InputError {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	server := &http.Server{
-		Addr: address, Handler: &handler{version: s.version, port: number, access: s.access,
-			success: s.success, now: time.Now, slots: s.slots},
+		Addr: address, Handler: NewHandler(s.options(number)),
 		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 45 * time.Second,
 		IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
 		ErrorLog:    log.New(io.Discard, "", 0),
