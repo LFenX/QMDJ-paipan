@@ -24,6 +24,13 @@ var (
 const title = "奇门遁甲排盘"
 
 func main() {
+	// 转发地址也包含正式域名，只在二进制里搜索域名无法证明账号服务配置正确。
+	if len(os.Args) == 2 && os.Args[1] == "--verify-release" {
+		if accountURL != "https://qmdj-auth.lfen.ink" {
+			os.Exit(1)
+		}
+		return
+	}
 	// WebView2 的默认诊断输出可能带有本机路径。
 	log.SetOutput(io.Discard)
 	if err := webwindow.SingleInstance(run); err != nil {
