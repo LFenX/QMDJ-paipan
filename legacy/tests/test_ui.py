@@ -73,7 +73,7 @@ class WidgetTests(unittest.TestCase):
             for row in (before, after):
                 with self.subTest(solar=row["solar"]):
                     with self.clock(row["solar"]):
-                        self.window.current_time_lunar_button.click()
+                        self.window.time_buttons.currentWidget().click()
                     values = [entry.input_text.text() for entry in fields]
                     self.assertEqual([entry.combo_box.currentText() for entry in fields], values)
                     header = row["header"].strip().split("\t")
@@ -88,13 +88,13 @@ class WidgetTests(unittest.TestCase):
         row = next(r for r in rows("solar.jsonl") if r["solar"] == [2024, 2, 4, 2, 58])
         with self.clock(row["solar"]):
             solar = inputs(self.window, 0)
-            self.window.current_time_button.click()
+            self.window.time_buttons.currentWidget().click()
             self.window.update_time()
             self.assertTrue(self.window.time_label.text().endswith("2024-02-04 02:58:00"))
             self.assertEqual([f.input_text.text() for f in solar], list(map(str, row["solar"])))
             self.check_display(row["board"], row["header"], info(row))
             lunar = inputs(self.window, 2)
-            self.window.current_time_lunar_button_nongli.click()
+            self.window.time_buttons.currentWidget().click()
             self.assertEqual([f.input_text.text() for f in lunar], ["2023", "十二", "廿五", "2", "58"])
             self.check_display(row["board"], row["header"], info(row))
 
@@ -103,7 +103,7 @@ class WidgetTests(unittest.TestCase):
         for row in rows("leap_months.jsonl"):
             with self.subTest(lunar=row["lunar"]):
                 with self.clock(row["solar"]):
-                    self.window.current_time_lunar_button_nongli.click()
+                    self.window.time_buttons.currentWidget().click()
                 values = [entry.input_text.text() for entry in fields]
                 self.assertEqual([entry.combo_box.currentText() for entry in fields], values)
                 self.assertTrue(values[1].startswith("闰"))
@@ -161,6 +161,17 @@ class WidgetTests(unittest.TestCase):
         self.assertEqual(day.combo_box.count(), 30)
         year.input_text.setText("1900")
         self.assertEqual(month.combo_box.findText("1"), -1)
+
+    def test_unexpected_error_allows_retry(self):
+        fill(self.window, 0, (2024, 2, 29, 16, 19))
+        with (patch.object(self.window.stacked_widget, "chart", side_effect=RuntimeError),
+              patch("widgets.message") as warning):
+            self.window.show_info_button.click()
+        self.assertIn("操作未完成", warning.call_args.args[0])
+        self.assertFalse(self.window.lunar_output1.text())
+        self.window.show_info_button.click()
+        self.assertTrue(self.window.lunar_output1.text())
+        self.assertEqual(self.warnings, [])
 
     def test_rejected_input_keeps_the_previous_chart(self):
         for mode, valid, invalid in (
