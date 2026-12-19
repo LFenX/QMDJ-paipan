@@ -1,0 +1,93 @@
+/* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
+
+import { hashPassword, randomToken, sha256Hex, verifyPassword } from './crypto.ts'
+import { limit } from './otp.ts'
+import type { Input, User } from './types.ts'
+import { RequestError } from './types.ts'
+
+const DAY = 24 * 60 * 60 * 1000
+const REMEMBER_TTL = 90 * DAY
+const SESSION_TTL = 7 * DAY
+
+function signedOut() {
+  return new RequestError(401, 'unauthorized', '登录状态已失效，请重新登录')
+}
+
+export function password(value: unknown): string {
+  if (typeof value !== 'string' || Array.from(value).length < 8 || Array.from(value).length > 128) {
+    throw new RequestError(400, 'weak_password', '密码长度需在 8 到 128 个字符之间')
+  }
+  return value
+}
+
+export async function checkPassword(db: D1Database, user: User, value: unknown, now: number) {
+  await limit(db, 'pwd:email:' + user.email, 10, 15, now)
+  if (!user.password_hash || !user.password_salt || typeof value !== 'string' ||
+      !(await verifyPassword(value, user.password_salt, user.password_hash))) {
+    throw new RequestError(400, 'invalid_credentials', '邮箱或密码不正确，也可以使用验证码登录')
+  }
+}
+
+function profile(user: User, remember: boolean) {
+  return { email: user.email, has_password: !!user.password_hash, remember }
+}
+
+export async function issue(db: D1Database, user: User, remember: boolean, now: number) {
+  const token = randomToken()
+  const hash = await sha256Hex(token)
+  const expires = now + (remember ? REMEMBER_TTL : SESSION_TTL)
+  // 校验密码后可能刚发生重设，不能凭旧凭据再创建会话。
+  const result = await db.prepare(
+    `INSERT INTO sessions (token_hash, user_id, remember, last_seen, expires_at)
+     SELECT ?, id, ?, ?, ? FROM users WHERE id = ? AND password_hash IS ?`,
+  ).bind(hash, Number(remember), now, expires, user.id, user.password_hash).run()
+  if (!result.meta.changes) throw new RequestError(400, 'invalid_credentials', '账号状态已变更，请重新登录')
+  return { token, ...profile(user, remember) }
+}
+
+export async function resetPassword(db: D1Database, user: User, next: string, now: number) {
+  const { hash, salt } = await hashPassword(next)
+  // 改密与撤销旧会话必须同时提交，否则旧会话仍可在密码重设后使用。
+  await db.batch([
+    db.prepare('UPDATE users SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?')
+      .bind(hash, salt, now, user.id),
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
+  ])
+  return { ok: true }
+}
+
+export async function sessionRequest(
+  request: Request, db: D1Database, path: string, input: Input, ip: string, now: number,
+) {
+  const match = /^Bearer (\S+)$/i.exec(request.headers.get('Authorization') ?? '')
+  if (!match) throw signedOut()
+  const tokenHash = await sha256Hex(match[1])
+  if (path === 'logout') {
+    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run()
+    return { ok: true }
+  }
+  const session = await db.prepare(
+    `UPDATE sessions SET last_seen = MAX(last_seen, ?),
+       expires_at = MAX(expires_at, ? + CASE WHEN remember = 1 THEN ? ELSE ? END)
+     WHERE token_hash = ? AND expires_at > ? RETURNING user_id, remember`,
+  ).bind(now, now, REMEMBER_TTL, SESSION_TTL, tokenHash, now).first<{ user_id: string; remember: number }>()
+  if (!session) throw signedOut()
+  const user = await db.prepare('SELECT * FROM users WHERE id = ?').bind(session.user_id).first<User>()
+  if (!user) throw signedOut()
+  if (path === 'me') return profile(user, !!session.remember)
+
+  const next = password(input.new_password)
+  await limit(db, 'pwd:ip:' + ip, 60, 15, now)
+  if (user.password_hash) {
+    if (!input.current_password) throw new RequestError(400, 'current_password_required', '请填写当前密码')
+    await checkPassword(db, user, input.current_password, now)
+  }
+  const { hash, salt } = await hashPassword(next)
+  const result = await db.prepare(
+    `UPDATE users SET password_hash = ?, password_salt = ?, updated_at = ?
+     WHERE id = ? AND password_hash IS ?
+       AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = users.id AND expires_at > ?)`,
+  ).bind(hash, salt, now, user.id, user.password_hash, tokenHash, now).run()
+  if (!result.meta.changes) throw signedOut()
+  return { ...profile(user, !!session.remember), has_password: true }
+}
