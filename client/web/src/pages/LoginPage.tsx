@@ -6,7 +6,7 @@ import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
 import type { Account, AppInfo, CodePurpose } from '../api/types'
 import { STRINGS } from '../strings'
-import { mapAccountErrorTarget } from './authErrors'
+import { resolveAccountErrorTarget } from './authErrors'
 import type { AccountErrorTarget } from './authErrors'
 
 type AuthView = 'login' | 'register' | 'reset'
@@ -66,6 +66,8 @@ export function LoginPage({ api, appInfo, account, onSignedIn }: LoginPageProps)
 
   const serviceUnconfigured =
     (appInfo !== null && !appInfo.account_service_configured) || runtimeUnconfigured !== null
+  const needsCode = view !== 'login' || method === 'otp'
+  const needsPassword = view === 'register' || view === 'reset' || method === 'password'
 
   const clearErrors = () => {
     setFieldErrors({})
@@ -121,7 +123,12 @@ export function LoginPage({ api, appInfo, account, onSignedIn }: LoginPageProps)
       return
     }
 
-    const target = mapAccountErrorTarget(err.code)
+    const target = resolveAccountErrorTarget(err.code, {
+      email: true,
+      code: needsCode,
+      password: needsPassword,
+      current_password: false,
+    })
     setFieldErrors({ [target]: err.message })
   }
 
@@ -169,7 +176,6 @@ export function LoginPage({ api, appInfo, account, onSignedIn }: LoginPageProps)
       nextErrors.email = STRINGS.authErrEmailRequired
     }
 
-    const needsCode = view !== 'login' || method === 'otp'
     if (needsCode && !/^\d{6}$/.test(trimmedCode)) {
       nextErrors.code = STRINGS.authErrCodeInvalid
     }
@@ -236,8 +242,6 @@ export function LoginPage({ api, appInfo, account, onSignedIn }: LoginPageProps)
     }
   }
 
-  const needsCode = view !== 'login' || method === 'otp'
-  const needsPassword = view === 'register' || view === 'reset' || method === 'password'
   const sendDisabled =
     serviceUnconfigured || sending || submitting || otpCooldown > 0 || rateLimitCooldown > 0 || !email.trim()
   const submitDisabled = serviceUnconfigured || submitting || sending || rateLimitCooldown > 0

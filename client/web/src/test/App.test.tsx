@@ -76,11 +76,13 @@ describe('App shell & auth integration', () => {
 
     await user.click(screen.getByRole('button', { name: STRINGS.themeToDark }))
     expect(document.documentElement.dataset.theme).toBe('dark')
-    expect(localStorage.getItem('qmdj-theme')).toBe('dark')
+    expect(document.cookie).toContain('qmdj-theme=dark')
+    expect(localStorage.length).toBe(0)
 
     await user.click(screen.getByRole('button', { name: STRINGS.themeToLight }))
     expect(document.documentElement.dataset.theme).toBe('light')
-    expect(localStorage.getItem('qmdj-theme')).toBe('light')
+    expect(document.cookie).toContain('qmdj-theme=light')
+    expect(localStorage.length).toBe(0)
   })
 
   it('signs in from LoginPage and shows remember-mismatch notice when local persistence fails', async () => {

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiClient } from '../api/client'
 import type { Account, AppInfo } from '../api/types'
 import { STRINGS } from '../strings'
-import { isRetryableAccountError, mapAccountErrorTarget } from './authErrors'
+import { isRetryableAccountError, mapAccountErrorTarget, resolveAccountErrorTarget } from './authErrors'
 import { LoginPage } from './LoginPage'
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -44,6 +44,22 @@ describe('authErrors mapping', () => {
     expect(isRetryableAccountError('mail_failed')).toBe(true)
     expect(isRetryableAccountError('network_error')).toBe(true)
     expect(isRetryableAccountError('storage_error')).toBe(true)
+    expect(
+      resolveAccountErrorTarget('invalid_credentials', {
+        email: true,
+        code: true,
+        password: false,
+        current_password: false,
+      }),
+    ).toBe('form')
+    expect(
+      resolveAccountErrorTarget('invalid_code', {
+        email: true,
+        code: false,
+        password: true,
+        current_password: false,
+      }),
+    ).toBe('form')
   })
 })
 
@@ -387,5 +403,30 @@ describe('LoginPage flows and error coverage', () => {
       expect.objectContaining({ signed_in: true, email: 'newuser@example.com' }),
       false,
     )
+  })
+
+  it('surfaces invalid_credentials in the form error area when logging in with OTP code (password input hidden)', async () => {
+    const user = userEvent.setup()
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      jsonResponse({ error: { code: 'invalid_credentials', message: '账号状态已变更，请重新登录' } }, 400),
+    )
+
+    const api = new ApiClient({ token: 'tok', fetcher })
+    render(
+      <LoginPage
+        api={api}
+        appInfo={CONFIGURED_APP}
+        account={{ ...SIGNED_OUT_ACCOUNT, last_email: 'demo@example.com' }}
+        onSignedIn={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByLabelText(STRINGS.authPasswordLabel)).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText(STRINGS.authCodeLabel), '123456')
+    await user.click(screen.getByRole('button', { name: STRINGS.authSubmitLogin }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('账号状态已变更，请重新登录')
+    })
   })
 })
