@@ -1,7 +1,7 @@
 /* 安卓 8 的 WebView 尚未支持容器单位、动态视口、混色和 flex 间距。 */
 @supports not (background: color-mix(in srgb, white, black)) {
   .qm-topbar, .qm-account-pill { background: var(--card); }
-  .qm-palace { border-style: dashed; border-color: var(--line-2); }
+  .qm-palace { border: 0 dashed var(--line-2); }
   .qm-overlay { background: rgba(0, 0, 0, .32); }
 }
 

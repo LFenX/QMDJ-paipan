@@ -1,5 +1,34 @@
 // 旧 WebView 缺少 globalThis，而且 fetch 发出的同源 POST 可能不带 Origin。
 if (typeof globalThis === 'undefined') window.globalThis = window
+// 旧 WebView 需要这些内建方法才能载入共享头像清单。
+if (!Object.hasOwn) {
+  Object.hasOwn = function (object, key) { return Object.prototype.hasOwnProperty.call(object, key) }
+}
+if (!Object.fromEntries) {
+  Object.fromEntries = function (entries) {
+    var result = {}
+    for (var entry of entries) {
+      Object.defineProperty(result, entry[0], {
+        value: entry[1], enumerable: true, writable: true, configurable: true,
+      })
+    }
+    return result
+  }
+}
+if (!Array.prototype.flatMap) {
+  Object.defineProperty(Array.prototype, 'flatMap', {
+    configurable: true,
+    writable: true,
+    value: function (fn, receiver) {
+      return this.reduce(function (rows, value, i, source) {
+        var next = fn.call(receiver, value, i, source)
+        if (Array.isArray(next)) next.forEach(function (part) { rows.push(part) })
+        else rows.push(next)
+        return rows
+      }, [])
+    },
+  })
+}
 ;(function () {
   if (!CSS.supports('width', '1cqw')) {
     // 保持和电脑版 --edge、--col 相同的宽高关系。

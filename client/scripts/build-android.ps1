@@ -41,9 +41,9 @@ Push-Location -LiteralPath $root
 try {
     # 安卓构建的浏览器目标不同，隔离编译输出，避免覆盖桌面版的 dist。
     New-Item -Path $staging -ItemType Directory -Force | Out-Null
-    Get-ChildItem -LiteralPath $web -Force |
-        Where-Object { $_.Name -notin @('node_modules', 'dist', 'build', '.git') } |
-        Copy-Item -Destination $staging -Recurse -Force
+    foreach ($item in @('src', 'public', 'dev', 'index.html', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'vite.config.ts')) {
+        Copy-Item -LiteralPath (Join-Path $web $item) -Destination $staging -Recurse -Force
+    }
     Set-Location -LiteralPath $staging
     $install = @('install', '--frozen-lockfile')
     $assemble = @('--no-daemon', ':app:assembleDebug', "-PqmdjVersion=$Version")

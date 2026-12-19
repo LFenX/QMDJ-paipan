@@ -156,7 +156,7 @@ internal class Browser(private val owner: MainActivity, private val start: Strin
                 if(dialog){
                     var close = dialog.querySelector('[aria-label*=关闭]');
                     if(close) close.click();
-                    else document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+                    else window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
                     return true;
                 }
                 var expanded = document.querySelector('button[aria-expanded=true]');

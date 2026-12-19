@@ -4,6 +4,7 @@ package ink.lfen.qmdj
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +36,7 @@ internal class Engine(
     private val changes = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = changed()
         override fun onLost(network: Network) = changed()
+        override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = changed()
         private fun changed() {
             if (!stopped) runCatching { send(JSONObject().put("op", "network")) }
         }

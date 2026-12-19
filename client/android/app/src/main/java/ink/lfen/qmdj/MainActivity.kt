@@ -1,7 +1,9 @@
 package ink.lfen.qmdj
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -9,9 +11,11 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.CookieManager
+import android.webkit.WebView
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -21,12 +25,14 @@ import android.window.OnBackInvokedDispatcher
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
     private val handler = Handler(Looper.getMainLooper())
+    private var notice: AlertDialog? = null
     private var engine: Engine? = null
     private var browser: Browser? = null
     private var retried = false
     private var dark = false
     private val timeout = Runnable { failed() }
 
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         root = FrameLayout(this)
@@ -73,6 +79,18 @@ class MainActivity : Activity() {
     internal fun loaded() {
         handler.removeCallbacks(timeout)
         if (root.childCount > 1) root.removeViewAt(1)
+        reportFullyDrawn()
+        val major = WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull() ?: return
+        val prefs = getSharedPreferences("webview", MODE_PRIVATE)
+        if (major < 111 && !prefs.getBoolean("dismissed", false) && notice == null && !isFinishing) {
+            notice = AlertDialog.Builder(this)
+                .setMessage("请更新系统的 WebView，显示效果会更好")
+                .setPositiveButton("知道了", null)
+                .setOnDismissListener {
+                    notice = null
+                    prefs.edit().putBoolean("dismissed", true).apply()
+                }.show()
+        }
     }
 
     internal fun failed() {
@@ -98,7 +116,10 @@ class MainActivity : Activity() {
                 setPadding(32, 32, 32, 32)
             })
             if (retry) addView(Button(context).apply {
+                layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
                 setText("重试")
+                backgroundTintList = ColorStateList.valueOf(Color.rgb(180, 79, 48))
+                setTextColor(Color.WHITE)
                 setOnClickListener { retried = false; launch() }
             })
         }
@@ -109,7 +130,7 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     internal fun theme(isDark: Boolean) {
         dark = isDark
-        val color = if (dark) Color.rgb(38,38,36) else Color.rgb(250,249,245)
+        val color = if (dark) Color.rgb(38, 38, 36) else Color.rgb(250, 249, 245)
         root.setBackgroundColor(color)
         browser?.view?.setBackgroundColor(color)
         window.statusBarColor = color
@@ -157,6 +178,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        notice?.dismiss()
         release()
         super.onDestroy()
     }
