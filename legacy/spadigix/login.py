@@ -1,4 +1,4 @@
-from PyQt6.QtGui import QBrush, QFont, QPalette, QPixmap
+from PyQt6.QtGui import QBrush, QFont, QPalette
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QDialog, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
     QPushButton, QSizePolicy, QSpacerItem, QVBoxLayout,
@@ -7,7 +7,7 @@ from PyQt6.QtWidgets import (
 import styles
 from builtin_auth import Access
 from legacy_settings import ACCOUNT, SAVED, Settings, SettingsError
-from widgets import CENTER, IMAGES, TITLE, decorate_field, icon, icon_button, message, on_click
+from widgets import CENTER, TITLE, decorate_field, icon, icon_button, message, on_click, picture
 
 
 def label(text, style, size=0, bold=False):
@@ -64,7 +64,7 @@ class LoginDialog(QDialog):
 
     def _build_form(self):
         # 原版在设定最终窗口尺寸之前缩放背景，沿用该顺序以保持图案位置。
-        background = QPixmap(str(IMAGES / "BJJ.png")).scaled(self.size())
+        background = picture("BJJ.png").scaled(self.size())
         palette = QPalette()
         palette.setBrush(QPalette.ColorRole.Window, QBrush(background))
         self.setPalette(palette)

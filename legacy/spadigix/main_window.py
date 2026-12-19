@@ -83,7 +83,10 @@ class TimeInfoApp(QMainWindow):
                                     styles.toolbar("rgb(255,255,230)", hover="gray"))
         row.addWidget(self.show_info_button)
         row.addWidget(self.clear_button)
-        row.addWidget(_button("退出登录", 80, self.logout))
+        if LoginDialog is None:
+            row.addWidget(_button("退出程序", 80, self.close))
+        else:
+            row.addWidget(_button("退出登录", 80, self.logout))
         home = icon_button("YHTB.jpg", 33)
         home.setStyleSheet("")
         on_click(home, lambda: self._show_warning("个人主页功能还未开发，敬请期待!"))
