@@ -4,6 +4,7 @@ package webwindow
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -98,7 +99,7 @@ func runEdge(target, profile, path string, focus func()) error {
 	}
 	// 独立配置目录防止启动请求被用户正在使用的 Edge 进程接管。
 	cmd := exec.Command(program, "--user-data-dir="+profile, "--no-first-run", "--no-default-browser-check",
-		"--disable-background-mode", "--disable-sync", "--window-size=1100,720", "--app="+target)
+		"--disable-background-mode", "--disable-sync", fmt.Sprintf("--window-size=%d,%d", width, height), "--app="+target)
 	if cmd.Start() != nil {
 		return errors.New("无法启动 Microsoft Edge 应用窗口")
 	}
@@ -119,7 +120,10 @@ func runEdge(target, profile, path string, focus func()) error {
 		return errors.New("无法识别 Edge 窗口")
 	}
 	setProp.Call(handle, uintptr(unsafe.Pointer(edgeMark)), 1)
-	readBounds(path).restore(handle)
+	if !readBounds(path).restore(handle) {
+		// Edge 可能沿用浏览器自己记住的位置。首次打开时以客户端工作区为准。
+		adjustWindow(handle, true)
+	}
 	// 浏览器关闭应用窗口后可能仍驻留，接口的生存期应跟随窗口。
 	var last bounds
 	var active bool
@@ -134,10 +138,12 @@ func runEdge(target, profile, path string, focus func()) error {
 			focus()
 		}
 		active = foreground == handle
+		// Edge 在独立进程中处理拖动，主程序收不到它的 WM_SIZING。
+		adjustWindow(handle, false)
 		if b := snapshot(handle); b.valid() {
 			last = b
 		}
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 	}
 	last.save(path)
 	return nil

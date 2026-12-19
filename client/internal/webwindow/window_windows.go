@@ -21,6 +21,8 @@ const (
 	wmActivate      = 0x0006
 	wmSetFocus      = 0x0007
 	wmGetMinMaxInfo = 0x0024
+	wmSizing        = 0x0214
+	wmAdjustSize    = 0x8000
 	wmDPIChanged    = 0x02e0
 	wmClose         = 0x0010
 	wmDestroy       = 0x0002
@@ -177,6 +179,7 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 		}
 	}()
 	ready := false
+	adjusting := false
 	proc := windows.NewCallback(func(handle, msg, wParam, lParam uintptr) uintptr {
 		switch msg {
 		case wmActivate:
@@ -210,7 +213,18 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 				postQuitMessage.Call(0)
 				return 0
 			}
+		case wmAdjustSize:
+			if dialog == nil && !adjusting {
+				adjusting = true
+				adjustWindow(handle, false)
+				adjusting = false
+			}
+			return 0
 		case wmSize:
+			// 等系统完成贴边分屏或还原后再检查，避免把分屏误判为普通窗口。
+			if dialog == nil && wParam == 0 && !adjusting {
+				postWindowMessage(handle, wmAdjustSize)
+			}
 			if ready {
 				if wParam == 1 {
 					_ = view.Hide()
@@ -229,17 +243,23 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 				view.Focus()
 			}
 		case wmGetMinMaxInfo:
-			if dialog != nil {
+			if dialog != nil || !normalWindow(handle) {
 				break
 			}
 			limits := *(**minMaxInfo)(unsafe.Pointer(&lParam))
-			size := frame(minWidth, minHeight, dpiFor(handle))
+			size := windowGeometry(handle).fit(point{})
 			limits.MinTrackSize = point{min(size.X, limits.MaxTrackSize.X), min(size.Y, limits.MaxTrackSize.Y)}
 			return 0
+		case wmSizing:
+			if dialog != nil || !normalWindow(handle) {
+				break
+			}
+			proposed := *(**rect)(unsafe.Pointer(&lParam))
+			*proposed = windowGeometry(handle).resize(*proposed, wParam)
+			return 1
 		case wmDPIChanged:
 			suggested := *(**rect)(unsafe.Pointer(&lParam))
-			setWindowPos.Call(handle, 0, uintptr(suggested.Left), uintptr(suggested.Top),
-				uintptr(suggested.Right-suggested.Left), uintptr(suggested.Bottom-suggested.Top), 0x0014)
+			position(handle, *suggested)
 			return 0
 		case wmClose:
 			if !ready || (dialog != nil && dialog.Busy()) {
