@@ -1,0 +1,972 @@
+/* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
+
+/*
+ * Activation gate, Settings license card, and Owner Admin console styles (ui-007).
+ * Adapts lgmon's calm warm-paper/warm-charcoal aesthetic across wide desktop,
+ * 560-800px standard windows (zero horizontal scroll), and 320-559px phones.
+ */
+
+/* ---------- Wide Shell Override for Admin Page ---------- */
+.qm-shell.is-wide {
+  width: 100%;
+  max-width: 100vw;
+  box-shadow: none;
+}
+
+/* ---------- Activation Page ---------- */
+.qm-activate-page {
+  max-width: 520px;
+  padding-top: 32px;
+  padding-bottom: 40px;
+}
+
+.qm-activate-card {
+  padding: 26px 24px 22px;
+  display: grid;
+  gap: 16px;
+}
+
+.qm-activate-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.qm-activate-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--pending-soft);
+  color: var(--pending-ink);
+}
+
+.qm-activate-icon.is-down {
+  background: var(--down-soft);
+  color: var(--down-ink);
+}
+
+.qm-activate-title {
+  font-size: 24px;
+}
+
+.qm-activate-reason {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.qm-activate-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.qm-activate-form {
+  display: grid;
+  gap: 14px;
+}
+
+.qm-license-key-input {
+  height: 44px;
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.qm-license-key-input.is-invalid {
+  border-color: var(--down);
+}
+
+.qm-license-key-input.is-invalid:focus {
+  box-shadow: 0 0 0 3px var(--down-soft);
+}
+
+.qm-activate-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qm-activate-submit {
+  flex: 1 1 180px;
+  height: 42px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.qm-activate-foot {
+  display: grid;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.qm-activate-foot p {
+  margin: 0;
+}
+
+/* ---------- Settings License Card ---------- */
+.qm-license-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qm-license-replace-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.qm-license-privacy-note {
+  margin: 2px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+/* ---------- Owner Admin Page ---------- */
+.qm-admin-page {
+  max-width: 1280px;
+  padding-top: 22px;
+  padding-bottom: 40px;
+  display: grid;
+  gap: 16px;
+}
+
+.qm-admin-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-head-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+}
+
+.qm-admin-tabs button {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 13.5px / 1 var(--sans);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.qm-admin-tabs button:hover:not([aria-selected='true']) {
+  color: var(--text);
+}
+
+.qm-admin-tabs button[aria-selected='true'] {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow);
+}
+
+:root[data-theme='dark'] .qm-admin-tabs button[aria-selected='true'] {
+  background: var(--raised);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 7%),
+    0 0 0 1px color-mix(in srgb, var(--line-2) 60%, transparent);
+}
+
+.qm-admin-section-stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.qm-admin-card {
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ---------- Create Key Form & Pills ---------- */
+.qm-admin-create-form {
+  display: grid;
+  gap: 14px;
+}
+
+.qm-admin-create-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.qm-admin-create-submit {
+  flex: none;
+  height: 36px;
+  padding: 0 20px;
+}
+
+.qm-admin-option-groups {
+  display: grid;
+  gap: 12px;
+}
+
+.qm-admin-option-group {
+  display: grid;
+  gap: 6px;
+}
+
+.qm-admin-option-label {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.qm-admin-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.qm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text-2);
+  font: 500 12.5px / 1 var(--sans);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.qm-pill:hover:not(:disabled):not(.is-active) {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.qm-pill.is-active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.qm-pill small {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-pill.is-active small {
+  color: var(--accent-ink);
+}
+
+.qm-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------- One-time Newly Created Key Banner ---------- */
+.qm-admin-fresh {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--up) 42%, var(--line));
+  background: var(--up-soft);
+}
+
+.qm-admin-fresh-copy {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.qm-admin-fresh-copy strong {
+  color: var(--up-ink);
+}
+
+.qm-admin-fresh-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-fresh-code {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font: 600 14px / 1.3 var(--mono);
+  letter-spacing: 0.04em;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.qm-admin-fresh-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Keys Toolbar & Responsive List ---------- */
+.qm-admin-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-search {
+  position: relative;
+  flex: 1 1 220px;
+  max-width: 320px;
+  min-width: 180px;
+}
+
+.qm-admin-search-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.qm-admin-search .qm-input {
+  height: 34px;
+  padding-left: 32px;
+}
+
+.qm-admin-keys {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-admin-key-item {
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.qm-admin-key-item[data-state='revoked'],
+.qm-admin-key-item[data-state='expired'] {
+  opacity: 0.82;
+}
+
+.qm-admin-key-main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.qm-admin-key-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.qm-admin-key-label {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.qm-admin-key-tail {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font: 600 12px / 1.3 var(--mono);
+  white-space: nowrap;
+}
+
+.qm-admin-key-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.qm-admin-key-user {
+  color: var(--text-2);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.qm-admin-key-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.qm-btn-danger-solid {
+  background: var(--down);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.qm-btn-danger-solid:hover:not(:disabled) {
+  background: var(--down-ink);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.qm-admin-extend-box {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.qm-admin-extend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-extend-input {
+  width: 82px;
+  height: 30px;
+  padding: 0 8px;
+  font-family: var(--mono);
+  text-align: right;
+}
+
+.qm-admin-devices {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 10px 0 0 12px;
+  list-style: none;
+  border-top: 1px solid var(--line);
+  border-left: 2px solid var(--line-2);
+}
+
+.qm-admin-device-empty {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.qm-admin-device-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.qm-admin-device-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.qm-admin-device-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-device-title strong {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.qm-admin-device-info small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.qm-admin-device-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* On wide windows, place key metadata and actions cleanly side by side. */
+@media (min-width: 960px) {
+  .qm-admin-key-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .qm-admin-key-actions {
+    justify-content: flex-end;
+  }
+
+  .qm-admin-extend-box,
+  .qm-admin-devices {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Usage Analytics KPIs, Accessible Chart & Sortable User List ---------- */
+.qm-admin-usage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-usage-period {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.qm-kpi-card {
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+}
+
+.qm-kpi-card span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.qm-kpi-card strong {
+  font-family: var(--serif);
+  font-size: clamp(18px, 2.2vw, 22px);
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.qm-chart {
+  display: grid;
+  gap: 8px;
+}
+
+.qm-chart-empty {
+  padding: 20px 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.qm-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qm-chart-detail {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-chart-scale {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-chart-plot {
+  position: relative;
+  height: 164px;
+  padding: 10px 4px 0;
+  border-bottom: 1px solid var(--line-2);
+  display: flex;
+  align-items: stretch;
+}
+
+.qm-chart-grid {
+  position: absolute;
+  inset: 10px 0 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.qm-chart-grid span {
+  border-top: 1px dashed var(--line);
+}
+
+.qm-chart-bars {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.qm-chart-bars.is-dense {
+  gap: 1px;
+}
+
+.qm-chart-bar-btn {
+  flex: 1 1 0;
+  min-width: 2px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 4px 4px 0 0;
+}
+
+.qm-chart-bar-btn:hover {
+  background: var(--fill);
+}
+
+.qm-chart-bar-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.qm-chart-bar-fill {
+  width: 100%;
+  max-width: 28px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--accent) 68%, var(--card));
+  transition: background-color 0.12s ease;
+}
+
+.qm-chart-bar-fill.is-zero {
+  background: var(--line);
+  border-radius: 2px;
+}
+
+.qm-chart-bar-btn.is-selected .qm-chart-bar-fill:not(.is-zero),
+.qm-chart-bar-btn:hover .qm-chart-bar-fill:not(.is-zero) {
+  background: var(--accent);
+}
+
+.qm-chart-ticks {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-admin-users-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-sort-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.qm-admin-users-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.qm-admin-users-head {
+  display: none;
+}
+
+.qm-admin-users {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qm-admin-user-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+
+.qm-admin-user-row.is-owner {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+
+.qm-admin-user-id {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.qm-admin-user-id strong {
+  font-size: 14px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.qm-admin-user-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.qm-admin-user-metric {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-admin-user-metric::before {
+  content: attr(data-label);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.qm-admin-user-metric span {
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* Switch user list into clean tabular columns on wide screens (>= 920px). */
+@media (min-width: 920px) {
+  .qm-admin-users-head {
+    display: grid;
+    grid-template-columns: minmax(210px, 2fr) repeat(6, minmax(72px, 1fr)) minmax(126px, 1.2fr);
+    gap: 10px;
+    padding: 0 14px 6px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .qm-admin-users {
+    gap: 6px;
+  }
+
+  .qm-admin-user-row {
+    grid-template-columns: minmax(210px, 2fr) repeat(6, minmax(72px, 1fr)) minmax(126px, 1.2fr);
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+  }
+
+  .qm-admin-user-id {
+    grid-column: auto;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .qm-admin-user-metric::before {
+    display: none;
+  }
+}
+
+/* ---------- Mobile Portrait (320px–559px) ---------- */
+@media (max-width: 559px) {
+  .qm-activate-page {
+    padding-top: 16px;
+    padding-bottom: calc(28px + var(--safe-bottom));
+  }
+
+  .qm-activate-card {
+    padding: 20px 16px 18px;
+  }
+
+  .qm-activate-title {
+    font-size: 21px;
+  }
+
+  .qm-license-key-input {
+    height: 44px;
+    font-size: 14px;
+    letter-spacing: 0.02em;
+  }
+
+  .qm-activate-actions .qm-btn {
+    width: 100%;
+    height: 44px;
+  }
+
+  .qm-admin-page {
+    padding-top: 12px;
+    padding-bottom: calc(28px + var(--safe-bottom));
+    gap: 12px;
+  }
+
+  .qm-admin-head-controls {
+    width: 100%;
+  }
+
+  .qm-admin-tabs {
+    flex: 1 1 auto;
+  }
+
+  .qm-admin-tabs button {
+    flex: 1;
+    height: 40px;
+    padding: 0 10px;
+  }
+
+  .qm-admin-head-controls > .qm-btn {
+    height: 40px;
+  }
+
+  .qm-admin-card {
+    padding: 14px;
+  }
+
+  .qm-admin-label-field .qm-input {
+    height: 42px;
+    font-size: 16px;
+  }
+
+  .qm-admin-create-submit {
+    width: 100%;
+    height: 42px;
+  }
+
+  .qm-pill {
+    min-height: 40px;
+    padding: 0 12px;
+  }
+
+  .qm-admin-search {
+    max-width: none;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .qm-admin-search .qm-input {
+    height: 42px;
+    font-size: 16px;
+  }
+
+  .qm-admin-key-actions .qm-btn,
+  .qm-admin-device-acts .qm-btn,
+  .qm-admin-fresh-acts .qm-btn,
+  .qm-admin-extend-row .qm-btn {
+    min-height: 40px;
+    padding: 0 14px;
+  }
+
+  .qm-admin-extend-input {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .qm-admin-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qm-kpi-card strong {
+    font-size: 19px;
+  }
+
+  .qm-license-row-right .qm-btn {
+    min-height: 40px;
+    padding: 0 14px;
+  }
+}

@@ -4,10 +4,16 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
-import type { Account, AppInfo } from '../api/types'
+import type { Account, AppInfo, License } from '../api/types'
 import { Avatar, AvatarPicker } from '../components/Avatar'
 import { Glyph } from '../components/Glyph'
 import { UpdateSettings, type Updates } from '../components/Update'
+import {
+  formatBeijingDateTime,
+  formatDuration,
+  formatLicenseKey,
+  formatRemainingDays,
+} from '../licenseFormat'
 import { STRINGS } from '../strings'
 import type { Theme } from '../theme'
 import { resolveAccountErrorTarget } from './authErrors'
@@ -24,10 +30,32 @@ export interface SettingsPageProps {
   api: ApiClient
   appInfo: AppInfo | null
   account: Account
+  license?: License | null
   theme: Theme
   onSelectTheme: (theme: Theme) => void
   onAccountUpdated: (account: Account) => void
+  onLicenseUpdated?: (license: License) => void
   onLoggedOut: (account: Account) => void
+}
+
+function licenseStateBadge(license: License): { text: string; className: string } {
+  if (license.owner) {
+    return { text: STRINGS.settingsLicenseOwnerTag, className: 'qm-tag is-accent' }
+  }
+  switch (license.state) {
+    case 'active':
+      return { text: STRINGS.settingsLicenseStateActive, className: 'qm-tag is-up' }
+    case 'off':
+      return { text: STRINGS.settingsLicenseStateOff, className: 'qm-tag is-up' }
+    case 'expired':
+      return { text: STRINGS.settingsLicenseStateExpired, className: 'qm-tag is-down' }
+    case 'revoked':
+      return { text: STRINGS.settingsLicenseStateRevoked, className: 'qm-tag is-down' }
+    case 'stale':
+      return { text: STRINGS.settingsLicenseStateStale, className: 'qm-tag is-warn' }
+    default:
+      return { text: STRINGS.settingsLicenseStateMissing, className: 'qm-tag is-warn' }
+  }
 }
 
 export function SettingsPage({
@@ -35,9 +63,11 @@ export function SettingsPage({
   api,
   appInfo,
   account,
+  license,
   theme,
   onSelectTheme,
   onAccountUpdated,
+  onLicenseUpdated,
   onLoggedOut,
 }: SettingsPageProps) {
   const [pwdOpen, setPwdOpen] = useState(false)
@@ -52,6 +82,58 @@ export function SettingsPage({
   const [loggingOut, setLoggingOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const [pickingAvatar, setPickingAvatar] = useState(false)
+
+  const [keyFormOpen, setKeyFormOpen] = useState(false)
+  const [newKeyInput, setNewKeyInput] = useState('')
+  const [activatingKey, setActivatingKey] = useState(false)
+  const [keyError, setKeyError] = useState('')
+  const [keySuccess, setKeySuccess] = useState('')
+  const [keyCooldown, setKeyCooldown] = useState(0)
+
+  const keyCounting = keyCooldown > 0
+  useEffect(() => {
+    if (!keyCounting) return
+    const timer = window.setInterval(() => {
+      setKeyCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [keyCounting])
+
+  const handleActivateNewKey = async (event: FormEvent) => {
+    event.preventDefault()
+    if (activatingKey || keyCooldown > 0) return
+
+    const formatted = formatLicenseKey(newKeyInput)
+    setNewKeyInput(formatted)
+    if (!formatted) {
+      setKeyError(STRINGS.licenseKeyIncomplete)
+      return
+    }
+
+    setActivatingKey(true)
+    setKeyError('')
+    setKeySuccess('')
+    try {
+      const next = await api.activateLicense(formatted)
+      onLicenseUpdated?.(next)
+      setNewKeyInput('')
+      setKeyFormOpen(false)
+      setKeySuccess(STRINGS.settingsLicenseUpdatedDone)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === 'bad_token' || err.code === 'sign_in_required') return
+        if (err.code === 'rate_limited') {
+          const wait = err.retryAfterSeconds && err.retryAfterSeconds > 0 ? Math.ceil(err.retryAfterSeconds) : 30
+          setKeyCooldown(wait)
+        }
+        setKeyError(err.message)
+      } else {
+        setKeyError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
+      }
+    } finally {
+      setActivatingKey(false)
+    }
+  }
 
   const counting = rateLimitCooldown > 0
   useEffect(() => {
@@ -363,6 +445,155 @@ export function SettingsPage({
           )}
         </div>
       </div>
+
+      {license && (
+        <div className="qm-settings-section">
+          <h2 className="qm-settings-section-title">{STRINGS.settingsSecLicense}</h2>
+          <div className="qm-card qm-settings-card">
+            <div className="qm-setting-row">
+              <div className="qm-setting-copy">
+                <strong>{STRINGS.settingsLicenseStateLabel}</strong>
+                {license.label && <small>{`${STRINGS.settingsLicenseLabelField}：${license.label}`}</small>}
+              </div>
+              <div className="qm-license-row-right">
+                <span className={licenseStateBadge(license).className}>
+                  {licenseStateBadge(license).text}
+                </span>
+                {!license.owner && license.state !== 'off' && (
+                  <button
+                    type="button"
+                    className="qm-btn small"
+                    aria-expanded={keyFormOpen}
+                    onClick={() => {
+                      setKeySuccess('')
+                      setKeyError('')
+                      setNewKeyInput('')
+                      setKeyFormOpen((prev) => !prev)
+                    }}
+                  >
+                    {license.state === 'active'
+                      ? STRINGS.settingsLicenseChangeBtn
+                      : STRINGS.settingsLicenseEnterBtn}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {license.problem && (
+              <p className="qm-note" data-tone="warn" role="status">
+                <span>{license.problem}</span>
+              </p>
+            )}
+
+            {keySuccess && (
+              <p className="qm-note" data-tone="up" role="status">
+                <Glyph name="check" size={15} />
+                <span>{keySuccess}</span>
+              </p>
+            )}
+
+            {keyFormOpen && (
+              <form className="qm-pwd-form qm-license-replace-form" onSubmit={handleActivateNewKey} noValidate>
+                <p className="qm-license-replace-hint">{STRINGS.settingsLicenseReplaceHint}</p>
+                <div className="qm-auth-field qm-license-field">
+                  <label htmlFor="qm-settings-license-key">{STRINGS.licenseKeyLabel}</label>
+                  <input
+                    id="qm-settings-license-key"
+                    type="text"
+                    className={
+                      keyError ? 'qm-input qm-license-key-input is-invalid' : 'qm-input qm-license-key-input'
+                    }
+                    placeholder={STRINGS.licenseKeyPlaceholder}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    maxLength={32}
+                    value={newKeyInput}
+                    disabled={activatingKey}
+                    aria-invalid={keyError ? 'true' : undefined}
+                    aria-describedby={keyError ? 'qm-settings-license-key-err' : undefined}
+                    onChange={(e) => {
+                      setNewKeyInput(formatLicenseKey(e.target.value))
+                      if (keyError) setKeyError('')
+                    }}
+                  />
+                  {keyError && (
+                    <p id="qm-settings-license-key-err" className="qm-field-error" role="alert">
+                      {keyError}
+                      {keyCooldown > 0 ? `（${STRINGS.authRateLimitedWait(keyCooldown)}）` : ''}
+                    </p>
+                  )}
+                </div>
+                <div className="qm-pwd-form-actions">
+                  <button
+                    type="button"
+                    className="qm-btn"
+                    disabled={activatingKey}
+                    onClick={() => {
+                      setNewKeyInput('')
+                      setKeyError('')
+                      setKeyFormOpen(false)
+                    }}
+                  >
+                    {STRINGS.settingsCancelBtn}
+                  </button>
+                  <button
+                    type="submit"
+                    className="qm-btn primary"
+                    disabled={activatingKey || keyCooldown > 0 || !newKeyInput.trim()}
+                  >
+                    {activatingKey ? STRINGS.licenseActivatingBtn : STRINGS.licenseActivateBtn}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {license.tail && (
+              <div className="qm-setting-row">
+                <div className="qm-setting-copy">
+                  <strong>{STRINGS.settingsLicenseTailField}</strong>
+                </div>
+                <span className="qm-setting-value qm-mono">****-{license.tail}</span>
+              </div>
+            )}
+
+            {license.state !== 'off' && (
+              <div className="qm-setting-row">
+                <div className="qm-setting-copy">
+                  <strong>{STRINGS.settingsLicenseExpiresField}</strong>
+                </div>
+                <span className="qm-setting-value">
+                  {license.owner
+                    ? STRINGS.settingsLicenseOwnerPermanent
+                    : license.expires_at === 0
+                      ? STRINGS.settingsLicenseNeverExpires
+                      : `${formatBeijingDateTime(license.expires_at)}（${formatRemainingDays(license.expires_at)}）`}
+                </span>
+              </div>
+            )}
+
+            <div className="qm-setting-row">
+              <div className="qm-setting-copy">
+                <strong>{STRINGS.settingsLicenseUsageToday}</strong>
+              </div>
+              <span className="qm-setting-value" data-field="usage-today">
+                {formatDuration(license.usage.today_seconds)}
+              </span>
+            </div>
+
+            <div className="qm-setting-row">
+              <div className="qm-setting-copy">
+                <strong>{STRINGS.settingsLicenseUsageTotal}</strong>
+              </div>
+              <span className="qm-setting-value" data-field="usage-total">
+                {formatDuration(license.usage.total_seconds)}
+              </span>
+            </div>
+
+            <p className="qm-license-privacy-note">{STRINGS.settingsLicensePrivacyNote}</p>
+          </div>
+        </div>
+      )}
 
       <div className="qm-settings-section">
         <h2 className="qm-settings-section-title">{STRINGS.settingsSecAppearance}</h2>

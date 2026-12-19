@@ -7,6 +7,8 @@ import type { GanzhiInput, PaipanChart, SolarInput, Update } from '../src/api/ty
 import { CalendarMockError, getCalendarNow, getLunarYear } from './calendar.ts'
 import { MockAccountService } from './mockAccount.ts'
 import type { DevConfigPatch } from './mockAccount.ts'
+import { MockLicenseService } from './mockLicense.ts'
+import type { MockLicenseConfigPatch } from './mockLicense.ts'
 import { MockApiService } from './mockService.ts'
 import type { MockServiceConfigPatch } from './mockService.ts'
 
@@ -177,6 +179,7 @@ export function createDevMockPlugin(): Plugin {
   })
   const paipanProxy = new PythonPaipanProxy()
   const mockApiService = new MockApiService()
+  const mockLicenseService = new MockLicenseService()
   let includeGanzhiNow = process.env.QMDJ_MOCK_NO_GANZHI !== '1'
   const defaultUpdate = (): Update => ({
     state: 'dev',
@@ -227,6 +230,7 @@ export function createDevMockPlugin(): Plugin {
             includeGanzhiNow = true
             mockUpdate = defaultUpdate()
             mockApiService.applyConfig({ reset: true })
+            mockLicenseService.applyConfig({ reset: true })
           }
           if (typeof parsed.value.include_ganzhi === 'boolean') {
             includeGanzhiNow = parsed.value.include_ganzhi
@@ -240,11 +244,15 @@ export function createDevMockPlugin(): Plugin {
           if (typeof parsed.value.service === 'object' && parsed.value.service !== null) {
             mockApiService.applyConfig(parsed.value.service as MockServiceConfigPatch)
           }
+          if (typeof parsed.value.license === 'object' && parsed.value.license !== null) {
+            mockLicenseService.applyConfig(parsed.value.license as MockLicenseConfigPatch)
+          }
           sendJson(res, 200, {
             ...accountService.applyDevConfig(parsed.value as DevConfigPatch),
             include_ganzhi: includeGanzhiNow,
             update: mockUpdate,
             service: mockApiService.getStatus(),
+            license: mockLicenseService.getLicense(),
           })
           return
         }
@@ -267,6 +275,10 @@ export function createDevMockPlugin(): Plugin {
             sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
             return
           }
+          if (mockLicenseService.isBlocked()) {
+            sendJson(res, 403, { error: { code: 'license_required', message: '请先激活程序' } })
+            return
+          }
           sendJson(res, 200, mockApiService.getStatus())
           return
         }
@@ -274,6 +286,10 @@ export function createDevMockPlugin(): Plugin {
         if (pathname.startsWith('/api/service/') && method === 'POST') {
           if (!accountService.isSignedIn()) {
             sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          if (mockLicenseService.isBlocked()) {
+            sendJson(res, 403, { error: { code: 'license_required', message: '请先激活程序' } })
             return
           }
           const parsed = parseJsonObject(await readBody(req))
@@ -297,6 +313,97 @@ export function createDevMockPlugin(): Plugin {
             sendJson(res, out.status, out.body)
             return
           }
+        }
+
+        if (pathname === '/api/license' && method === 'GET') {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          sendJson(res, 200, mockLicenseService.getLicense())
+          return
+        }
+
+        if (pathname === '/api/license/activate' && method === 'POST') {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          const parsed = parseJsonObject(await readBody(req))
+          if (parsed.error || !parsed.value) {
+            sendJson(res, 400, { error: { code: 'bad_request', message: parsed.error } })
+            return
+          }
+          const out = mockLicenseService.activate(parsed.value.key, accountService.getAccount().email)
+          sendJson(res, out.status, out.body)
+          return
+        }
+
+        if (pathname === '/api/admin/keys' && method === 'GET') {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          const out = mockLicenseService.listKeys()
+          sendJson(res, out.status, out.body)
+          return
+        }
+
+        if (pathname === '/api/admin/keys' && method === 'POST') {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          const parsed = parseJsonObject(await readBody(req))
+          if (parsed.error || !parsed.value) {
+            sendJson(res, 400, { error: { code: 'bad_request', message: parsed.error } })
+            return
+          }
+          const out = mockLicenseService.createKey(parsed.value)
+          sendJson(res, out.status, out.body)
+          return
+        }
+
+        const removeDevMatch =
+          method === 'POST' ? pathname.match(/^\/api\/admin\/keys\/([^/]+)\/devices\/([^/]+)\/remove$/) : null
+        if (removeDevMatch) {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          const out = mockLicenseService.removeDevice(
+            decodeURIComponent(removeDevMatch[1]),
+            decodeURIComponent(removeDevMatch[2]),
+          )
+          sendJson(res, out.status, out.body)
+          return
+        }
+
+        const updateKeyMatch = method === 'POST' ? pathname.match(/^\/api\/admin\/keys\/([^/]+)$/) : null
+        if (updateKeyMatch) {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          const parsed = parseJsonObject(await readBody(req))
+          if (parsed.error || !parsed.value) {
+            sendJson(res, 400, { error: { code: 'bad_request', message: parsed.error } })
+            return
+          }
+          const out = mockLicenseService.updateKey(decodeURIComponent(updateKeyMatch[1]), parsed.value)
+          sendJson(res, out.status, out.body)
+          return
+        }
+
+        if (pathname === '/api/admin/usage' && method === 'GET') {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          const daysParam = Number(parsedUrl.searchParams.get('days') || '30')
+          const out = mockLicenseService.getUsage(daysParam)
+          sendJson(res, out.status, out.body)
+          return
         }
 
         if (pathname === '/api/update' && method === 'GET') {
@@ -429,6 +536,10 @@ export function createDevMockPlugin(): Plugin {
         if (pathname.startsWith('/api/paipan/')) {
           if (!accountService.isSignedIn()) {
             sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录账号' } })
+            return
+          }
+          if (mockLicenseService.isBlocked()) {
+            sendJson(res, 403, { error: { code: 'license_required', message: '请先激活程序' } })
             return
           }
           const rawBody = method === 'POST' ? await readBody(req) : Buffer.alloc(0)

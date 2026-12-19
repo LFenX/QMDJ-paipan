@@ -18,10 +18,118 @@ export interface ApiServiceStatus {
   error: string
 }
 
+export type LicenseState = 'off' | 'active' | 'missing' | 'expired' | 'revoked' | 'stale'
+
+export interface LicenseUsageSummary {
+  today_seconds: number
+  total_seconds: number
+}
+
+export interface License {
+  state: LicenseState
+  owner: boolean
+  label: string
+  expires_at: number
+  tail: string
+  problem: string
+  usage: LicenseUsageSummary
+}
+
+export type AdminKeyState = 'unused' | 'active' | 'expired' | 'revoked'
+
+export interface AdminDevice {
+  id: string
+  name: string
+  os: string
+  version: string
+  first_seen: number
+  last_seen: number
+}
+
+export interface AdminKey {
+  id: string
+  tail: string
+  label: string
+  state: AdminKeyState
+  days: number
+  max_devices: number
+  email: string
+  created_at: number
+  activated_at: number
+  expires_at: number
+  revoked_at: number
+  devices: AdminDevice[]
+}
+
+export interface AdminKeysResponse {
+  keys: AdminKey[]
+}
+
+export interface CreateAdminKeyRequest {
+  label: string
+  days: number
+  max_devices: number
+}
+
+export interface CreateAdminKeyResponse {
+  key: string
+  record: AdminKey
+}
+
+export type AdminKeyActionRequest =
+  | { action: 'revoke' }
+  | { action: 'restore' }
+  | { action: 'extend'; days: number }
+
+export interface AdminUsageTotals {
+  users: number
+  active_users: number
+  seconds: number
+  charts: number
+  api_calls: number
+}
+
+export interface AdminUsageDay {
+  day: string
+  users: number
+  seconds: number
+  charts: number
+  api_calls: number
+}
+
+export interface AdminUsageUser {
+  email: string
+  key_id: string
+  label: string
+  owner?: boolean
+  first_seen: number
+  last_seen: number
+  active_days: number
+  seconds: number
+  total_seconds: number
+  charts: number
+  api_calls: number
+  devices: number
+}
+
+export interface AdminUsage {
+  from: string
+  to: string
+  total: AdminUsageTotals
+  days: AdminUsageDay[]
+  users: AdminUsageUser[]
+}
+
 export type ApiErrorCode =
   | 'bad_token'
   | 'sign_in_required'
   | 'license_required'
+  | 'invalid_key'
+  | 'key_expired'
+  | 'key_revoked'
+  | 'key_bound'
+  | 'key_device_limit'
+  | 'owner_required'
   | 'account_not_found'
   | 'account_exists'
   | 'invalid_email'

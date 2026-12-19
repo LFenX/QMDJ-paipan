@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiClient, ApiError } from './api/client'
-import type { Account, AppInfo } from './api/types'
+import type { Account, AppInfo, License } from './api/types'
 import { TopBar } from './components/TopBar'
-import { UpdateCard, useUpdates } from './components/Update'
 import type { PageView } from './components/TopBar'
+import { UpdateCard, useUpdates } from './components/Update'
+import { ActivationPage } from './pages/ActivationPage'
+import { AdminPage } from './pages/AdminPage'
 import { LoginPage } from './pages/LoginPage'
 import { PaipanPage } from './pages/PaipanPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -17,24 +19,98 @@ export interface AppProps {
   client?: ApiClient
 }
 
+function isLicenseBlocked(license: License | null): boolean {
+  return Boolean(license && !license.owner && license.state !== 'active' && license.state !== 'off')
+}
+
+function isAdminLocation(): boolean {
+  if (typeof window === 'undefined') return false
+  const hash = window.location.hash || ''
+  const pathname = window.location.pathname || ''
+  return /^#\/?admin(\/|$|\?)/i.test(hash) || /^\/admin(\/|$)/i.test(pathname)
+}
+
+function replaceLocationHash(nextHash: string): void {
+  if (typeof window === 'undefined') return
+  const base = `${window.location.pathname}${window.location.search}`
+  const target = nextHash ? `${base}${nextHash}` : base
+  if (`${base}${window.location.hash}` !== target) {
+    window.history.replaceState(null, '', target)
+  }
+}
+
+function clearAdminLocation(): void {
+  if (typeof window === 'undefined') return
+  if (/^#\/?admin(\/|$|\?)/i.test(window.location.hash || '')) {
+    replaceLocationHash('')
+  }
+}
+
 export function App({ token, client: injectedClient }: AppProps) {
   const [theme, setTheme] = useState<Theme>(() => resolveInitialTheme())
   const [page, setPage] = useState<PageView>('paipan')
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
+  const [license, setLicense] = useState<License | null>(null)
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [tokenError, setTokenError] = useState<string | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
   const [reloadSeq, setReloadSeq] = useState(0)
 
+  const fetchLicenseQuietly = useCallback(async (client: ApiClient, signal?: AbortSignal): Promise<License | null> => {
+    try {
+      return await client.getLicense(signal)
+    } catch (err) {
+      if (signal?.aborted) throw err
+      // Gracefully fall back when talking to an older backend that has not added /api/license yet.
+      if (err instanceof ApiError && (err.status === 404 || err.code === 'not_found')) {
+        return null
+      }
+      if (err instanceof ApiError && (err.status === 401 || err.code === 'bad_token' || err.code === 'sign_in_required')) {
+        throw err
+      }
+      return null
+    }
+  }, [])
+
   const api = useMemo(() => {
     const instance = injectedClient ?? new ApiClient({ token })
     instance.onBadToken = () => setTokenError(STRINGS.tokenErrorLead)
     instance.onSignInRequired = () => {
       setAccount((prev) => (prev ? { ...prev, signed_in: false, email: '', avatar: '' } : prev))
+      setLicense(null)
       setSessionNotice(null)
+      clearAdminLocation()
       setPage('login')
+    }
+    instance.onLicenseRequired = () => {
+      clearAdminLocation()
+      setPage('paipan')
+      void instance
+        .getLicense()
+        .then((next) => setLicense(next))
+        .catch(() => {
+          setLicense((prev) =>
+            prev && isLicenseBlocked(prev)
+              ? prev
+              : {
+                  state: 'missing',
+                  owner: false,
+                  label: '',
+                  expires_at: 0,
+                  tail: '',
+                  problem: '',
+                  usage: { today_seconds: 0, total_seconds: 0 },
+                },
+          )
+        })
+    }
+    instance.onOwnerRequired = () => {
+      setLicense((prev) => (prev ? { ...prev, owner: false } : prev))
+      clearAdminLocation()
+      setPage('paipan')
+      setSessionNotice(STRINGS.adminOwnerRevokedNotice)
     }
     return instance
   }, [injectedClient, token])
@@ -56,19 +132,58 @@ export function App({ token, client: injectedClient }: AppProps) {
     })
   }, [])
 
-  const handleSignedIn = useCallback((nextAccount: Account, requestedRemember: boolean) => {
-    setAccount(nextAccount)
-    setPage('paipan')
-    if (requestedRemember && !nextAccount.remember) {
-      setSessionNotice(STRINGS.authRememberNotSaved)
-    } else {
-      setSessionNotice(null)
+  const handleNavigate = useCallback(
+    (target: PageView) => {
+      if (target === 'admin') {
+        if (!license?.owner) {
+          clearAdminLocation()
+          setPage('paipan')
+          return
+        }
+        replaceLocationHash('#/admin')
+        setPage('admin')
+        return
+      }
+      clearAdminLocation()
+      setPage(target)
+    },
+    [license?.owner],
+  )
+
+  const handleLicenseUpdated = useCallback((next: License) => {
+    setLicense(next)
+    if (!next.owner) {
+      clearAdminLocation()
+      setPage((prev) => (prev === 'admin' ? 'paipan' : prev))
     }
   }, [])
 
+  const handleSignedIn = useCallback(
+    (nextAccount: Account, requestedRemember: boolean) => {
+      setAccount(nextAccount)
+      setPage('paipan')
+      clearAdminLocation()
+      if (requestedRemember && !nextAccount.remember) {
+        setSessionNotice(STRINGS.authRememberNotSaved)
+      } else {
+        setSessionNotice(null)
+      }
+      void fetchLicenseQuietly(api)
+        .then((lic) => {
+          setLicense(lic)
+        })
+        .catch(() => {
+          // Handled via global token/sign-in callbacks.
+        })
+    },
+    [api, fetchLicenseQuietly],
+  )
+
   const handleLoggedOut = useCallback((nextAccount: Account) => {
     setAccount(nextAccount)
+    setLicense(null)
     setSessionNotice(null)
+    clearAdminLocation()
     setPage('login')
   }, [])
 
@@ -79,11 +194,29 @@ export function App({ token, client: injectedClient }: AppProps) {
     setTokenError(null)
 
     Promise.all([api.getApp(controller.signal), api.getAccount(controller.signal)])
-      .then(([info, acc]) => {
+      .then(async ([info, acc]) => {
         if (controller.signal.aborted) return
         setAppInfo(info)
         setAccount(acc)
-        setPage(acc.signed_in ? 'paipan' : 'login')
+        if (!acc.signed_in) {
+          setLicense(null)
+          clearAdminLocation()
+          setPage('login')
+          return
+        }
+        const lic = await fetchLicenseQuietly(api, controller.signal)
+        if (controller.signal.aborted) return
+        setLicense(lic)
+        if (isAdminLocation()) {
+          if (lic?.owner) {
+            setPage('admin')
+          } else {
+            clearAdminLocation()
+            setPage('paipan')
+          }
+        } else {
+          setPage('paipan')
+        }
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
@@ -98,7 +231,22 @@ export function App({ token, client: injectedClient }: AppProps) {
       })
 
     return () => controller.abort()
-  }, [api, reloadSeq])
+  }, [api, fetchLicenseQuietly, reloadSeq])
+
+  // Guard direct URL hash navigation (e.g. typing #/admin as a non-owner).
+  useEffect(() => {
+    const onHashChange = () => {
+      if (!isAdminLocation()) return
+      if (account?.signed_in && license?.owner) {
+        setPage('admin')
+      } else {
+        clearAdminLocation()
+        setPage(account?.signed_in ? 'paipan' : 'login')
+      }
+    }
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [account?.signed_in, license?.owner])
 
   const updates = useUpdates(api, !loading && !bootError && !tokenError)
 
@@ -106,21 +254,30 @@ export function App({ token, client: injectedClient }: AppProps) {
     return <TokenErrorView message={tokenError} onRetry={() => setReloadSeq((n) => n + 1)} />
   }
 
+  const isOwner = Boolean(license?.owner)
+  const licenseBlocked = isLicenseBlocked(license)
   const showLogin = !account?.signed_in || page === 'login'
-  const activePage: PageView = showLogin ? 'login' : page === 'settings' ? 'settings' : 'paipan'
+  const activePage: PageView = showLogin
+    ? 'login'
+    : page === 'settings'
+      ? 'settings'
+      : page === 'admin' && isOwner
+        ? 'admin'
+        : 'paipan'
 
   return (
-    <div className="qm-shell">
+    <div className={activePage === 'admin' ? 'qm-shell is-wide' : 'qm-shell'}>
       <a href="#main-content" className="qm-skip-link">
         {STRINGS.skipToMain}
       </a>
 
       <TopBar
         page={activePage}
-        onNavigate={setPage}
+        onNavigate={handleNavigate}
         theme={theme}
         onToggleTheme={handleToggleTheme}
         account={account}
+        isOwner={isOwner}
         updates={updates}
       />
 
@@ -171,10 +328,20 @@ export function App({ token, client: injectedClient }: AppProps) {
               </div>
             )}
 
-            {/* Keep PaipanPage mounted while signed in so visiting Settings does not discard the active chart. */}
-            <div className="qm-paipan-host" hidden={activePage !== 'paipan'}>
-              <PaipanPage api={api} active={activePage === 'paipan'} />
-            </div>
+            {licenseBlocked && license ? (
+              activePage === 'paipan' && (
+                <ActivationPage
+                  api={api}
+                  license={license}
+                  onLicenseUpdated={handleLicenseUpdated}
+                />
+              )
+            ) : (
+              /* Keep PaipanPage mounted while activated so visiting Settings/Admin preserves the active chart. */
+              <div className="qm-paipan-host" hidden={activePage !== 'paipan'}>
+                <PaipanPage api={api} active={activePage === 'paipan'} />
+              </div>
+            )}
 
             {activePage === 'settings' && account && (
               <SettingsPage
@@ -182,11 +349,17 @@ export function App({ token, client: injectedClient }: AppProps) {
                 updates={updates}
                 appInfo={appInfo}
                 account={account}
+                license={license}
                 theme={theme}
                 onSelectTheme={handleSelectTheme}
                 onAccountUpdated={setAccount}
+                onLicenseUpdated={handleLicenseUpdated}
                 onLoggedOut={handleLoggedOut}
               />
+            )}
+
+            {activePage === 'admin' && isOwner && (
+              <AdminPage api={api} isOwner={isOwner} />
             )}
           </>
         )}

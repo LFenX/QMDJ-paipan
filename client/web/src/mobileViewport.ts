@@ -38,7 +38,9 @@ export function installMobileViewport(): () => void {
     scrollTimer = window.setTimeout(() => {
       // Scroll the enclosing field wrapper so the input and any inline error below it stay visible.
       const target =
-        el.closest('.qm-auth-field, .qm-pwd-form, .qm-sheet-search, .qm-api-port-block') ?? el
+        el.closest(
+          '.qm-auth-field, .qm-pwd-form, .qm-sheet-search, .qm-api-port-block, .qm-license-field, .qm-admin-extend-box',
+        ) ?? el
       if (typeof target.scrollIntoView === 'function') {
         target.scrollIntoView({ block: 'center', behavior: 'smooth' })
       }
