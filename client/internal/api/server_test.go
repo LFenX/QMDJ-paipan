@@ -21,6 +21,8 @@ type memoryStore struct{ data []byte }
 func (m *memoryStore) Load() ([]byte, error) { return bytes.Clone(m.data), nil }
 func (m *memoryStore) Save(b []byte) error   { m.data = bytes.Clone(b); return nil }
 
+func (m *memoryStore) Clear() error { m.data = nil; return nil }
+
 func testServer(t *testing.T, base string, store account.Store) *Server {
 	t.Helper()
 	s := &Server{

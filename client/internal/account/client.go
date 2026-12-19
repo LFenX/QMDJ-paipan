@@ -12,6 +12,7 @@ import (
 type Store interface {
 	Load() ([]byte, error)
 	Save([]byte) error
+	Clear() error
 }
 
 type State struct {
@@ -37,10 +38,11 @@ type Client struct {
 	http  *http.Client
 	store Store
 	// 账号请求按顺序生效，排盘只读取本机登录标记，不等待网络。
-	mu      sync.Mutex
-	active  atomic.Bool
-	current session
-	offline bool
+	mu        sync.Mutex
+	active    atomic.Bool
+	current   session
+	offline   bool
+	persisted bool
 }
 
 func New(address string, store Store) *Client {
@@ -52,6 +54,7 @@ func New(address string, store Store) *Client {
 		c.current.LastEmail = saved.LastEmail
 		if saved.Remember && saved.Email != "" && saved.Token != "" {
 			c.current = saved
+			c.persisted = true
 			c.active.Store(true)
 		}
 	}
@@ -69,27 +72,30 @@ func (c *Client) state() State {
 	}
 }
 
-func (c *Client) save(next session) *Error {
+func (c *Client) save(next session) {
 	saved := next
 	if !next.Remember {
 		saved = session{Base: c.base, LastEmail: next.LastEmail}
 	}
 	data, err := json.Marshal(saved)
 	defer clear(data)
-	if err != nil || c.store.Save(data) != nil {
-		return &Error{Status: 500, Code: "storage_error", Message: "无法保存账号状态，请检查本机存储权限"}
+	if err == nil && c.store.Save(data) == nil {
+		c.persisted = saved.Token != ""
+	} else {
+		// 验证码已被消费，保存失败不能让用户重做注册或登录。
+		next.Remember = false
+		if c.persisted && c.store.Clear() == nil {
+			c.persisted = false
+		}
 	}
 	c.current = next
 	c.active.Store(next.Token != "")
 	c.offline = false
-	return nil
 }
 
-func (c *Client) forget() *Error {
-	c.current = session{Base: c.base, LastEmail: c.current.LastEmail}
+func (c *Client) forget() {
 	c.active.Store(false)
-	c.offline = false
-	return c.save(c.current)
+	c.save(session{Base: c.base, LastEmail: c.current.LastEmail})
 }
 
 func (c *Client) Status(ctx context.Context) State {
@@ -130,11 +136,12 @@ func (c *Client) Submit(ctx context.Context, action string, in Form) (any, error
 	token := ""
 	if action == "logout" {
 		token = c.current.Token
-		if err := c.forget(); err != nil {
-			return nil, err
-		}
+		c.forget()
 		if token != "" {
 			c.request(ctx, path, Form{}, token)
+		}
+		if c.persisted {
+			return nil, &Error{Status: 500, Code: "storage_error", Message: "未能清除本机登录信息，请重试退出登录"}
 		}
 		return c.state(), nil
 	}
@@ -165,9 +172,7 @@ func (c *Client) Submit(ctx context.Context, action string, in Form) (any, error
 			return nil, unavailable()
 		}
 		if c.SignedIn() && strings.EqualFold(strings.TrimSpace(in.Email), c.current.Email) {
-			if err := c.forget(); err != nil {
-				return nil, err
-			}
+			c.forget()
 		}
 		return map[string]bool{"ok": true}, nil
 	case "password":
@@ -176,9 +181,7 @@ func (c *Client) Submit(ctx context.Context, action string, in Form) (any, error
 		}
 		next := c.current
 		next.HasPassword = true
-		if err := c.save(next); err != nil {
-			return nil, err
-		}
+		c.save(next)
 	default:
 		if result.Token == "" || result.Email == "" || !strings.EqualFold(result.Email, strings.TrimSpace(in.Email)) {
 			return nil, unavailable()
@@ -187,9 +190,7 @@ func (c *Client) Submit(ctx context.Context, action string, in Form) (any, error
 			Base: c.base, Token: result.Token, Email: result.Email, LastEmail: result.Email,
 			Remember: in.Remember && result.Remember, HasPassword: result.HasPassword,
 		}
-		if err := c.save(next); err != nil {
-			return nil, err
-		}
+		c.save(next)
 	}
 	return c.state(), nil
 }

@@ -86,3 +86,11 @@ func (path ProtectedFile) Save(data []byte) error {
 	}
 	return windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
 }
+
+func (path ProtectedFile) Clear() error {
+	err := os.Remove(string(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}

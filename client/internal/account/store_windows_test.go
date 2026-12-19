@@ -35,4 +35,12 @@ func TestProtectedFile(t *testing.T) {
 			t.Fatal("已损坏的文件不能恢复会话")
 		}
 	}
+	for range 2 {
+		if err := file.Clear(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if data, err := file.Load(); err != nil || data != nil {
+		t.Fatal("未清除本机会话")
+	}
 }

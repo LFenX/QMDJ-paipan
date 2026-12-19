@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -221,5 +222,67 @@ func TestServiceAddress(t *testing.T) {
 	expect(t, send(s, "account/login/password", map[string]any{"email": email, "password": rand.Text(), "remember": true}), 502, "network_error")
 	if second.calls.Load() != 0 {
 		t.Fatal("登录请求不应跟随重定向")
+	}
+}
+
+type writeFault struct {
+	memoryStore
+	blocked bool
+}
+
+func (m *writeFault) Save(b []byte) error {
+	if m.blocked {
+		return errors.New("模拟保存失败")
+	}
+	return m.memoryStore.Save(b)
+}
+func (m *writeFault) Clear() error {
+	if m.blocked {
+		return errors.New("模拟清除失败")
+	}
+	return m.memoryStore.Clear()
+}
+
+func TestLoginSurvivesStorageFailure(t *testing.T) {
+	for _, action := range []string{"register", "login/code", "login/password"} {
+		t.Run(action, func(t *testing.T) {
+			f := newWorker(t)
+			store := &writeFault{blocked: true}
+			s := testServer(t, f.URL, store)
+			form := map[string]any{"email": email, "remember": true}
+			if action == "login/password" {
+				form["password"] = rand.Text()
+			} else {
+				form["code"] = rand.Text()
+			}
+			state := expect(t, send(s, "account/"+action, form), 200, "")
+			if state["signed_in"] != true || state["remember"] != false || state["last_email"] != email || !s.accounts.SignedIn() {
+				t.Fatal("无法保存会话时应保持本次登录")
+			}
+			expect(t, send(s, "paipan/solar", `{"year":2025,"month":8,"day":1}`), 200, "")
+			expect(t, send(s, "account/logout", "{}"), 200, "")
+			if testServer(t, f.URL, store).accounts.SignedIn() {
+				t.Fatal("临时会话不应跨进程恢复")
+			}
+		})
+	}
+}
+
+func TestRetryLocalLogout(t *testing.T) {
+	f := newWorker(t)
+	store := &writeFault{}
+	s := testServer(t, f.URL, store)
+	login(t, s, true)
+	store.blocked = true
+	w := send(s, "account/logout", "{}")
+	expect(t, w, 500, "storage_error")
+	if s.accounts.SignedIn() || strings.Contains(w.Body.String(), "模拟") || strings.Contains(w.Body.String(), f.token) {
+		t.Fatal("内存会话应立即清空且不返回内部错误")
+	}
+	expect(t, send(s, "paipan/solar", "{}"), 403, "sign_in_required")
+	store.blocked = false
+	state := expect(t, send(s, "account/logout", "{}"), 200, "")
+	if state["last_email"] != email || testServer(t, f.URL, store).accounts.SignedIn() {
+		t.Fatal("重试未清理本机会话")
 	}
 }

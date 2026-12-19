@@ -45,6 +45,6 @@ func InputsAt(now time.Time) (Inputs, error) {
 	if err != nil {
 		return Inputs{}, err
 	}
-	// 干支取当前时间的口径待 Q1 定稿，不能用公历排盘结果代替。
+	// 交节时刻表尚未接入，不能用整日节气代填当前干支。
 	return Inputs{Solar: s, Lunar: LunarInput{LunarDate: solarToLunar(date), Hour: s.Hour, Minute: s.Minute}}, nil
 }
