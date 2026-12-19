@@ -163,6 +163,26 @@ cloud/auth-worker/
 
 验收：单元测试覆盖合法与非法头像、两个账号各自的头像、退出再登录、文件损坏；`go vet` 和全部测试通过。
 
+### client-010 本机 API 服务
+
+用户要求：“用户在软件中底部右侧点击启用 api 服务后，即可在一个端口启用一个可以被任何程序调用的 api 服务，可以输入时间返回各种计算值，不仅仅是最终的值，还有过程中的计算值，让这个值的种类尽量全面，从而实现不需要看到源代码也能实现用 api 改造源代码实现多种类型数值的产出”。
+
+对外说明是 [`api-service.md`](../api-service.md)，照它做。**计算值以 [`python/qmdj_steps.py`](../../python/qmdj_steps.py) 为准**，用 [`docs/api/samples.jsonl`](../api/samples.jsonl) 核对：每行一个请求、状态码和完整结果，Go 的结果必须逐项相同，包括键名、类型、`null` 和错误文字。
+
+- 计算部分放进新包，例如 `client/internal/steps`，可以重构 `internal/paipan` 共用代码，但全部黄金样本必须照过。标准规则下不能比现在的排盘慢出一个数量级。
+- `fields.json`、`rules.json` 随程序打包，测试保证与 `docs/api/` 里的一致。
+- 对外服务**另开一个监听**，只绑 `127.0.0.1`，与窗口自己用的随机端口完全分开。窗口的令牌、账号、头像、更新、管理接口在这个端口上都不存在。
+- 默认端口 8765。被占用时给出中文提示，让用户换端口，不要自动改，否则已写好的程序会连不上。端口和开关存在本机，下次启动时恢复。端口范围 1024 到 65535。
+- 允许网页程序调用：只对 `/v1/`、`/health`、`/openapi.json` 返回 `Access-Control-Allow-Origin: *`，正确处理 `OPTIONS`，包括 `Access-Control-Request-Private-Network`。核对 `Host` 只能是 `127.0.0.1` 或 `localhost` 加当前端口。
+- 限制请求体大小、读写超时和同时处理的数量。`batch` 和 `range` 在客户端断开后停止计算。
+- 未登录时不能开启，退出登录时停止。client-011 合并后，未激活也一样。
+- 说明页和 OpenAPI 离线可用，不引用外部资源。说明页自己写，不要带进体积很大的现成工具。
+- 记下成功的请求次数，供使用时长统计。**不记录请求内容。**
+
+窗口接口（给前端用），已写进 [`client-api.md`](../client-api.md) 的“API 服务”。
+
+验收：`samples.jsonl` 全部逐项一致；1080 张盘与黄金样本一致；另外随机抽 2000 个时间，与 `python/qmdj_steps.py` 的输出比对（脚本放在 `client/scripts/`，CI 里也跑）；端口被占用、重复开关、退出登录、请求过大、断开连接各有测试；在真实窗口里打开服务，用 Python 示例和浏览器各调用一次。
+
 ### client-011 激活、使用时长与管理接口
 
 等 cloud-001 合并后做。规则见 [`license.md`](../license.md)，本机接口见 [`client-api.md`](../client-api.md) 的“激活与管理”。许可的签名校验、保存、核对节奏照 lgmon `internal/license/`。
