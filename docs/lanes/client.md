@@ -1,4 +1,6 @@
-# client 线：Go 新客户端
+# client 线：Go 新客户端（后端）
+
+> 2026-12-19 起分工调整：**前端全部页面交给 `ag-ui`（Antigravity）**，任务书见 [`ui.md`](ui.md)。本线负责排盘核心、账号服务、窗口、本机接口和打包，不改 `client/web/`。
 
 目标：用 Go 重写排盘客户端，替代 PyQt6 版本。Windows 10/11 桌面程序，邮箱注册登录，界面风格与 lgmon 一致。
 
@@ -20,7 +22,7 @@ client/internal/paipan/       历法与排盘，纯函数，无 I/O
 client/internal/account/      登录状态与账号服务客户端
 client/internal/api/          本机接口
 client/internal/webwindow/    取自 lgmon
-client/web/                   前端
+client/web/                   前端，归 ag-ui
 client/scripts/build.ps1
 cloud/auth-worker/
 ```
@@ -55,23 +57,16 @@ cloud/auth-worker/
 单实例（再次打开就聚焦已有窗口）、记住窗口大小位置、没有 WebView2 时用 Edge 应用窗口打开。会话令牌用 Windows DPAPI 加密保存，绝不交给前端或写进日志。
 
 - 首次使用必须登录。登录后断网照常排盘；服务明确答复令牌失效时才退出登录
-- 账号服务地址由构建参数注入，没有默认地址；未配置时登录页说明“账号服务尚未配置”
+- 账号服务地址由构建参数注入，没有默认地址；未配置时返回 `service_not_configured`
+- 接口严格按 [`docs/client-api.md`](../client-api.md) 实现，`ag-ui` 正照着它并行开发页面
+- 前端产物 `client/web/dist/` 不入库，用 `-tags webui` 嵌入（照 lgmon 的做法）；没有这个标签时放一张占位页，保证 `go build ./...` 和测试不依赖 Node
+- `GET /api/calendar/now` 的干支部分牵涉 `docs/rules.md` 的 Q1，等总控通知后再实现，其余先做
 
-### client-004 界面
+验收：接口测试覆盖 `client-api.md` 的每个接口和错误码，含缺令牌、错令牌、错误的 `Host` 和 `Origin`。
 
-先把 lgmon 的 `web/src/theme.css`、`style.css`、`redesign.css`、`CloudAuth.tsx`、`cloud.css` 和 README 截图看一遍，**沿用它的色彩变量、字体、圆角、卡片、按钮、深浅两套主题和顶栏布局**，不要自创一套。
+### client-004 打包
 
-- 登录页：注册 / 登录 / 重设密码，交互照 `CloudAuth.tsx`（按邮箱是否存在自动切换注册与登录）
-- 排盘页：公历、农历、干支三种输入切换，“获取当前时间”，清空，一键排盘
-- 农历月份下拉按所选年份列出，有闰月时多一项“闰X”；日期下拉按大小月只列 29 或 30 天；年份含 2100
-- 九宫：八神、八门、九星、天盘 + 地盘，值使门标出；**另外标出值符星**；中五、坤二寄宫的双行要清楚；显示四柱、节气、遁、局、元
-- 账号设置：当前邮箱、修改密码、退出登录、主题
-
-验收：黄金样本里抽 20 盘比对页面文字；窗口 1100×720 和 125%、150% 缩放下无截断；键盘可操作；深浅主题截图。
-
-### client-005 打包
-
-`build.ps1` 一条命令出 `qmdj.exe`，版本号注入；安装包（按用户安装，不要管理员权限）参考 lgmon。给出体积、冷启动时间、内存，与旧 exe（40.8 MB 单文件）对比。不做自动更新，不发布 Release，等用户定。
+等 `ui-003` 合并后进行。`build.ps1` 一条命令构建前端并出 `qmdj.exe`，版本号注入；安装包（按用户安装，不要管理员权限）参考 lgmon。给出体积、冷启动时间、内存，与旧 exe（40.8 MB 单文件）对比。不做自动更新，不发布 Release，等用户定。
 
 ## 不做
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PR 通讯桥：总控（Claude）与执行者（Codex）只通过 GitHub PR 评论沟通。
+"""PR 通讯桥：总控（Claude）与执行者（Codex、Antigravity）只通过 GitHub PR 评论沟通。
 
 协议见 docs/protocol.md。只依赖 Python 3.9+ 标准库和已登录的 gh，不读取也不打印令牌。
 
@@ -23,10 +23,10 @@ from pathlib import Path
 
 REPO = "LFenX/QMDJ-paipan"
 OWNER = "LFenX"
-LANES = {"client": "Go 客户端", "legacy": "旧 Python 客户端与 exe 优化"}
-SESSIONS = {"claude": None, "codex-client": "client", "codex-legacy": "legacy"}
+LANES = {"client": "Go 客户端后端", "ui": "Go 客户端前端", "legacy": "旧 Python 客户端与 exe 优化"}
+SESSIONS = {"claude": None, "codex-client": "client", "ag-ui": "ui", "codex-legacy": "legacy"}
 CLAUDE_TYPES = ("task", "review", "answer", "sync", "hold", "resume", "merged", "note")
-CODEX_TYPES = ("ack", "pr-opened", "delivery", "question", "ask-user", "blocked", "progress", "idle")
+EXECUTOR_TYPES = ("ack", "pr-opened", "delivery", "question", "ask-user", "blocked", "progress", "idle")
 MARKER = re.compile(r"\A\s*<!--\s*bridge\s+(\{.*?\})\s*-->")
 
 
@@ -84,7 +84,7 @@ def route(comment: dict, me: str, lane_of_pr) -> dict | None:
     """Return the event when `me` should read this comment, else None.
 
     The repository is public, so anything not written by the owner's account is dropped here.
-    Both agents share that account: the marker says who speaks, no marker means the user.
+    All agents share that account: the marker says who speaks, no marker means the user.
     """
     if (comment.get("user") or {}).get("login") != OWNER:
         return None
@@ -168,6 +168,7 @@ def cmd_init(args) -> None:
     lane = args.lane
     for name, color in ((f"lane:{lane}", "c96442"), ("bridge:channel", "7b879d"), ("needs-user", "e45454")):
         gh("label", "create", name, "-R", REPO, "--color", color, "--force")
+    executor = next(name for name, its_lane in SESSIONS.items() if its_lane == lane)
     pull = channel(lane)
     if pull is None:
         base = api(f"repos/{REPO}/git/ref/heads/main")["object"]["sha"]
@@ -180,7 +181,7 @@ def cmd_init(args) -> None:
         )
         api(f"repos/{REPO}/git/refs", "POST", {"ref": f"refs/heads/bridge/{lane}", "sha": commit["sha"]})
         body = (
-            make_marker(**{"from": "claude", "to": f"codex-{lane}", "type": "channel"})
+            make_marker(**{"from": "claude", "to": executor, "type": "channel"})
             + f"\n{LANES[lane]}的通信频道。**不要合并，不要关闭。**\n\n"
             "新任务和跨任务通知发在这里；某个任务的提问、交付和审查发在那个任务自己的 PR。\n\n"
             f"任务书：[`docs/lanes/{lane}.md`](https://github.com/{REPO}/blob/main/docs/lanes/{lane}.md)"
@@ -240,7 +241,7 @@ def cmd_ack(args) -> None:
 
 
 def cmd_post(args) -> None:
-    allowed = CLAUDE_TYPES if args.me == "claude" else CODEX_TYPES
+    allowed = CLAUDE_TYPES if args.me == "claude" else EXECUTOR_TYPES
     if args.type not in allowed:
         raise BridgeError(f"{args.me} 不能发 {args.type}，可用：{', '.join(allowed)}")
     to = args.to or ("claude" if args.me != "claude" else None)
