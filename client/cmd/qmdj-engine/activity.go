@@ -39,6 +39,14 @@ func (b *bridge) activity() license.Activity {
 	return a
 }
 
+func (b *bridge) verifyAPK(path string) error {
+	_, err := b.call(context.Background(), message{Op: "verifyPackage", Value: filepath.Base(path)})
+	if err != nil {
+		return errors.New("安装包的应用编号、版本或签名不匹配，已停止更新。")
+	}
+	return nil
+}
+
 func (b *bridge) install(path string) error {
 	_, err := b.call(context.Background(), message{Op: "install", Value: filepath.Base(path)})
 	if err != nil {

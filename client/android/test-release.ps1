@@ -14,6 +14,7 @@ foreach ($absent in $names) {
     }
 }
 $inputs[$absent] = 'test'
+Assert-AndroidSigningInputs -Values $inputs
 $inputs['QMDJ_ANDROID_KEY_ALIAS'] = 'androiddebugkey'
 try {
     Assert-AndroidSigningInputs -Values $inputs

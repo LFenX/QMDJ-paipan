@@ -37,7 +37,7 @@ internal class Updates(private val context: Context) {
     private fun PackageInfo.code() = if (Build.VERSION.SDK_INT >= 28) longVersionCode else versionCode.toLong()
 
     @Suppress("DEPRECATION")
-    fun install(name: String) {
+    fun verifyPackage(name: String): File {
         // 管道只接受缓存文件的 basename，不能授予对其他私有数据的访问权限。
         val match = requireNotNull(Regex("qmdj-android-($version)-[0-9]+[.]apk").matchEntire(name))
         val file = File(File(context.cacheDir, "updates").canonicalFile, name)
@@ -49,8 +49,13 @@ internal class Updates(private val context: Context) {
         require(candidate.packageName == installed.packageName)
         require(candidate.versionName == match.groupValues[1] && candidate.code() > installed.code())
         require(installed.signers() == candidate.signers())
+        return file
+    }
 
-        if (!pm.canRequestPackageInstalls()) {
+    fun install(name: String) {
+        // 用户可能在下载很久后才安装，此时设备上已安装的版本可能已经改变。
+        val file = verifyPackage(name)
+        if (!context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             Handler(Looper.getMainLooper()).post {

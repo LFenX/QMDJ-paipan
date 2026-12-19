@@ -103,6 +103,14 @@ func TestUpdateBridge(t *testing.T) {
 	const name = "qmdj-android-1.2.3-42.apk"
 	for _, failed := range []bool{false, true} {
 		done := make(chan error, 1)
+		go func() { done <- b.verifyAPK("updates/" + name) }()
+		var verify message
+		if req.Decode(&verify) != nil || verify.Op != "verifyPackage" || verify.Value != name {
+			t.Fatal("签名验证只能读取缓存中的指定 APK")
+		}
+		if res.Encode(message{ID: verify.ID, Failed: failed}) != nil || (<-done != nil) != failed {
+			t.Fatal("未反映安卓签名验证结果")
+		}
 		go func() { done <- b.install("updates/" + name) }()
 		var m message
 		if req.Decode(&m) != nil || m.Op != "install" || m.Value != name {

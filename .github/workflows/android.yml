@@ -92,10 +92,14 @@ jobs:
         env:
           VERSION: ${{ steps.build.outputs.version }}
         run: |
-          apk="client/android/build/qmdj-android-$VERSION-release-unsigned.apk"
-          for abi in x86_64 arm64-v8a; do
-            unzip -p "$apk" "lib/$abi/libqmdj.so" > "$RUNNER_TEMP/$abi"
-            file "$RUNNER_TEMP/$abi" | grep 'statically linked'
+          variants=(release-unsigned)
+          if [[ "$GITHUB_EVENT_NAME" != push ]]; then variants+=(debug); fi
+          for variant in "${variants[@]}"; do
+            apk="client/android/build/qmdj-android-$VERSION-$variant.apk"
+            for abi in x86_64 arm64-v8a; do
+              unzip -p "$apk" "lib/$abi/libqmdj.so" > "$RUNNER_TEMP/$abi"
+              file "$RUNNER_TEMP/$abi" | grep 'statically linked'
+            done
           done
       - name: 仅在发布标签工作流内签名并验签
         if: inputs.release_tag != ''

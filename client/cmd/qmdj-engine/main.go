@@ -55,10 +55,10 @@ func main() {
 	if channel == "release" {
 		current = version
 	}
-	updates := update.NewAndroid(current, filepath.Join(os.TempDir(), "updates"), host.install, host.notes)
+	updates := update.NewAndroid(current, filepath.Join(os.TempDir(), "updates"), host.verifyAPK, host.install, host.notes)
 	updates.BeforeInstall(func() (func(), error) { return nil, licenses.Flush() })
 	defer updates.Close()
-	server, err := api.Start(version, accounts, http.FileServerFS(assets), updates, api.WithLicense(licenses), api.WithService(service))
+	server, err := api.Start(version, accounts, http.FileServerFS(assets), updates, api.WithPlatform("android"), api.WithLicense(licenses), api.WithService(service))
 	if err != nil {
 		return
 	}

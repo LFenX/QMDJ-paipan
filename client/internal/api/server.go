@@ -28,6 +28,7 @@ type Server struct {
 	host     string
 	token    string
 	version  string
+	platform string
 	accounts *account.Client
 	refresh  accountRefresh
 	updates  *update.Manager
@@ -38,6 +39,15 @@ type Server struct {
 }
 
 type Option func(*Server)
+
+func WithPlatform(platform string) Option {
+	return func(s *Server) {
+		// 安卓引擎也以 Linux 目标编译，只能由启动方指定宿主平台。
+		if platform == "windows" || platform == "android" {
+			s.platform = platform
+		}
+	}
+}
 
 func WithService(service *chartapi.Service) Option {
 	return func(s *Server) { s.service = service }
@@ -116,7 +126,7 @@ func Start(version string, accounts *account.Client, assets http.Handler, update
 	rand.Read(key[:])
 	s := &Server{
 		host: ln.Addr().String(), token: base64.RawURLEncoding.EncodeToString(key[:]),
-		version: version, accounts: accounts, assets: assets, updates: updates, now: time.Now,
+		version: version, platform: "windows", accounts: accounts, assets: assets, updates: updates, now: time.Now,
 	}
 	for _, option := range options {
 		option(s)
@@ -235,7 +245,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 		}
 		return s.updates.Action(strings.TrimPrefix(r.URL.Path, "/api/update/")), nil
 	case "GET /api/app":
-		return map[string]any{"version": s.version, "account_service_configured": s.accounts.Configured()}, nil
+		return map[string]any{"version": s.version, "platform": s.platform, "account_service_configured": s.accounts.Configured()}, nil
 	case "GET /api/account":
 		return s.accountState(r.Context()), nil
 	case "POST /api/account/avatar":

@@ -76,7 +76,7 @@ internal class Engine(
                     for (line in lines) {
                         val request = JSONObject(line)
                         when (request.getString("op")) {
-                            "resolve", "proxy", "install" -> workers.execute { respond(request) }
+                            "resolve", "proxy", "verifyPackage", "install" -> workers.execute { respond(request) }
                             else -> respond(request)
                         }
                     }
@@ -127,6 +127,7 @@ internal class Engine(
                     reply.put("foreground", interaction.foreground)
                     interaction.lastTouch?.let { reply.put("idle_ms", SystemClock.elapsedRealtime() - it) }
                 }
+                "verifyPackage" -> updates.verifyPackage(value)
                 "install" -> updates.install(value)
                 "notes" -> updates.notes(value)
                 "openService" -> {

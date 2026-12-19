@@ -1,6 +1,7 @@
 package update
 
 import (
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,7 +48,7 @@ func TestMixedManifest(t *testing.T) {
 func TestAndroidUpdate(t *testing.T) {
 	const version = "1.2.3"
 	const filename = "qmdj-android-1.2.3.apk"
-	for _, mode := range []string{"windows-only", "network", "corrupt", "changed", "cached", "install"} {
+	for _, mode := range []string{"windows-only", "network", "corrupt", "signer", "changed", "cached", "install"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			cached := filepath.Join(dir, "qmdj-android-1.2.3-12.apk")
@@ -61,9 +62,15 @@ func TestAndroidUpdate(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			var starts, downloads, probes atomic.Int32
+			var starts, downloads, probes, validations atomic.Int32
 			notes := make(chan string, 1)
 			m := NewAndroid("1.0.0", dir, func(name string) error {
+				validations.Add(1)
+				if mode == "signer" {
+					return errors.New("签名不匹配")
+				}
+				return nil
+			}, func(name string) error {
 				starts.Add(1)
 				if !strings.HasSuffix(name, ".apk") || filepath.Dir(name) != dir {
 					t.Error("安装路径错误")
@@ -128,13 +135,20 @@ func TestAndroidUpdate(t *testing.T) {
 				m.Action("download")
 				m.pending.Wait()
 			}
+			if mode == "signer" {
+				state := m.Status()
+				if state.State != "error" || state.During != "download" || state.Message != "签名不匹配" || starts.Load() != 0 || len(androidPackage.candidates(dir, version)) > 0 {
+					t.Fatal("签名错误没有在下载完成后被拒绝", state)
+				}
+				return
+			}
 			if mode == "corrupt" {
-				if m.Status().State != "error" || len(androidPackage.candidates(dir, version)) > 0 || starts.Load() != 0 {
+				if validations.Load() != 0 || m.Status().State != "error" || len(androidPackage.candidates(dir, version)) > 0 || starts.Load() != 0 {
 					t.Fatal("接受了损坏的下载")
 				}
 				return
 			}
-			if m.Status().State != "ready" {
+			if m.Status().State != "ready" || validations.Load() != 1 {
 				t.Fatal(m.Status())
 			}
 			if mode == "cached" && (downloads.Load() != 0 || m.ready.path != cached) {
