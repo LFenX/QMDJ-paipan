@@ -6,6 +6,7 @@ import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
 import type { License } from '../api/types'
 import { Glyph } from '../components/Glyph'
+import { LicenseKeyInput } from '../components/LicenseKeyInput'
 import {
   formatBeijingDateTime,
   formatLicenseKey,
@@ -149,21 +150,14 @@ export function ActivationPage({ api, license, onLicenseUpdated }: ActivationPag
         <form className="qm-activate-form" onSubmit={handleSubmit} noValidate>
           <div className="qm-auth-field qm-license-field">
             <label htmlFor="qm-activate-key">{STRINGS.licenseKeyLabel}</label>
-            <input
+            <LicenseKeyInput
               id="qm-activate-key"
-              type="text"
-              className={error ? 'qm-input qm-license-key-input is-invalid' : 'qm-input qm-license-key-input'}
-              placeholder={STRINGS.licenseKeyPlaceholder}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              maxLength={32}
               value={keyInput}
               disabled={submitting || rechecking}
-              aria-invalid={error ? 'true' : undefined}
-              aria-describedby={error ? 'qm-activate-key-err' : undefined}
-              onChange={(e) => {
-                setKeyInput(formatLicenseKey(e.target.value))
+              invalid={Boolean(error)}
+              errorId="qm-activate-key-err"
+              onChange={(next) => {
+                setKeyInput(next)
                 if (error) setError('')
               }}
             />
