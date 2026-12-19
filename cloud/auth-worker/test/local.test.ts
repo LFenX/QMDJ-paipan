@@ -49,7 +49,9 @@ test('回环服务只将验证码交给本机收件函数，支持注册、登�
   const login = await call('login', { email, password, remember: true })
   assert.equal(login.response.status, 200)
   const token = login.data.token
-  assert.deepEqual((await call('me', {}, token)).data, { email, has_password: true, remember: true })
+  const uid = registered.data.uid
+  assert.ok(uid && uid === login.data.uid)
+  assert.deepEqual((await call('me', {}, token)).data, { uid, email, has_password: true, remember: true })
   const retry = await call('otp/request', { email, purpose: 'reset' })
   assert.equal(retry.response.status, 429)
   assert.ok(Number(retry.response.headers.get('retry-after')) > 0)
