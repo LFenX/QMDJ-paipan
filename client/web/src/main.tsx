@@ -1,0 +1,18 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { consumeLaunchToken } from './api/token'
+import { App } from './App'
+import { applyTheme, resolveInitialTheme } from './theme'
+import './styles/theme.css'
+import './styles/base.css'
+import './styles/shell.css'
+
+// Consume #token=... before React mounts so the address bar is cleaned immediately.
+const launchToken = consumeLaunchToken()
+applyTheme(resolveInitialTheme(), false)
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App token={launchToken} />
+  </StrictMode>,
+)

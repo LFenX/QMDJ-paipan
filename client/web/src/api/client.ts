@@ -1,0 +1,209 @@
+/* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
+
+import { STRINGS } from '../strings'
+import type {
+  Account,
+  ApiErrorCode,
+  AppInfo,
+  CalendarNowResponse,
+  GanzhiInput,
+  LoginCodeRequest,
+  LoginPasswordRequest,
+  LunarInput,
+  LunarYearResponse,
+  PaipanChart,
+  RegisterRequest,
+  ResetPasswordRequest,
+  SendCodeRequest,
+  SendCodeResponse,
+  SolarInput,
+  UpdatePasswordRequest,
+} from './types'
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status = 0,
+    public readonly code: ApiErrorCode = '',
+    public readonly retryAfterSeconds?: number,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+export interface ApiClientOptions {
+  token: string
+  fetcher?: typeof fetch
+  onBadToken?: () => void
+  onSignInRequired?: () => void
+}
+
+export class ApiClient {
+  private readonly token: string
+  private readonly fetcher: typeof fetch
+  onBadToken?: () => void
+  onSignInRequired?: () => void
+
+  constructor(options: ApiClientOptions) {
+    this.token = options.token
+    this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
+    this.onBadToken = options.onBadToken
+    this.onSignInRequired = options.onSignInRequired
+  }
+
+  async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    let response: Response
+    try {
+      const headers = new Headers(init.headers)
+      if (this.token) {
+        headers.set('Authorization', `Bearer ${this.token}`)
+      }
+      if (init.body !== undefined && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json')
+      }
+
+      response = await this.fetcher(`/api${path}`, {
+        ...init,
+        redirect: 'error',
+        credentials: 'omit',
+        cache: 'no-store',
+        headers,
+      })
+    } catch (err) {
+      if (init.signal?.aborted) throw err
+      throw new ApiError(STRINGS.genericNetworkError, 0, 'network_error')
+    }
+
+    if (!response.ok) {
+      let code: ApiErrorCode = ''
+      let message = STRINGS.genericRequestFailed(response.status)
+      let retryAfterSeconds: number | undefined
+
+      try {
+        const body = (await response.json()) as {
+          error?: { code?: unknown; message?: unknown; retry_after_seconds?: unknown }
+        }
+        if (typeof body?.error?.code === 'string') {
+          code = body.error.code
+        }
+        if (typeof body?.error?.message === 'string' && body.error.message.trim()) {
+          message = body.error.message
+        }
+        if (
+          typeof body?.error?.retry_after_seconds === 'number' &&
+          Number.isFinite(body.error.retry_after_seconds)
+        ) {
+          retryAfterSeconds = body.error.retry_after_seconds
+        }
+      } catch {
+        // Non-JSON upstream bodies are never rendered raw.
+      }
+
+      if (response.status === 401 || code === 'bad_token') {
+        this.onBadToken?.()
+      } else if (response.status === 403 && code === 'sign_in_required') {
+        this.onSignInRequired?.()
+      }
+
+      throw new ApiError(message, response.status, code, retryAfterSeconds)
+    }
+
+    try {
+      return (await response.json()) as T
+    } catch {
+      throw new ApiError(STRINGS.genericInvalidJson, response.status, 'bad_response')
+    }
+  }
+
+  getApp(signal?: AbortSignal): Promise<AppInfo> {
+    return this.request<AppInfo>('/app', { signal })
+  }
+
+  getAccount(signal?: AbortSignal): Promise<Account> {
+    return this.request<Account>('/account', { signal })
+  }
+
+  sendCode(body: SendCodeRequest): Promise<SendCodeResponse> {
+    return this.request<SendCodeResponse>('/account/code', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  register(body: RegisterRequest): Promise<Account> {
+    return this.request<Account>('/account/register', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  loginWithCode(body: LoginCodeRequest): Promise<Account> {
+    return this.request<Account>('/account/login/code', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  loginWithPassword(body: LoginPasswordRequest): Promise<Account> {
+    return this.request<Account>('/account/login/password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  resetPassword(body: ResetPasswordRequest): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>('/account/password/reset', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  updatePassword(body: UpdatePasswordRequest): Promise<Account> {
+    return this.request<Account>('/account/password', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  }
+
+  logout(): Promise<Account> {
+    return this.request<Account>('/account/logout', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+  }
+
+  getLunarYear(year: number, signal?: AbortSignal): Promise<LunarYearResponse> {
+    return this.request<LunarYearResponse>(`/calendar/lunar-year?year=${encodeURIComponent(String(year))}`, {
+      signal,
+    })
+  }
+
+  getNow(signal?: AbortSignal): Promise<CalendarNowResponse> {
+    return this.request<CalendarNowResponse>('/calendar/now', { signal })
+  }
+
+  paipanSolar(input: SolarInput, signal?: AbortSignal): Promise<PaipanChart> {
+    return this.request<PaipanChart>('/paipan/solar', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      signal,
+    })
+  }
+
+  paipanLunar(input: LunarInput, signal?: AbortSignal): Promise<PaipanChart> {
+    return this.request<PaipanChart>('/paipan/lunar', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      signal,
+    })
+  }
+
+  paipanGanzhi(input: GanzhiInput, signal?: AbortSignal): Promise<PaipanChart> {
+    return this.request<PaipanChart>('/paipan/ganzhi', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      signal,
+    })
+  }
+}

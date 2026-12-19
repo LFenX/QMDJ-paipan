@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest'
+import { CalendarMockError, getCalendarNow, getLunarYear } from './calendar'
+import { MockAccountService } from './mockAccount'
+
+describe('dev calendar mock', () => {
+  it('returns leap month 6 for 2025 matching client-api.md', () => {
+    const res = getLunarYear(2025)
+    expect(res.year).toBe(2025)
+    expect(res.leap_month).toBe(6)
+    expect(res.months).toHaveLength(13)
+    expect(res.months[5]).toEqual({ month: 6, is_leap_month: false, name: '六月', days: 30 })
+    expect(res.months[6]).toEqual({ month: 6, is_leap_month: true, name: '闰六月', days: 29 })
+  })
+
+  it('clamps 2100 lunar month 12 to 1 supported day', () => {
+    const res = getLunarYear(2100)
+    expect(res.months).toHaveLength(12)
+    expect(res.months[11]).toEqual({ month: 12, is_leap_month: false, name: '十二月', days: 1 })
+  })
+
+  it('rejects years outside 1900-2100', () => {
+    expect(() => getLunarYear(1899)).toThrow(CalendarMockError)
+    expect(() => getLunarYear(2101)).toThrow(CalendarMockError)
+  })
+
+  it('converts 2025-08-01 to lunar 2025 leap 6 day 8', () => {
+    const now = getCalendarNow(new Date(2025, 7, 1, 10, 0))
+    expect(now.solar).toEqual({ year: 2025, month: 8, day: 1, hour: 10, minute: 0 })
+    expect(now.lunar).toEqual({
+      year: 2025,
+      month: 6,
+      day: 8,
+      is_leap_month: true,
+      hour: 10,
+      minute: 0,
+    })
+  })
+})
+
+describe('dev account mock covers all client-api.md error codes', () => {
+  it('simulates every account error code and core auth flow', () => {
+    const svc = new MockAccountService({ signedIn: false })
+
+    // invalid_email
+    expect(svc.sendCode({ email: 'not-an-email', purpose: 'login' })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_email' } },
+    })
+
+    // account_not_found
+    expect(svc.sendCode({ email: 'newuser@example.com', purpose: 'login' })).toMatchObject({
+      status: 404,
+      body: { error: { code: 'account_not_found' } },
+    })
+
+    // account_exists
+    expect(svc.sendCode({ email: 'demo@example.com', purpose: 'register' })).toMatchObject({
+      status: 409,
+      body: { error: { code: 'account_exists' } },
+    })
+
+    // otp_cooldown & rate_limited with retry_after_seconds
+    expect(svc.sendCode({ email: 'cooldown@example.com', purpose: 'login' })).toMatchObject({
+      status: 429,
+      body: { error: { code: 'otp_cooldown', retry_after_seconds: 42 } },
+    })
+    expect(svc.sendCode({ email: 'ratelimit@example.com', purpose: 'login' })).toMatchObject({
+      status: 429,
+      body: { error: { code: 'rate_limited', retry_after_seconds: 45 } },
+    })
+
+    // mail_failed & network_error & service_not_configured
+    expect(svc.sendCode({ email: 'mailfail@example.com', purpose: 'login' })).toMatchObject({
+      status: 502,
+      body: { error: { code: 'mail_failed' } },
+    })
+    expect(svc.sendCode({ email: 'offline@example.com', purpose: 'login' })).toMatchObject({
+      status: 502,
+      body: { error: { code: 'network_error' } },
+    })
+    expect(svc.sendCode({ email: 'unconfigured@example.com', purpose: 'login' })).toMatchObject({
+      status: 503,
+      body: { error: { code: 'service_not_configured' } },
+    })
+
+    // invalid_code & code_expired & weak_password & invalid_credentials
+    expect(svc.loginWithCode({ email: 'demo@example.com', code: '000000', remember: true })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_code' } },
+    })
+    expect(svc.loginWithCode({ email: 'demo@example.com', code: '999999', remember: true })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'code_expired' } },
+    })
+    expect(
+      svc.register({ email: 'newuser@example.com', code: '123456', remember: true, password: 'short' }),
+    ).toMatchObject({
+      status: 400,
+      body: { error: { code: 'weak_password' } },
+    })
+    expect(
+      svc.loginWithPassword({ email: 'demo@example.com', password: 'wrong-password', remember: true }),
+    ).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_credentials' } },
+    })
+
+    // sign_in_required & current_password_required
+    expect(svc.updatePassword({ new_password: 'newpassword123' })).toMatchObject({
+      status: 403,
+      body: { error: { code: 'sign_in_required' } },
+    })
+    expect(
+      svc.loginWithPassword({ email: 'demo@example.com', password: 'demo1234', remember: true }),
+    ).toMatchObject({
+      status: 200,
+      body: { signed_in: true, email: 'demo@example.com' },
+    })
+    expect(svc.updatePassword({ new_password: 'newpassword123' })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'current_password_required' } },
+    })
+    expect(
+      svc.updatePassword({ current_password: 'demo1234', new_password: 'newpassword123' }),
+    ).toMatchObject({
+      status: 200,
+      body: { signed_in: true, has_password: true },
+    })
+
+    // logout storage_error (500) & normal offline logout
+    svc.applyDevConfig({ logout_storage_error: true })
+    expect(svc.logout()).toMatchObject({
+      status: 500,
+      body: { error: { code: 'storage_error' } },
+    })
+    svc.applyDevConfig({ logout_storage_error: false, offline: true })
+    expect(svc.logout()).toMatchObject({
+      status: 200,
+      body: { signed_in: false, email: '' },
+    })
+
+    // remember=false fallback when session could not be persisted locally
+    expect(
+      svc.loginWithPassword({ email: 'nosave@example.com', password: 'demo1234', remember: true }),
+    ).toMatchObject({
+      status: 200,
+      body: { signed_in: true, email: 'nosave@example.com', remember: false },
+    })
+  })
+})
