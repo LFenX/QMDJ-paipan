@@ -181,14 +181,20 @@ function copySelected(text){
 }
 async function copy(button){
  const text=el(button.dataset.copy).textContent;
- let ok=false;
- try{
-   if(navigator.clipboard&&navigator.clipboard.writeText){
-     await navigator.clipboard.writeText(text);
-     ok=true;
-   }
- }catch(e){}
- if(!ok)ok=copySelected(text);
+ // 旧版 WebView 等到剪贴板权限请求被拒时，点按授权可能已经过期。
+ let ok=copySelected(text);
+ if(!ok){
+   let timer;
+   try{
+     if(navigator.clipboard&&navigator.clipboard.writeText){
+       ok=await Promise.race([
+         navigator.clipboard.writeText(text).then(()=>true),
+         new Promise(resolve=>{timer=setTimeout(()=>resolve(false),1000)})
+       ]);
+     }
+   }catch(e){}
+   finally{clearTimeout(timer)}
+ }
  const notice=el('notice');
  clearTimeout(notice.timer);
  clearTimeout(button.timer);
