@@ -1,7 +1,8 @@
 ﻿[CmdletBinding()]
 param(
     [string]$Version,
-    [string]$AccountURL = ''
+    [string]$AccountURL = '',
+    [string]$LicensePublicKey = ''
 )
 
 Set-StrictMode -Version Latest
@@ -25,6 +26,15 @@ if ($AccountURL) {
     }
 }
 
+$licenseMode = 'off'
+if ($LicensePublicKey) {
+    if ($LicensePublicKey -cnotmatch '\A[A-Za-z0-9+/]{43}=\z' -or
+        [Convert]::ToBase64String([Convert]::FromBase64String($LicensePublicKey)) -cne $LicensePublicKey) {
+        throw '激活公钥必须是以标准 Base64 编码的 32 字节公钥。'
+    }
+    $licenseMode = 'enforce'
+}
+
 Push-Location -LiteralPath $web
 try {
     pnpm install --frozen-lockfile
@@ -39,6 +49,7 @@ Push-Location -LiteralPath $root
 try {
     $env:CGO_ENABLED = '0'
     $flags = "-s -w -H windowsgui -X main.version=$Version -X main.accountURL=$AccountURL"
+    $flags += " -X main.licenseMode=$licenseMode -X main.licensePublicKey=$LicensePublicKey"
     go build -trimpath -tags webui -ldflags $flags -o build/qmdj.exe ./cmd/qmdj
     if ($LASTEXITCODE -ne 0) { throw '客户端编译失败。' }
     & (Join-Path $PSScriptRoot 'set-icon.ps1') (Join-Path $root 'build\qmdj.exe') -Version $Version

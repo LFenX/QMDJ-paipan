@@ -2,7 +2,8 @@
 param(
     [string]$Version,
     [string]$AccountURL = '',
-    [string]$CompilerPath
+    [string]$CompilerPath,
+    [string]$LicensePublicKey = ''
 )
 
 Set-StrictMode -Version Latest
@@ -22,7 +23,10 @@ if (-not $Version) {
 }
 
 # 每次重新编译，避免把上一轮联调地址或版本带进安装包。
-& (Join-Path $PSScriptRoot 'build.ps1') -Version $Version -AccountURL $AccountURL
+if (-not $LicensePublicKey) {
+    Write-Warning '未启用激活限制，安装包仅供本机开发测试。'
+}
+& (Join-Path $PSScriptRoot 'build.ps1') -Version $Version -AccountURL $AccountURL -LicensePublicKey $LicensePublicKey
 $payload = Join-Path $root 'build\qmdj.exe'
 $info = (go version -m $payload) -join ' '
 if ($LASTEXITCODE -ne 0 -or $info -notmatch 'GOOS=windows' -or $info -notmatch 'GOARCH=amd64' -or
