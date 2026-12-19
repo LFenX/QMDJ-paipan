@@ -166,9 +166,16 @@ export interface ApiErrorBody {
   }
 }
 
+export type AppPlatform = 'windows' | 'android'
+
 export interface AppInfo {
   version: string
   account_service_configured: boolean
+  platform?: AppPlatform
+}
+
+export function resolvePlatform(platform?: string | null): AppPlatform {
+  return platform === 'android' ? 'android' : 'windows'
 }
 
 export interface Account {

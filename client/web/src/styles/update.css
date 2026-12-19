@@ -304,6 +304,10 @@
     gap: 10px;
   }
 
+  .qm-upd:not(.is-card) .qm-upd-body small {
+    white-space: normal;
+  }
+
   .qm-upd:not(.is-card) .qm-upd-btn,
   .qm-upd.is-card .qm-upd-btn {
     height: 40px;

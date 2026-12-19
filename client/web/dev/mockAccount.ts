@@ -1,4 +1,4 @@
-import type { Account, AppInfo, CodePurpose } from '../src/api/types.ts'
+import type { Account, AppInfo, AppPlatform, CodePurpose } from '../src/api/types.ts'
 
 export interface MockResponse {
   status: number
@@ -23,6 +23,7 @@ export interface DevConfigPatch {
   email?: string
   avatar?: string
   offline?: boolean
+  platform?: AppPlatform
   account_service_configured?: boolean
   logout_storage_error?: boolean
   avatar_storage_error?: boolean
@@ -82,6 +83,7 @@ export class MockAccountService {
   private users = new Map<string, StoredUser>()
   private codes = new Map<string, IssuedCode>()
   private version = '0.2.0-dev'
+  private platform: AppPlatform = 'windows'
   private accountServiceConfigured = true
   private signedInEmail: string | null = DEFAULT_DEMO_EMAIL
   private lastEmail = DEFAULT_DEMO_EMAIL
@@ -100,6 +102,7 @@ export class MockAccountService {
     this.users.set(DEFAULT_DEMO_EMAIL, { email: DEFAULT_DEMO_EMAIL, password: DEFAULT_DEMO_PASS, avatar: '' })
     this.users.set('nosave@example.com', { email: 'nosave@example.com', password: DEFAULT_DEMO_PASS, avatar: '' })
     this.accountServiceConfigured = options?.configured ?? true
+    this.platform = 'windows'
     this.offline = options?.offline ?? false
     this.logoutStorageError = false
     this.avatarStorageError = false
@@ -117,6 +120,9 @@ export class MockAccountService {
     }
     if (typeof patch.offline === 'boolean') {
       this.offline = patch.offline
+    }
+    if (patch.platform === 'windows' || patch.platform === 'android') {
+      this.platform = patch.platform
     }
     if (typeof patch.logout_storage_error === 'boolean') {
       this.logoutStorageError = patch.logout_storage_error
@@ -147,6 +153,7 @@ export class MockAccountService {
     return {
       version: this.version,
       account_service_configured: this.accountServiceConfigured,
+      platform: this.platform,
     }
   }
 

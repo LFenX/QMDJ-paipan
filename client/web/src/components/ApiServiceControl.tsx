@@ -5,6 +5,7 @@ import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
 import type { ApiServiceStatus } from '../api/types'
+import { copyText } from '../clipboard'
 import { STRINGS } from '../strings'
 import { Glyph } from './Glyph'
 
@@ -18,35 +19,6 @@ const DEFAULT_STATUS: ApiServiceStatus = {
 
 const POLL_INTERVAL_MS = 2000
 const COPY_FEEDBACK_MS = 1800
-
-async function copyText(text: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // Fall through to execCommand fallback for WebViews without Clipboard API permission.
-    }
-  }
-  if (typeof document === 'undefined') return false
-  const area = document.createElement('textarea')
-  area.value = text
-  area.setAttribute('readonly', '')
-  area.style.position = 'fixed'
-  area.style.opacity = '0'
-  area.style.pointerEvents = 'none'
-  document.body.appendChild(area)
-  area.select()
-  let ok = false
-  try {
-    ok = document.execCommand('copy')
-  } catch {
-    ok = false
-  } finally {
-    document.body.removeChild(area)
-  }
-  return ok
-}
 
 export interface ApiServiceControlProps {
   api: ApiClient
@@ -269,22 +241,23 @@ export function ApiServiceControl({ api, active = true }: ApiServiceControlProps
     }
   }
 
-  const handleCopy = async () => {
+  const handleCopy = () => {
     if (!status.running || !status.url) return
     setPanelError('')
-    const ok = await copyText(status.url)
-    if (!ok) {
-      setPanelError(STRINGS.apiServiceCopyFailed)
-      return
-    }
-    setCopied(true)
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current)
-    }
-    copyTimerRef.current = window.setTimeout(() => {
-      setCopied(false)
-      copyTimerRef.current = null
-    }, COPY_FEEDBACK_MS)
+    void copyText(status.url).then((ok) => {
+      if (!ok) {
+        setPanelError(STRINGS.apiServiceCopyFailed)
+        return
+      }
+      setCopied(true)
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false)
+        copyTimerRef.current = null
+      }, COPY_FEEDBACK_MS)
+    })
   }
 
   const handleOpenDocs = async () => {
@@ -397,7 +370,7 @@ export function ApiServiceControl({ api, active = true }: ApiServiceControlProps
                 type="button"
                 className="qm-api-copy-btn"
                 disabled={!status.running || !status.url}
-                onClick={() => void handleCopy()}
+                onClick={handleCopy}
               >
                 {copied ? STRINGS.apiServiceCopied : STRINGS.apiServiceCopy}
               </button>
