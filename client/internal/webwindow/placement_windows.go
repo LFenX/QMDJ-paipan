@@ -34,6 +34,7 @@ var (
 	getWindowRect        = user32.NewProc("GetWindowRect")
 	getClientRect        = user32.NewProc("GetClientRect")
 	isZoomed             = user32.NewProc("IsZoomed")
+	isArranged           = user32.NewProc("IsWindowArranged")
 	systemParametersInfo = user32.NewProc("SystemParametersInfoW")
 	adjustForDPI         = user32.NewProc("AdjustWindowRectExForDpi")
 )
@@ -155,11 +156,23 @@ func position(handle uintptr, r rect) {
 		uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), 0x0014)
 }
 
-func adjustWindow(handle uintptr, first bool) {
+func normalWindow(handle uintptr) bool {
 	if minimized, _, _ := isIconic.Call(handle); minimized != 0 {
-		return
+		return false
 	}
 	if maximized, _, _ := isZoomed.Call(handle); maximized != 0 {
+		return false
+	}
+	// 贴边分屏也会收到 SIZE_RESTORED，Windows 10 1903 起可单独判断。
+	if isArranged.Find() == nil {
+		arranged, _, _ := isArranged.Call(handle)
+		return arranged == 0
+	}
+	return true
+}
+
+func adjustWindow(handle uintptr, first bool) {
+	if !normalWindow(handle) {
 		return
 	}
 	var outer, client rect

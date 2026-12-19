@@ -22,6 +22,7 @@ const (
 	wmSetFocus      = 0x0007
 	wmGetMinMaxInfo = 0x0024
 	wmSizing        = 0x0214
+	wmAdjustSize    = 0x8000
 	wmDPIChanged    = 0x02e0
 	wmClose         = 0x0010
 	wmDestroy       = 0x0002
@@ -212,12 +213,17 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 				postQuitMessage.Call(0)
 				return 0
 			}
-		case wmSize:
-			// 贴靠、还原和跨屏缩放可能跳过 WM_SIZING。SetWindowPos 会同步触发 WM_SIZE。
-			if dialog == nil && wParam == 0 && !adjusting {
+		case wmAdjustSize:
+			if dialog == nil && !adjusting {
 				adjusting = true
 				adjustWindow(handle, false)
 				adjusting = false
+			}
+			return 0
+		case wmSize:
+			// 等系统完成贴边分屏或还原后再检查，避免把分屏误判为普通窗口。
+			if dialog == nil && wParam == 0 && !adjusting {
+				postWindowMessage(handle, wmAdjustSize)
 			}
 			if ready {
 				if wParam == 1 {
@@ -237,7 +243,7 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 				view.Focus()
 			}
 		case wmGetMinMaxInfo:
-			if dialog != nil {
+			if dialog != nil || !normalWindow(handle) {
 				break
 			}
 			limits := *(**minMaxInfo)(unsafe.Pointer(&lParam))
@@ -245,10 +251,7 @@ func nativeWindow(title, target, profile, path string, dialog *Dialog, focus fun
 			limits.MinTrackSize = point{min(size.X, limits.MaxTrackSize.X), min(size.Y, limits.MaxTrackSize.Y)}
 			return 0
 		case wmSizing:
-			if dialog != nil {
-				break
-			}
-			if maximized, _, _ := isZoomed.Call(handle); maximized != 0 {
+			if dialog != nil || !normalWindow(handle) {
 				break
 			}
 			proposed := *(**rect)(unsafe.Pointer(&lParam))
