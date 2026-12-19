@@ -32,7 +32,7 @@ export function App({ token, client: injectedClient }: AppProps) {
     const instance = injectedClient ?? new ApiClient({ token })
     instance.onBadToken = () => setTokenError(STRINGS.tokenErrorLead)
     instance.onSignInRequired = () => {
-      setAccount((prev) => (prev ? { ...prev, signed_in: false, email: '' } : prev))
+      setAccount((prev) => (prev ? { ...prev, signed_in: false, email: '', avatar: '' } : prev))
       setSessionNotice(null)
       setPage('login')
     }

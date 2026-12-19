@@ -24,6 +24,7 @@ export type ApiErrorCode =
   | 'rate_limited'
   | 'mail_failed'
   | 'network_error'
+  | 'invalid_avatar'
   | 'storage_error'
   | 'service_not_configured'
   | 'invalid_date'
@@ -51,6 +52,7 @@ export interface AppInfo {
 export interface Account {
   signed_in: boolean
   email: string
+  avatar?: string
   has_password: boolean
   remember: boolean
   offline: boolean
@@ -97,6 +99,10 @@ export interface ResetPasswordRequest {
 export interface UpdatePasswordRequest {
   new_password: string
   current_password?: string
+}
+
+export interface UpdateAvatarRequest {
+  avatar: string
 }
 
 export interface LunarMonthOption {

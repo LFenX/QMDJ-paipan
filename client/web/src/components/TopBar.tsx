@@ -3,6 +3,7 @@
 import type { Account, AppInfo } from '../api/types'
 import { STRINGS } from '../strings'
 import type { Theme } from '../theme'
+import { Avatar } from './Avatar'
 import { BrandMark } from './BrandMark'
 import { Glyph } from './Glyph'
 
@@ -92,10 +93,7 @@ export function TopBar({
               aria-label={STRINGS.accountPillAria(account.email)}
               onClick={() => onNavigate('settings')}
             >
-              <span
-                className={account.offline ? 'qm-status-dot is-offline' : 'qm-status-dot is-online'}
-                aria-hidden="true"
-              />
+              <Avatar value={account.avatar} seed={account.email} size={22} />
               <span className="qm-account-email">{account.email}</span>
             </button>
           ) : (

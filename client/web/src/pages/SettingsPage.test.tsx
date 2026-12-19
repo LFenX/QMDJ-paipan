@@ -203,4 +203,55 @@ describe('SettingsPage', () => {
       )
     })
   })
+
+  it('opens avatar picker from SettingsPage, saves via POST /api/account/avatar, and handles save failure', async () => {
+    const user = userEvent.setup()
+    const onAccountUpdated = vi.fn()
+    let failFirst = true
+
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      if (String(input) === '/api/account/avatar' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { avatar: string }
+        if (failFirst) {
+          failFirst = false
+          return jsonResponse({ error: { code: 'storage_error', message: '未能保存头像，请重试' } }, 500)
+        }
+        return jsonResponse({ ...ACCOUNT_WITH_PASSWORD, avatar: body.avatar })
+      }
+      return jsonResponse({ error: { code: 'not_found', message: '未找到' } }, 404)
+    })
+
+    const api = new ApiClient({ token: 'tok', fetcher })
+    render(
+      <SettingsPage
+        api={api}
+        appInfo={APP_INFO}
+        account={{ ...ACCOUNT_WITH_PASSWORD, avatar: '' }}
+        theme="light"
+        onSelectTheme={vi.fn()}
+        onAccountUpdated={onAccountUpdated}
+        onLoggedOut={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: STRINGS.avatarEditAria }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /插画/ }))
+    await user.click(screen.getByRole('option', { name: '插画 3' }))
+    await user.click(screen.getByRole('button', { name: STRINGS.avatarBtnSave }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('未能保存头像，请重试')
+    })
+    expect(onAccountUpdated).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: STRINGS.avatarBtnSave }))
+    await waitFor(() => {
+      expect(onAccountUpdated).toHaveBeenCalledWith(
+        expect.objectContaining({ avatar: 'lorelei-3' }),
+      )
+    })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
 })

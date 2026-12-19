@@ -39,19 +39,8 @@
 .qm-account-identity {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
-}
-
-.qm-account-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  display: inline-grid;
-  place-items: center;
-  flex: none;
 }
 
 .qm-account-copy {
