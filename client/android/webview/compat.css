@@ -25,6 +25,17 @@
   .qm-role-badge { font-size: 10px; }
   .qm-stem-col, .qm-stem-plus, .qm-palace-door, .qm-palace-name { font-size: 14px; }
   .qm-echo-solar, .qm-echo-zodiac { display: none; }
+  @media (max-width: 559px), (max-height: 500px) and (orientation: landscape) {
+    .qm-api-backdrop { top: 0; left: 0; right: 0; bottom: 0; }
+    .qm-api-panel {
+      left: 10px; right: 10px; bottom: 10px; margin-left: auto;
+      max-height: calc(var(--vvh, 100vh) - 20px);
+    }
+  }
+  @media (max-width: 390px) {
+    .qm-tb-nav.has-admin ~ .qm-clock { display: none; }
+    .qm-topbar .qm-tb-nav.has-admin ~ .qm-tb-avatar { margin-left: auto; }
+  }
   @media (max-width: 559px) {
     .qm-topbar { flex-wrap: wrap; height: auto; }
     .qm-tb-offline { margin: 4px 0; }
