@@ -3,10 +3,6 @@ import sys
 import os
 import calendar
 import datetime
-import re
-from zhdate import ZhDate
-
-_SOLAR_INPUT_RE = re.compile(r'(\d{0,5})年(\d{1,3})月(\d{1,3})[号日]?(\d{1,3})[点时]?(\d{1,3})分?')
 
 # 启动时确保"配置/"目录存在；登录、记住密码等模块会写入该目录。
 try:
@@ -23,14 +19,25 @@ from spadigix_core import (
     build_chart_from_solar,
     fields_for_lunar_input_button,
 )
+from qmdj_paipan import PaipanError, leap_month, lunar_month_days, solar_to_lunar
 from PyQt6.QtWidgets import QTextBrowser, QApplication, QDialog, QMainWindow, QWidget, QVBoxLayout, QLabel, QHBoxLayout, \
     QLineEdit, QGridLayout, QPushButton, QFrame, QMessageBox,QStackedWidget,QCheckBox
 from PyQt6.QtGui import QFont
-from PyQt6.QtCore import Qt, QTimer, QDateTime
+from PyQt6.QtCore import Qt, QTimer, QDateTime, QSignalBlocker
 from PyQt6.QtGui import QPixmap, QBrush, QIcon,QPainter,QColor
 from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import QComboBox, QScrollArea, QGraphicsDropShadowEffect, QInputDialog, QSizePolicy, QSpacerItem, \
     QSplashScreen
+
+
+LUNAR_MONTHS = tuple(LUNAR_MONTH_TEXT_TO_NUMBER)
+LUNAR_DAYS = tuple(LUNAR_DAY_TEXT_TO_NUMBER)
+LAST_LUNAR = solar_to_lunar(datetime.date(2100, 12, 31))
+
+
+def _number(text):
+    # 输入过程中可能只有半个日期，也可能是很长的粘贴文本。
+    return int(text) if len(text) <= 5 and text.isdecimal() else None
 
 
 class InputWithComboBox(QWidget):
@@ -97,6 +104,17 @@ class InputWithComboBox(QWidget):
         self.setLayout(layout)
         # 连接槽函数，当选项变化时，将选项文本设置到输入框
         self.combo_box.currentTextChanged.connect(self.set_input_text)
+
+    def sync_selection(self, text):
+        # 重建下拉项不能把手输的无效日期静默改成另一个日期。
+        with QSignalBlocker(self.combo_box):
+            self.combo_box.setCurrentIndex(self.combo_box.findText(text) if text else 0)
+
+    def set_options(self, options):
+        with QSignalBlocker(self.combo_box):
+            self.combo_box.clear()
+            self.combo_box.addItems(options)
+            self.sync_selection(self.input_text.text())
 
     def clearr(self):
         self.input_text.clear()
@@ -175,55 +193,57 @@ class TimeInfoApp(QMainWindow):
         self.time_entry3.input_text.setText(str(current_time.day))
         self.time_entry4.input_text.setText(str(current_time.hour))
         self.time_entry5.input_text.setText(str(current_time.minute))
+
     def set_current_time_nongli(self):
-        current_datetime = datetime.datetime.now()
-        lunar_date = ZhDate.from_datetime(current_datetime)
-        lunar_year = lunar_date.lunar_year
-        lunar_month = lunar_date.lunar_month
-        lunar_day = lunar_date.lunar_day
-        solar_hour = current_datetime.hour
-        solar_minute = current_datetime.minute
-        lunar_to_numeric = {
-            "初一": 1, "初二": 2, "初三": 3, "初四": 4, "初五": 5,
-            "初六": 6, "初七": 7, "初八": 8, "初九": 9, "初十": 10,
-            "十一": 11, "十二": 12, "十三": 13, "十四": 14, "十五": 15,
-            "十六": 16, "十七": 17, "十八": 18, "十九": 19, "二十": 20,
-            "廿一": 21, "廿二": 22, "廿三": 23, "廿四": 24, "廿五": 25,
-            "廿六": 26, "廿七": 27, "廿八": 28, "廿九": 29, "三十": 30
-        }
-        month_dict = {
-            "一": 1,
-            "二": 2,
-            "三": 3,
-            "四": 4,
-            "五": 5,
-            "六": 6,
-            "七": 7,
-            "八": 8,
-            "九": 9,
-            "十": 10,
-            "十一": 11,
-            "十二": 12
-        }
+        now = datetime.datetime.now()
+        try:
+            lunar = solar_to_lunar(now.date())
+        except PaipanError as error:
+            self._show_warning(error.message)
+            return
+        month = ("闰" if lunar["is_leap_month"] else "") + LUNAR_MONTHS[lunar["month"] - 1]
+        values = (lunar["year"], month, LUNAR_DAYS[lunar["day"] - 1], now.hour, now.minute)
+        for field, value in zip(self.lunar_fields, values):
+            field.input_text.setText(str(value))
 
-        for key in lunar_to_numeric:
-            if lunar_to_numeric[key] == lunar_day:
-                lunar_day = key
-                break
-            else:
-                continue
-        for key in month_dict:
-            if month_dict[key] == lunar_month:
-                lunar_month = key
-                break
-            else:
-                continue
-        self.NIANSHUCHUKUANGNONGLI_shuru.input_text.setText(str(lunar_year))
-        self.YUESHUCHUKUANGNONGLI_shuru.input_text.setText(str(lunar_month))
-        self.RISHUCHUKUANGNONGLI_shuru.input_text.setText(str(lunar_day))
-        self.SHISHUCHUKUANGNONGLI_shuru.input_text.setText(str(solar_hour))
-        self.JIEQIYDSHUCHUNONGLI_shuru.input_text.setText(str(solar_minute))
+    def _solar_months(self):
+        start = 2 if _number(self.time_entry1.input_text.text()) == 1900 else 1
+        self.time_entry2.set_options([str(m) for m in range(start, 13)])
+        self._solar_days()
 
+    def _solar_days(self):
+        year = _number(self.time_entry1.input_text.text())
+        month = _number(self.time_entry2.input_text.text())
+        days = 31
+        if month in range(1, 13):
+            # 年份没输完时保留 2 月 29 日选项。
+            days = calendar.monthrange(year if year in range(1900, 2101) else 2000, month)[1]
+        self.time_entry3.set_options([str(d) for d in range(1, days + 1)])
+
+    def _lunar_months(self):
+        year = _number(self.lunar_fields[0].input_text.text())
+        months = list(LUNAR_MONTHS)
+        if year in range(1900, 2101):
+            leap = leap_month(year)
+            if leap:
+                months.insert(leap, "闰" + LUNAR_MONTHS[leap - 1])
+        self.lunar_fields[1].set_options(months)
+        self._lunar_days()
+
+    def _lunar_days(self):
+        year = _number(self.lunar_fields[0].input_text.text())
+        text = self.lunar_fields[1].input_text.text()
+        month = LUNAR_MONTH_TEXT_TO_NUMBER.get(text.removeprefix("闰"))
+        days = 30
+        if year in range(1900, 2101) and month:
+            try:
+                days = lunar_month_days(year, month, text.startswith("闰"))
+            except PaipanError:
+                # 手输的闰月可能在修改年或月之后不再存在，提交时再提示。
+                days = 0
+            if (year, month) == (LAST_LUNAR["year"], LAST_LUNAR["month"]):
+                days = min(days, LAST_LUNAR["day"])
+        self.lunar_fields[2].set_options(LUNAR_DAYS[:days])
 
     def set_current_time_lunar(self):
         now = datetime.datetime.now()
@@ -848,23 +868,29 @@ class TimeInfoApp(QMainWindow):
         self.shuipingnonglishurushuchubuju = QGridLayout()
         self.shuipingnonglishurushuchubuju.setSpacing(0)
 
-        self.NIANSHUCHUKUANGNONGLI_shuru = InputWithComboBox(options=[str(i) for i in range(1900, 2100)])
+        self.NIANSHUCHUKUANGNONGLI_shuru = InputWithComboBox(options=[str(i) for i in range(1900, 2101)])
         self.nianlabelnongli = QLabel('年')
-        self.YUESHUCHUKUANGNONGLI_shuru = InputWithComboBox(options=["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"])
+        self.YUESHUCHUKUANGNONGLI_shuru = InputWithComboBox(options=LUNAR_MONTHS)
         self.yuelabelnongli = QLabel('月')
-        self.RISHUCHUKUANGNONGLI_shuru = InputWithComboBox(options=["初一", "初二", "初三", "初四", "初五",
-                "初六", "初七", "初八", "初九", "初十",
-                "十一", "十二", "十三", "十四", "十五",
-                "十六", "十七", "十八", "十九", "二十",
-                "廿一", "廿二", "廿三", "廿四", "廿五",
-                "廿六", "廿七", "廿八", "廿九", "三十"])
+        self.RISHUCHUKUANGNONGLI_shuru = InputWithComboBox(options=LUNAR_DAYS)
         self.rilabelnongli = QLabel('日')
         self.SHISHUCHUKUANGNONGLI_shuru = InputWithComboBox(options=[str(i) for i in range(0, 24)])
         self.shilabelnongli = QLabel('时')
         self.JIEQIYDSHUCHUNONGLI_shuru = InputWithComboBox(options=[str(i) for i in range(0, 60)])
         self.jieqilabelnongli = QLabel('分')
-        for entry in [self.NIANSHUCHUKUANGNONGLI_shuru, self.YUESHUCHUKUANGNONGLI_shuru, self.RISHUCHUKUANGNONGLI_shuru,
-                      self.SHISHUCHUKUANGNONGLI_shuru, self.JIEQIYDSHUCHUNONGLI_shuru]:
+        self.lunar_fields = (
+            self.NIANSHUCHUKUANGNONGLI_shuru, self.YUESHUCHUKUANGNONGLI_shuru,
+            self.RISHUCHUKUANGNONGLI_shuru, self.SHISHUCHUKUANGNONGLI_shuru, self.JIEQIYDSHUCHUNONGLI_shuru,
+        )
+        for entry in (self.time_entry1, self.time_entry2, self.time_entry3, *self.lunar_fields):
+            entry.input_text.textChanged.connect(entry.sync_selection)
+            # 选中第一项时索引可能没变，仍需要填入输入框。
+            entry.combo_box.textActivated.connect(entry.set_input_text)
+        self.time_entry1.input_text.textChanged.connect(self._solar_months)
+        self.time_entry2.input_text.textChanged.connect(self._solar_days)
+        self.lunar_fields[0].input_text.textChanged.connect(self._lunar_months)
+        self.lunar_fields[1].input_text.textChanged.connect(self._lunar_days)
+        for entry in self.lunar_fields:
             entry.input_text.setStyleSheet("border: 2px solid gray;")
             entry.input_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
             entry.input_text.setFixedSize(90, 25)
@@ -1573,33 +1599,13 @@ class TimeInfoApp(QMainWindow):
                     box.setStyleSheet("border:none;padding-top: 10px;")
             box.setText(text)
 
-    def _parse_solar_inputs(self, ye, mo, da, ho, mi, image_path1):
-        user_time = ye + '年' + mo + '月' + da + '日' + ho + '时' + mi + '分'
-        matches = _SOLAR_INPUT_RE.search(user_time)
-        if not matches:
-            self._show_warning("您输入的阳历时间信息格式不正确哟，请完整输入所有时间信息。", image_path1)
-            return None
-        yearr, monthh, dayy, hourr, minutee = [int(matches.group(i)) for i in range(1, 6)]
-        nianfen = "闰年" if calendar.isleap(yearr) else "平年"
-        days_in_month = {
-            1: 31, 2: 29 if calendar.isleap(yearr) else 28, 3: 31, 4: 30,
-            5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31,
-        }
-        if not (1900 <= yearr <= 2100 and 1 <= monthh <= 12 and 1 <= dayy <= 31 and 0 <= hourr <= 23 and 0 <= minutee <= 60):
-            self._show_warning("输入的时间不存在，请重新输入!", image_path1)
-            return None
-        if yearr == 1900 and monthh == 1:
-            self._show_warning("1900年2月1号0时0分以前的时间点不支持哦，重新选个时间点吧。", image_path1)
-            return None
-        if dayy > days_in_month[monthh]:
-            if monthh == 2:
-                self._show_warning("%s的%s月没有第%s天哦，重新输一下吧!" % (nianfen, str(monthh), str(dayy)), image_path1)
-            else:
-                self._show_warning("%s月可没有第%s天哦，重新输一遍吧!" % (str(monthh), str(dayy)), image_path1)
-            return None
-        return yearr, monthh, dayy, hourr, minutee
-
     def show_info(self):
+        try:
+            self._show_info()
+        except PaipanError as error:
+            self._show_warning(error.message, os.path.join(os.path.dirname(__file__), "资源图片", "JGT.png"))
+
+    def _show_info(self):
         base_path = os.path.dirname(__file__)
         image_path1 = os.path.join(base_path, '资源图片', 'JGT.png')
 
@@ -1615,15 +1621,9 @@ class TimeInfoApp(QMainWindow):
         ho_lunar = self.SHISHUCHUKUANG_shuru.input_text.text()
         jieqi_lunar = self.JIEQIYDSHUCHU_shuru.input_text.text()
 
-        ye_nongli = self.NIANSHUCHUKUANGNONGLI_shuru.input_text.text()
-        mo_nonglii = self.YUESHUCHUKUANGNONGLI_shuru.input_text.text()
-        da_nonglii = self.RISHUCHUKUANGNONGLI_shuru.input_text.text()
-        ho_nongli = self.SHISHUCHUKUANGNONGLI_shuru.input_text.text()
-        jieqi_nongli = self.JIEQIYDSHUCHUNONGLI_shuru.input_text.text()
-
         solar_inputs = [ye, mo, da, ho, mi]
         ganzhi_inputs = [ye_lunar, mo_lunar, da_lunar, ho_lunar, jieqi_lunar]
-        nongli_inputs = [ye_nongli, mo_nonglii, da_nonglii, ho_nongli, jieqi_nongli]
+        nongli_inputs = [field.input_text.text() for field in self.lunar_fields]
 
         if not any(solar_inputs + ganzhi_inputs + nongli_inputs):
             self._show_warning('施主，”巧妇难为无米之炊“，您得输入点东西我才能为您运算啊。', image_path1)
@@ -1633,8 +1633,9 @@ class TimeInfoApp(QMainWindow):
             if not all(solar_inputs):
                 self._show_warning("请完整输入所有时间信息。", image_path1)
                 return
-            parsed = self._parse_solar_inputs(ye, mo, da, ho, mi, image_path1)
-            if parsed is None:
+            parsed = [_number(text) for text in solar_inputs]
+            if None in parsed:
+                self._show_warning("请用数字输入公历年、月、日、时、分。", image_path1)
                 return
             self._render_chart_result(build_chart_from_solar(*parsed))
             return
@@ -1653,24 +1654,19 @@ class TimeInfoApp(QMainWindow):
             if not all(nongli_inputs):
                 self._show_warning("请完整输入所有时间信息。", image_path1)
                 return
-            if (
-                ye_nongli in [str(i) for i in range(1900, 2101)]
-                and mo_nonglii in LUNAR_MONTH_TEXT_TO_NUMBER
-                and da_nonglii in LUNAR_DAY_TEXT_TO_NUMBER
-                and ho_nongli in [str(i) for i in range(0, 24)]
-                and jieqi_nongli in [str(i) for i in range(0, 60)]
-            ):
-                self._render_chart_result(
-                    build_chart_from_lunar_date(
-                        int(ye_nongli),
-                        LUNAR_MONTH_TEXT_TO_NUMBER[mo_nonglii],
-                        LUNAR_DAY_TEXT_TO_NUMBER[da_nonglii],
-                        int(ho_nongli),
-                        int(jieqi_nongli),
-                    )
-                )
+            year, month, day, hour, minute = nongli_inputs
+            numbers = [_number(s) for s in (year, hour, minute)]
+            if None in numbers:
+                self._show_warning("请用数字输入农历年、时、分。", image_path1)
                 return
-            self._show_warning("您输入的农历时间信息格式不正确哟，请完整输入所有时间信息。", image_path1)
+            month_number = LUNAR_MONTH_TEXT_TO_NUMBER.get(month.removeprefix("闰"))
+            day_number = LUNAR_DAY_TEXT_TO_NUMBER.get(day)
+            if not month_number or not day_number:
+                self._show_warning("请选择有效的农历月和日，例如闰六、初八。", image_path1)
+                return
+            self._render_chart_result(build_chart_from_lunar_date(
+                numbers[0], month_number, day_number, numbers[1], numbers[2], is_leap_month=month.startswith("闰")
+            ))
 
     def clear_all_outputs(self):
         self.time_entry1.input_text.clear()
