@@ -3,20 +3,11 @@ import unittest
 
 from samples import BOARDS, PALACES, boxes, info, rows
 import spadigix_core as core
+import qmdj_paipan as qmdj
 
 
 def board_key(chart):
     return f"{chart.yinyang_dun}{PALACES.index(chart.qiju) + 1}局-{chart.hour_ganzhi}"
-
-
-def invalid_input(row):
-    args = row["input"]
-    if row["kind"] == "solar":
-        return core.build_chart_from_solar(*args)
-    if row["kind"] == "ganzhi":
-        return core.build_chart_from_ganzhi(*args)
-    # 旧界面会把闰月当普通月传进来。
-    return core.build_chart_from_lunar_date(*args[:3], *args[4:])
 
 
 class GoldenTests(unittest.TestCase):
@@ -40,48 +31,40 @@ class GoldenTests(unittest.TestCase):
         self.assertEqual(seen, BOARDS.keys())
 
     def test_solar_and_regular_lunar_dates(self):
-        for filename in ("solar.jsonl", "leap_months.jsonl"):
-            for row in rows(filename):
-                with self.subTest(solar=row["solar"]):
-                    solar = row["solar"]
-                    chart = core.build_chart_from_solar(*solar)
-                    self.check_chart(chart, row)
-                    # ChartResult 没有农历字段，另核对标题所用的农历转换。
-                    lunar = core.ZhDate.from_datetime(datetime.datetime(*solar[:3]))
-                    self.assertEqual([lunar.lunar_year, lunar.lunar_month, lunar.lunar_day,
-                                      lunar.leap_month], row["lunar"])
-                    if not row["lunar"][3]:
-                        other = core.build_chart_from_lunar_date(*row["lunar"][:3], *solar[3:])
-                        self.assertEqual(chart, other)
+        for row in rows("solar.jsonl"):
+            with self.subTest(solar=row["solar"]):
+                solar = row["solar"]
+                chart = core.build_chart_from_solar(*solar)
+                self.check_chart(chart, row)
+                lunar = qmdj.solar_to_lunar(datetime.date(*solar[:3]))
+                self.assertEqual([lunar[k] for k in ("year", "month", "day", "is_leap_month")], row["lunar"])
+                if not row["lunar"][3]:
+                    other = core.build_chart_from_lunar_date(*row["lunar"][:3], *solar[3:])
+                    self.assertEqual(chart, other)
 
-    @unittest.expectedFailure
     def test_leap_months_by_lunar_input(self):
-        # 先跑完全部日期再断言，避免 expectedFailure 在第一天就结束。
-        mismatches = 0
-        for row in rows("leap_months.jsonl"):
-            try:
-                chart = core.build_chart_from_lunar_date(*row["lunar"][:3], *row["solar"][3:])
-            except TypeError:  # 普通月为小月时，zhdate 会拒绝闰月的三十。
-                mismatches += 1
-            else:
-                mismatches += chart != core.build_chart_from_solar(*row["solar"])
-        self.assertEqual(mismatches, 0)
+        dates = list(rows("leap_months.jsonl"))
+        self.assertEqual(len(dates), 2166)
+        self.assertEqual(len({tuple(row["lunar"][:2]) for row in dates}), 74)
+        for row in dates:
+            with self.subTest(lunar=row["lunar"]):
+                year, month, day, leap = row["lunar"]
+                chart = core.build_chart_from_lunar_date(year, month, day, *row["solar"][3:], is_leap_month=leap)
+                self.check_chart(chart, row)
+                self.assertEqual(chart, core.build_chart_from_solar(*row["solar"]))
 
+    def test_invalid_inputs(self):
+        for row in rows("invalid.jsonl"):
+            args = row["input"]
+            with self.subTest(row=row), self.assertRaises(qmdj.PaipanError):
+                if row["kind"] == "solar":
+                    core.build_chart_from_solar(*args)
+                elif row["kind"] == "ganzhi":
+                    core.build_chart_from_ganzhi(*args)
+                else:
+                    core.build_chart_from_lunar_date(*args[:3], *args[4:], is_leap_month=args[3])
 
-def invalid_test(row):
-    def test(self):
-        with self.assertRaises((ValueError, TypeError, IndexError, KeyError), msg=row):
-            invalid_input(row)
-
-    # 逐例标记，避免旧版漏检的输入掩盖新回归。
-    if row["input"] in (
-        [2023, 1, 1, 24, 0], [2023, 1, 1, 23, 61], [1900, 1, 31, 23, 0],
-        [2023, 6, 1, True, 0, 0], [2024, 2, 1, True, 0, 0], [2023, 2, 30, True, 0, 0],
-        ["甲丑", "丙寅", "甲子", "甲子", "立春"],
-    ):
-        return unittest.expectedFailure(test)
-    return test
-
-
-for index, case in enumerate(rows("invalid.jsonl"), 1):
-    setattr(GoldenTests, f"test_invalid_{case['kind']}_{index:02d}", invalid_test(case))
+    def test_leap_flag_is_boolean(self):
+        for flag in (1, "否", None):
+            with self.subTest(flag=flag), self.assertRaises(qmdj.PaipanError):
+                core.build_chart_from_lunar_date(2025, 6, 8, 20, 0, is_leap_month=flag)
