@@ -1,0 +1,231 @@
+// Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor
+
+package webwindow
+
+import (
+	"errors"
+	"path/filepath"
+	"time"
+	"unsafe"
+
+	"github.com/wailsapp/go-webview2/pkg/edge"
+	"github.com/wailsapp/go-webview2/webviewloader"
+	"golang.org/x/sys/windows"
+)
+
+const (
+	className       = "LFenX.QMDJ.Paipan"
+	wmSize          = 0x0005
+	wmMove          = 0x0003
+	wmSetFocus      = 0x0007
+	wmGetMinMaxInfo = 0x0024
+	wmDPIChanged    = 0x02e0
+	wmClose         = 0x0010
+	wmDestroy       = 0x0002
+)
+
+var (
+	registerClass       = user32.NewProc("RegisterClassExW")
+	unregisterClass     = user32.NewProc("UnregisterClassW")
+	createWindow        = user32.NewProc("CreateWindowExW")
+	destroyWindow       = user32.NewProc("DestroyWindow")
+	defWindowProc       = user32.NewProc("DefWindowProcW")
+	getMessage          = user32.NewProc("GetMessageW")
+	translateMessage    = user32.NewProc("TranslateMessage")
+	dispatchMessage     = user32.NewProc("DispatchMessageW")
+	postQuitMessage     = user32.NewProc("PostQuitMessage")
+	showWindow          = user32.NewProc("ShowWindow")
+	setForegroundWindow = user32.NewProc("SetForegroundWindow")
+	findWindow          = user32.NewProc("FindWindowW")
+	isIconic            = user32.NewProc("IsIconic")
+	setWindowPos        = user32.NewProc("SetWindowPos")
+	loadCursor          = user32.NewProc("LoadCursorW")
+	setDPIAware         = user32.NewProc("SetProcessDpiAwarenessContext")
+	noWebView           = errors.New("无法启动 WebView2")
+)
+
+type message struct {
+	Window         uintptr
+	Message        uint32
+	WParam, LParam uintptr
+	Time           uint32
+	Point          point
+	Private        uint32
+}
+
+type windowClass struct {
+	Size, Style                        uint32
+	Procedure                          uintptr
+	ClassExtra, WindowExtra            int32
+	Instance, Icon, Cursor, Background uintptr
+	MenuName, ClassName                *uint16
+	SmallIcon                          uintptr
+}
+
+type minMaxInfo struct {
+	Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize point
+}
+
+func SingleInstance(run func() error) error {
+	name, _ := windows.UTF16PtrFromString(`Local\` + className)
+	mutex, err := windows.CreateMutex(nil, false, name)
+	if mutex == 0 {
+		return errors.New("无法检查已有窗口")
+	}
+	defer windows.CloseHandle(mutex)
+	if !errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		return run()
+	}
+	// 另一个进程可能刚拿到互斥锁，还没来得及创建窗口。
+	for range 160 {
+		if focusExisting() {
+			return nil
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return errors.New("已有窗口暂时没有响应，请稍后再试")
+}
+
+func focusExisting() bool {
+	name, _ := windows.UTF16PtrFromString(className)
+	handle, _, _ := findWindow.Call(uintptr(unsafe.Pointer(name)), 0)
+	if handle == 0 {
+		handle = edgeWindow(0)
+	}
+	if handle == 0 {
+		return false
+	}
+	if minimized, _, _ := isIconic.Call(handle); minimized != 0 {
+		showWindow.Call(handle, 9)
+	} else {
+		showWindow.Call(handle, 5)
+	}
+	setForegroundWindow.Call(handle)
+	return true
+}
+
+func Run(title, target, dir string) error {
+	if setDPIAware.Find() == nil {
+		setDPIAware.Call(^uintptr(3))
+	}
+	path := filepath.Join(dir, "window.json")
+	if version, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString(""); err == nil && version != "" {
+		if err := nativeWindow(title, target, filepath.Join(dir, "WebView2"), path); !errors.Is(err, noWebView) {
+			return err
+		}
+	}
+	return runEdge(target, filepath.Join(dir, "Edge"), path)
+}
+
+func nativeWindow(title, target, profile, path string) (err error) {
+	var module windows.Handle
+	if windows.GetModuleHandleEx(windows.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, nil, &module) != nil {
+		return errors.New("无法加载窗口模块")
+	}
+	view := edge.NewChromium()
+	view.DataPath = profile
+	view.AdditionalBrowserArgs = []string{"--no-first-run", "--disable-extensions", "--disable-sync", "--disable-background-networking"}
+	// 库的默认错误处理会直接退出进程，需要将初始化失败交回启动器以便改用 Edge。
+	view.SetErrorCallback(func(error) { panic(noWebView) })
+	defer func() {
+		if failure := recover(); failure != nil {
+			if failure != noWebView {
+				panic(failure)
+			}
+			err = noWebView
+		}
+	}()
+	ready := false
+	proc := windows.NewCallback(func(handle, msg, wParam, lParam uintptr) uintptr {
+		switch msg {
+		case wmSize:
+			if ready {
+				if wParam == 1 {
+					_ = view.Hide()
+				} else {
+					_ = view.Show()
+					view.Resize()
+				}
+			}
+			return 0
+		case wmMove:
+			if ready {
+				_ = view.NotifyParentWindowPositionChanged()
+			}
+		case wmSetFocus:
+			if ready {
+				view.Focus()
+			}
+		case wmGetMinMaxInfo:
+			limits := *(**minMaxInfo)(unsafe.Pointer(&lParam))
+			size := frame(minWidth, minHeight, dpiFor(handle))
+			limits.MinTrackSize = point{min(size.X, limits.MaxTrackSize.X), min(size.Y, limits.MaxTrackSize.Y)}
+			return 0
+		case wmDPIChanged:
+			suggested := *(**rect)(unsafe.Pointer(&lParam))
+			setWindowPos.Call(handle, 0, uintptr(suggested.Left), uintptr(suggested.Top),
+				uintptr(suggested.Right-suggested.Left), uintptr(suggested.Bottom-suggested.Top), 0x0014)
+			return 0
+		case wmClose:
+			if !ready {
+				return 0
+			}
+			snapshot(handle).save(path)
+		case wmDestroy:
+			ready = false
+			view.ShuttingDown()
+			postQuitMessage.Call(0)
+			return 0
+		}
+		result, _, _ := defWindowProc.Call(handle, msg, wParam, lParam)
+		return result
+	})
+	cursor, _, _ := loadCursor.Call(0, 32512)
+	name, _ := windows.UTF16PtrFromString(className)
+	wc := windowClass{Procedure: proc, Instance: uintptr(module), Cursor: cursor, Background: 6, ClassName: name}
+	wc.Size = uint32(unsafe.Sizeof(wc))
+	if atom, _, _ := registerClass.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 {
+		return errors.New("注册客户端窗口失败")
+	}
+	defer unregisterClass.Call(uintptr(unsafe.Pointer(name)), uintptr(module))
+
+	bounds := initialRect()
+	caption, _ := windows.UTF16PtrFromString(title)
+	handle, _, _ := createWindow.Call(0, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(caption)), styleResizable,
+		uintptr(bounds.Left), uintptr(bounds.Top), uintptr(bounds.Right-bounds.Left), uintptr(bounds.Bottom-bounds.Top),
+		0, 0, uintptr(module), 0)
+	if handle == 0 {
+		return errors.New("创建客户端窗口失败")
+	}
+	defer func() {
+		if windows.IsWindow(windows.HWND(handle)) {
+			destroyWindow.Call(handle)
+		}
+	}()
+	if !readBounds(path).restore(handle) {
+		showWindow.Call(handle, showNormal)
+	}
+	if !view.Embed(handle) {
+		return noWebView
+	}
+	view.SetBackgroundColour(0xfa, 0xf9, 0xf5, 255)
+	if settings, err := view.GetSettings(); err == nil {
+		_ = settings.PutAreDefaultContextMenusEnabled(false)
+		_ = settings.PutAreDevToolsEnabled(false)
+		_ = settings.PutIsStatusBarEnabled(false)
+		_ = settings.PutIsSwipeNavigationEnabled(false)
+	}
+	ready = true
+	_ = view.Show()
+	view.Resize()
+	view.Navigate(target)
+	var next message
+	for {
+		got, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&next)), 0, 0, 0)
+		if int32(got) <= 0 {
+			return nil
+		}
+		translateMessage.Call(uintptr(unsafe.Pointer(&next)))
+		dispatchMessage.Call(uintptr(unsafe.Pointer(&next)))
+	}
+}
