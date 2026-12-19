@@ -5,6 +5,8 @@ import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
 import type { Account, AppInfo, CodePurpose } from '../api/types'
+import { CodeInput } from '../components/CodeInput'
+import { Glyph } from '../components/Glyph'
 import { STRINGS } from '../strings'
 import { resolveAccountErrorTarget } from './authErrors'
 import type { AccountErrorTarget } from './authErrors'
@@ -342,36 +344,30 @@ export function LoginPage({ api, appInfo, account, onSignedIn }: LoginPageProps)
 
           {needsCode && (
             <div className="qm-auth-field">
-              <label htmlFor="qm-auth-code">{STRINGS.authCodeLabel}</label>
-              <div className="qm-auth-code-row">
-                <input
-                  id="qm-auth-code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  className="qm-input qm-auth-code-input"
-                  placeholder={STRINGS.authCodePlaceholder}
-                  value={code}
-                  aria-invalid={fieldErrors.code ? 'true' : undefined}
-                  aria-describedby={fieldErrors.code ? 'qm-auth-code-err' : undefined}
-                  disabled={submitting || serviceUnconfigured}
-                  onChange={(e) => {
-                    setCode(e.target.value.replace(/\D+/g, '').slice(0, 6))
-                    if (fieldErrors.code) setFieldErrors((prev) => ({ ...prev, code: undefined }))
-                  }}
-                />
+              <div className="qm-auth-code-head">
+                <label htmlFor="qm-auth-code">{STRINGS.authCodeLabel}</label>
                 <button
                   type="button"
-                  className="qm-btn"
+                  className="qm-btn qm-code-send"
                   disabled={sendDisabled}
                   onClick={handleSendCode}
                 >
+                  <Glyph name="mail" size={15} />
                   {sendButtonLabel}
                 </button>
               </div>
+              <CodeInput
+                value={code}
+                disabled={submitting || serviceUnconfigured}
+                invalid={!!fieldErrors.code}
+                onChange={(next) => {
+                  setCode(next)
+                  if (fieldErrors.code) setFieldErrors((prev) => ({ ...prev, code: undefined }))
+                }}
+              />
               {fieldErrors.code && (
                 <p id="qm-auth-code-err" className="qm-field-error" role="alert">
+                  <span aria-hidden="true" className="qm-code-alert">!</span>
                   {fieldErrors.code}
                 </p>
               )}
