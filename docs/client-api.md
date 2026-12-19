@@ -23,7 +23,8 @@
 | `invalid_email` `invalid_code` `code_expired` `weak_password` `invalid_credentials` `current_password_required` | 400 | 在对应输入框下显示 |
 | `otp_cooldown` `rate_limited` | 429 | 显示，并按 `retry_after_seconds` 倒计时 |
 | `mail_failed` `network_error` | 502 | 显示，可重试 |
-| `storage_error` | 500 | 显示，可重试。只在退出登录时本机登录信息没删掉才会出现 |
+| `invalid_avatar` | 400 | 在选择头像的窗口里显示 |
+| `storage_error` | 500 | 显示，可重试。退出登录时本机登录信息没删掉，或头像没存下时出现 |
 | `service_not_configured` | 503 | 登录页说明“账号服务尚未配置” |
 | `invalid_date` `out_of_range` `not_leap_month` `invalid_ganzhi` `invalid_jieqi` `bad_request` | 400 | 在排盘输入区显示 |
 
@@ -54,6 +55,16 @@
 | `POST /api/account/logout` | 空对象 | `Account`（断网也成功） |
 
 验证码 6 位数字。密码 8 到 128 个字符。
+
+## 头像
+
+`Account` 多一个 `avatar`：内置头像的键（如 `lorelei-3`），或 `data:image/…;base64,…`，没设置过或未登录时为空串。
+
+| 接口 | 请求 | 成功返回 |
+|---|---|---|
+| `POST /api/account/avatar` | `avatar` | `Account` |
+
+内置头像的键与 lgmon 相同。上传的图片由前端先缩到 160 像素以内，整个字符串不超过 64 KB。需要已登录，否则返回 `sign_in_required`；不合规返回 400 `invalid_avatar`，`message` 可直接显示；存不下返回 500 `storage_error`。头像只存在本机。
 
 ## 更新
 
