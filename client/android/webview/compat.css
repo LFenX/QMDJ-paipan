@@ -3,6 +3,7 @@
   .qm-topbar, .qm-account-pill { background: var(--card); }
   .qm-palace { border: 0 dashed var(--line-2); }
   .qm-overlay { background: rgba(0, 0, 0, .32); }
+  .qm-api-fresh, .qm-api-confirm-del, .qm-api-discard-confirm { border: 1px solid var(--line-2); }
 }
 
 @supports not (width: 1cqw) {
@@ -73,6 +74,7 @@
 .qm-no-flex-gap .qm-tb-item + .qm-tb-item,
 .qm-no-flex-gap .qm-mode-tabs > button + button,
 .qm-no-flex-gap .qm-admin-tabs > button + button,
+.qm-no-flex-gap .qm-api-tabs > button + button,
 .qm-no-flex-gap .qm-theme-seg > button + button { margin-left: 2px; }
 
 /* 图标后可能直接是文字，也可能是元素，间距放在图标上。 */
@@ -109,6 +111,18 @@
 .qm-no-flex-gap .qm-admin-head-controls > * + * { margin-left: 10px; }
 .qm-no-flex-gap .qm-admin-pills, .qm-no-flex-gap .qm-admin-filters { margin: -3px; }
 .qm-no-flex-gap .qm-admin-pills > *, .qm-no-flex-gap .qm-admin-filters > * { margin: 3px; }
+
+/* 密钥说明和确认按钮在窄屏可能换行，首行和每行开头不多留空白。 */
+.qm-no-flex-gap .qm-api-key-del { margin-left: 8px; }
+.qm-no-flex-gap .qm-api-key-meta { margin: -3px 0 0 -10px; }
+.qm-no-flex-gap .qm-api-key-meta > * { margin: 3px 0 0 10px; }
+.qm-no-flex-gap .qm-api-fresh-acts, .qm-no-flex-gap .qm-api-inline-acts { margin: -8px 0 0 -8px; }
+.qm-no-flex-gap .qm-api-fresh-acts > *, .qm-no-flex-gap .qm-api-inline-acts > * { margin: 8px 0 0 8px; }
+
+/* 部分内核将排盘页的容器查询隔离成层叠上下文，面板打开时需要越过固定顶栏。 */
+@media (max-width: 559px), (max-height: 500px) and (orientation: landscape) {
+  .qm-paipan-page:has(.qm-api-panel) { position: relative; z-index: 51; }
+}
 
 .qm-no-flex-gap .qm-paipan-page { --form-gap: 7px; --seg-gap: 3px; }
 .qm-no-flex-gap .qm-paipan-form { margin-bottom: var(--form-gap); }
