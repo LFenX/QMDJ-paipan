@@ -82,6 +82,16 @@ test('注册和登录分开，邮箱规整后判断账号状态', async t => {
   assert.equal(f.outbox.length, 1)
 })
 
+test('密码错误的提示区分登录和已登录改密，错误码保持一致', async t => {
+  const f = setup(t)
+  const token = await f.register(randomHex(12))
+  const wrong = randomHex(16)
+  const login = await f.call('login', { email, password: wrong })
+  assert.equal(fails(login, 400, 'invalid_credentials').message, '邮箱或密码不正确，也可以使用验证码登录')
+  const change = await f.call('password', { current_password: wrong, new_password: randomHex(12) }, { token })
+  assert.equal(fails(change, 400, 'invalid_credentials').message, '当前密码不正确')
+})
+
 test('验证码、密码和会话在库内均不保存明文', async t => {
   const f = setup(t)
   const password = randomHex(16)
