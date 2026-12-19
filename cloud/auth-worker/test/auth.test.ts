@@ -261,12 +261,15 @@ test('开发模式只在控制台输出，邮件模板和上游失败由模拟�
   const f = setup(t)
   const mail = { email, purpose: 'reset' as const, code: randomOTP() }
   const log = t.mock.method(console, 'log', () => {})
+  const error = t.mock.method(console, 'error', () => {})
   let sent = 0
   let payload: Record<string, any> = {}
   t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => {
     sent++
+    // Workers 只接受 follow 和 manual，Node 不会发现这个差别；follow 会把密钥带到跳转后的地址。
+    assert.equal(options.redirect, 'manual')
     payload = JSON.parse(String(options.body))
-    return sent === 1 ? new Response('{}') : new Response('上游内部信息', { status: 500 })
+    return sent === 1 ? new Response('{}') : new Response('上游内部信息', { status: sent === 2 ? 500 : 302 })
   })
   const dev = { DB: f.db, DEV_MODE: 'true' }
   await sendOTP(dev, mail)
@@ -280,7 +283,10 @@ test('开发模式只在控制台输出，邮件模板和上游失败由模拟�
   for (const body of [payload.text, payload.html]) {
     assert.ok(body.includes('奇门遁甲排盘') && body.includes('重设密码') && body.includes(mail.code))
   }
-  await assert.rejects(sendOTP(configured, mail), { code: 'mail_failed', message: '验证码发送失败，请稍后再试' })
+  for (const status of [500, 302]) {
+    await assert.rejects(sendOTP(configured, mail), { code: 'mail_failed', message: '验证码发送失败，请稍后再试' })
+    assert.deepEqual(error.mock.calls.at(-1)!.arguments, [`Resend HTTP ${status}`])
+  }
   assert.equal(log.mock.callCount(), 1)
 })
 
