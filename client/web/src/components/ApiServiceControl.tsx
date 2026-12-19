@@ -6,6 +6,7 @@ import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
 import type { ApiServiceStatus } from '../api/types'
 import { STRINGS } from '../strings'
+import { Glyph } from './Glyph'
 
 const DEFAULT_STATUS: ApiServiceStatus = {
   running: false,
@@ -371,22 +372,11 @@ export function ApiServiceControl({ api, active = true }: ApiServiceControlProps
                 />
                 <button
                   type="button"
-                  className="qm-icon-btn qm-api-close-mobile"
+                  className="qm-btn ghost icon qm-api-close-mobile"
                   aria-label={STRINGS.apiServiceClosePanel}
                   onClick={() => closePanel(true)}
                 >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M5 5l10 10M15 5L5 15" />
-                  </svg>
+                  <Glyph name="close" size={16} />
                 </button>
               </div>
             </header>

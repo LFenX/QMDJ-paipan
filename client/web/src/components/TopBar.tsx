@@ -9,7 +9,7 @@ import { Glyph } from './Glyph'
 import { UpdateBar, isActionableUpdate } from './Update'
 import type { Updates } from './Update'
 
-export type PageView = 'paipan' | 'settings' | 'login'
+export type PageView = 'paipan' | 'settings' | 'admin' | 'login'
 
 export interface TopBarProps {
   page: PageView
@@ -17,10 +17,19 @@ export interface TopBarProps {
   theme: Theme
   onToggleTheme: () => void
   account: Account | null
+  isOwner?: boolean
   updates?: Updates
 }
 
-export function TopBar({ page, onNavigate, theme, onToggleTheme, account, updates }: TopBarProps) {
+export function TopBar({
+  page,
+  onNavigate,
+  theme,
+  onToggleTheme,
+  account,
+  isOwner = false,
+  updates,
+}: TopBarProps) {
   const themeLabel = theme === 'light' ? STRINGS.themeToDark : STRINGS.themeToLight
   const signedIn = Boolean(account?.signed_in)
   const showUpdate = Boolean(updates && isActionableUpdate(updates.status))
@@ -29,7 +38,7 @@ export function TopBar({ page, onNavigate, theme, onToggleTheme, account, update
     <header className="qm-topbar" aria-label={STRINGS.topBarAria}>
       <strong className="qm-wordmark">{STRINGS.appName}</strong>
 
-      <nav className="qm-tb-nav" aria-label={STRINGS.mainNavAria}>
+      <nav className={isOwner ? 'qm-tb-nav has-admin' : 'qm-tb-nav'} aria-label={STRINGS.mainNavAria}>
         {signedIn ? (
           <>
             <button
@@ -48,6 +57,16 @@ export function TopBar({ page, onNavigate, theme, onToggleTheme, account, update
             >
               {STRINGS.navSettings}
             </button>
+            {isOwner && (
+              <button
+                type="button"
+                className="qm-tb-item"
+                aria-current={page === 'admin' ? 'page' : undefined}
+                onClick={() => onNavigate('admin')}
+              >
+                {STRINGS.navAdmin}
+              </button>
+            )}
           </>
         ) : (
           <button

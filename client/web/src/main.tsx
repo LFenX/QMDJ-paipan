@@ -13,6 +13,7 @@ import './styles/settings.css'
 import './styles/avatar.css'
 import './styles/update.css'
 import './styles/api-service.css'
+import './styles/license.css'
 
 // Consume #token=... before React mounts so the address bar is cleaned immediately.
 const launchToken = consumeLaunchToken()

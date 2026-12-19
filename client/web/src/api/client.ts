@@ -3,11 +3,18 @@
 import { STRINGS } from '../strings'
 import type {
   Account,
+  AdminKey,
+  AdminKeyActionRequest,
+  AdminKeysResponse,
+  AdminUsage,
   ApiErrorCode,
   ApiServiceStatus,
   AppInfo,
   CalendarNowResponse,
+  CreateAdminKeyRequest,
+  CreateAdminKeyResponse,
   GanzhiInput,
+  License,
   LoginCodeRequest,
   LoginPasswordRequest,
   LunarInput,
@@ -41,6 +48,8 @@ export interface ApiClientOptions {
   fetcher?: typeof fetch
   onBadToken?: () => void
   onSignInRequired?: () => void
+  onLicenseRequired?: () => void
+  onOwnerRequired?: () => void
 }
 
 export class ApiClient {
@@ -48,12 +57,16 @@ export class ApiClient {
   private readonly fetcher: typeof fetch
   onBadToken?: () => void
   onSignInRequired?: () => void
+  onLicenseRequired?: () => void
+  onOwnerRequired?: () => void
 
   constructor(options: ApiClientOptions) {
     this.token = options.token
     this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis)
     this.onBadToken = options.onBadToken
     this.onSignInRequired = options.onSignInRequired
+    this.onLicenseRequired = options.onLicenseRequired
+    this.onOwnerRequired = options.onOwnerRequired
   }
 
   async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -108,6 +121,10 @@ export class ApiClient {
         this.onBadToken?.()
       } else if (response.status === 403 && code === 'sign_in_required') {
         this.onSignInRequired?.()
+      } else if (response.status === 403 && code === 'license_required') {
+        this.onLicenseRequired?.()
+      } else if (response.status === 403 && code === 'owner_required') {
+        this.onOwnerRequired?.()
       }
 
       throw new ApiError(message, response.status, code, retryAfterSeconds)
@@ -156,6 +173,55 @@ export class ApiClient {
     return this.request<ApiServiceStatus>('/service/open', {
       method: 'POST',
       body: '{}',
+      signal,
+    })
+  }
+
+  getLicense(signal?: AbortSignal): Promise<License> {
+    return this.request<License>('/license', { signal })
+  }
+
+  activateLicense(key: string, signal?: AbortSignal): Promise<License> {
+    return this.request<License>('/license/activate', {
+      method: 'POST',
+      body: JSON.stringify({ key }),
+      signal,
+    })
+  }
+
+  getAdminKeys(signal?: AbortSignal): Promise<AdminKeysResponse> {
+    return this.request<AdminKeysResponse>('/admin/keys', { signal })
+  }
+
+  createAdminKey(body: CreateAdminKeyRequest, signal?: AbortSignal): Promise<CreateAdminKeyResponse> {
+    return this.request<CreateAdminKeyResponse>('/admin/keys', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      signal,
+    })
+  }
+
+  updateAdminKey(id: string, body: AdminKeyActionRequest, signal?: AbortSignal): Promise<AdminKey> {
+    return this.request<AdminKey>(`/admin/keys/${encodeURIComponent(id)}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      signal,
+    })
+  }
+
+  removeAdminKeyDevice(id: string, deviceId: string, signal?: AbortSignal): Promise<AdminKey> {
+    return this.request<AdminKey>(
+      `/admin/keys/${encodeURIComponent(id)}/devices/${encodeURIComponent(deviceId)}/remove`,
+      {
+        method: 'POST',
+        body: '{}',
+        signal,
+      },
+    )
+  }
+
+  getAdminUsage(days: number, signal?: AbortSignal): Promise<AdminUsage> {
+    return this.request<AdminUsage>(`/admin/usage?days=${encodeURIComponent(String(days))}`, {
       signal,
     })
   }

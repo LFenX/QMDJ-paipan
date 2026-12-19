@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CalendarMockError, getCalendarNow, getLunarYear } from './calendar'
 import { MockAccountService } from './mockAccount'
+import { MockLicenseService } from './mockLicense'
 import { MockApiService } from './mockService'
 
 describe('dev calendar mock', () => {
@@ -210,5 +211,43 @@ describe('dev account mock covers all client-api.md error codes', () => {
       status: 200,
       body: { running: false, port: 9001, url: '', error: '' },
     })
+  })
+
+  it('simulates license activation error codes and owner-only admin endpoints', () => {
+    const lic = new MockLicenseService()
+    expect(lic.listKeys()).toMatchObject({ status: 403, body: { error: { code: 'owner_required' } } })
+    expect(lic.getUsage(30)).toMatchObject({ status: 403, body: { error: { code: 'owner_required' } } })
+
+    expect(lic.activate('bad', 'demo@example.com')).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_key' } },
+    })
+    expect(lic.activate('QMDJ-EXPRD-23456-789AB-CDEFG', 'demo@example.com')).toMatchObject({
+      status: 400,
+      body: { error: { code: 'key_expired' } },
+    })
+    expect(lic.activate('QMDJ-REVOK-23456-789AB-CDEFG', 'demo@example.com')).toMatchObject({
+      status: 400,
+      body: { error: { code: 'key_revoked' } },
+    })
+    expect(lic.activate('QMDJ-BOUND-23456-789AB-CDEFG', 'demo@example.com')).toMatchObject({
+      status: 409,
+      body: { error: { code: 'key_bound' } },
+    })
+    expect(lic.activate('QMDJ-LIMIT-23456-789AB-CDEFG', 'demo@example.com')).toMatchObject({
+      status: 409,
+      body: { error: { code: 'key_device_limit' } },
+    })
+    expect(lic.activate('QMDJ-VALID-23456-789AB-CDEFG', 'demo@example.com')).toMatchObject({
+      status: 200,
+      body: { state: 'active' },
+    })
+
+    lic.applyConfig({ owner: true })
+    const created = lic.createKey({ label: '测试码', days: 30, max_devices: 2 })
+    expect(created.status).toBe(200)
+    const usage = lic.getUsage(7)
+    expect(usage.status).toBe(200)
+    expect((usage.body as { days: unknown[] }).days).toHaveLength(7)
   })
 })
