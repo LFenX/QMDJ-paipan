@@ -94,7 +94,7 @@ function caseHtml(n, item) {
   const name = item.key ? `${juName(c)}${c.hour}时` : item.scene === 'days' ? `2025 年${c.jieqi}` : item.scene ? `2025 年${c.jieqi}这一天` : `${c.now.month}月${c.now.day}日 ${D.clock(c.now.clock)}`
   const lines = (item.subs ?? []).map((i) => STEPS[n - 1].subs[i - 1][2](c))
   return `
-  <div class="cols case">
+  <div class="case">
     <div>
       <h4>${item.title}</h4>
       <p>${item.rule}</p>
@@ -129,17 +129,18 @@ const LOOKUP = {
 const stepPage = (n) => {
   const s = STEPS[n - 1]
   return `
-  ${NEW_WORDS[n].length ? `<h3 class="first">先弄懂这几个词</h3>\n  <dl class="words">${explain(NEW_WORDS[n])}</dl>` : ''}
-  <dl class="io"><dt>要用到</dt><dd>${s.need()}</dd></dl>
   <div class="cols main">
     <div>
+      ${NEW_WORDS[n].length ? `<h3 class="first">先弄懂这几个词</h3>\n      <dl class="words">${explain(NEW_WORDS[n])}</dl>` : ''}
+      <dl class="io"><dt>要用到</dt><dd>${s.need()}</dd></dl>
       ${subSteps(sample, n, '例子', true)}
       <dl class="io done"><dt>做完得到</dt><dd>${s.got(sample)}</dd></dl>
     </div>
     ${player({ step: String(n), at: sample.now.at }, CAPTIONS[n - 1])}
   </div>
   <h3>这一步的特殊情况</h3>
-  ${CASES[n].map((item) => caseHtml(n, item)).join('')}
+  <div class="cases" data-n="${CASES[n].length}">${CASES[n].map((item) => caseHtml(n, item)).join('')}
+  </div>
   ${LOOKUP[n]?.() ?? ''}`
 }
 
@@ -156,10 +157,7 @@ const PARTS = [
       <p class="go"><a href="#know">先认识</a><a href="#steps">排盘九步</a></p>
     </div>
     ${figure(D.fullBoard(sample), '例子的完整结果。')}
-  </div>
-  <h3>九步一览</h3>
-  <p>前两步定出是哪一局，后七步把内容放进九宫。点步骤名，直接跳到那一步。</p>
-  ${table(['步骤', '一句话', '例子做完得到'], STEPS.map((s, i) => [`<a href="#s${i + 1}">${i + 1} ${s.name}</a>`, s.one, s.got(sample)]), 'overview')}` },
+  </div>` },
 
   { id: 'read', page: 'know', title: '看懂一张盘',
     one: '一张盘有九个格子，每格叫一个宫；外圈每宫放五样内容，中间的中五只放两样。',
@@ -206,7 +204,13 @@ const PARTS = [
   </div>
   <p>“值符星”是九星之一，“值符”是八神之一，是两样东西，不要混。</p>` },
 
-  ...STEPS.map((s, i) => ({ id: `s${i + 1}`, page: 'steps', n: i + 1, way: s.way, title: s.name, one: s.one, body: () => stepPage(i + 1) })),
+  { id: 'steps', title: '排盘九步',
+    one: '前两步定出是哪一局，后七步把内容放进九宫。每一步一页，它的特殊情况也写在那一页。',
+    body: () => `
+  <p>按次序从第 1 步看起，每页最下面可以翻到下一步；也可以点步骤名，直接跳过去。</p>
+  ${table(['步骤', '一句话', '例子做完得到'], STEPS.map((s, i) => [`<a href="#s${i + 1}">${i + 1} ${s.name}</a>`, s.one, s.got(sample)]), 'overview')}` },
+
+  ...STEPS.map((s, i) => ({ id: `s${i + 1}`, group: 'steps', n: i + 1, way: s.way, title: s.name, one: s.one, body: () => stepPage(i + 1) })),
 
   { id: 'sum', title: '九步总表',
     one: '记不清某一步从哪起、往哪走，就查这张表。',
@@ -229,20 +233,34 @@ const PARTS = [
   { id: 'more', title: '常见疑问',
     one: '农历、直接输入干支、年柱月柱这些不影响九步的问题，都放在这里。',
     body: () => `
+  <div class="faq">
+  <section>
   <h3>农历怎么排</h3>
   <p>先换成公历日期，再按九步排，没有第二套规则。闰月是单独的一个月：2025 年六月初三是公历 6 月 27 日，<b>闰六月初三</b>是公历 7 月 27 日，两天的盘不同。</p>
+  </section>
+  <section>
   <h3>没有万年历，怎么算日柱</h3>
   <p>2000 年 1 月 1 日是戊午日，每往后一天，六十甲子往后挪一个；往前一天，就往前挪一个。满 60 天回到原处。</p>
   <p class="eg"><i>例子</i>2025 年 7 月 27 日在它之后 9339 天，9339 除以 60 余 39，从戊午往后数 39 个，就是丁酉。</p>
+  </section>
+  <section>
   <h3>直接输入干支怎么排</h3>
   <p>跳过第 1 步，用填入的<b>节气、日柱、时柱</b>从第 2 步做起。年柱和月柱只显示，不影响九宫。程序也不检查这几个干支能不能真的凑成同一天。</p>
+  </section>
+  <section>
   <h3>不同时间排出同一张盘，是不是错了</h3>
   <p>不是。阴阳遁、局、时柱一共有 2 × 9 × 60 = 1080 种组合，其中有些组合按规则排出来九宫内容完全相同，所以不同的盘是 1054 张。例如同一局的甲寅时和癸亥时总是同一张。要区分，就写全名，例如“阴遁兑七局丙午时”。</p>
+  </section>
+  <section>
   <h3>标题里的年柱和月柱怎么来</h3>
   <p>它们不影响九宫，只用于显示。<b>年柱</b>在立春的交节时刻换，不在正月初一换：公历年份减 4，除以 60 的余数，就是从甲子（算 0）起往后数几个；立春交节之前，用上一年的年份算。<b>月柱</b>在下表每个节气的交节时刻换，按年柱的第一个字查。</p>
   ${monthTable}
+  </section>
+  <section>
   <h3>适用范围</h3>
-  <p>公历 1900 年 2 月 1 日到 2100 年 12 月 31 日。按这里的规则算出的全部 1080 种组合，九宫与程序逐格相同。</p>` },
+  <p>公历 1900 年 2 月 1 日到 2100 年 12 月 31 日。按这里的规则算出的全部 1080 种组合，九宫与程序逐格相同。</p>
+  </section>
+  </div>` },
 ]
 const partsOf = (id) => PARTS.filter((part) => part.page === id)
 const single = (id) => PARTS.find((part) => part.id === id)
@@ -250,26 +268,30 @@ const single = (id) => PARTS.find((part) => part.id === id)
 export const pages = [
   single('home'),
   { id: 'know', title: '先认识', one: '排盘之前，先看懂盘面、两种走法和固定不变的配置。', parts: partsOf('know') },
-  { id: 'steps', title: '排盘九步', one: '前两步定出是哪一局，后七步把内容放进九宫。每一步的特殊情况，就写在那一步里。', parts: partsOf('steps') },
+  single('steps'), ...PARTS.filter((part) => part.group === 'steps'),
   single('sum'), single('try'), single('more'),
 ]
 
 const label = (p) => p.nav ?? p.title
+const named = (p) => (p.n ? `第 ${p.n} 步　${p.title}` : label(p))
 const link = (p) => `<a href="#${p.id}">${p.n ? `<span>${p.n}</span>` : ''}${label(p)}</a>`
-const menu = () => `<ol>${pages.map((page) => `<li>${link(page)}${page.parts ? `<ol>${page.parts.map((part) => `<li>${link(part)}</li>`).join('')}</ol>` : ''}</li>`).join('')}</ol>`
+const menu = () => `<ol>${pages.filter((page) => !page.group).map((page) => {
+  const inside = page.parts ?? pages.filter((p) => p.group === page.id)
+  return `<li>${link(page)}${inside.length ? `<ol>${inside.map((p) => `<li>${link(p)}</li>`).join('')}</ol>` : ''}</li>`
+}).join('')}</ol>`
 const partHtml = (p) => `
-  <section class="part" id="${p.id}" data-title="${p.n ? `第 ${p.n} 步 ` : ''}${p.title}">
-  <h2 tabindex="-1">${p.n ? `<span class="n">第 ${p.n} 步</span>` : ''}${p.title}${WAY[p.way ?? '']}</h2>
+  <section class="part" id="${p.id}" data-title="${p.title}">
+  <h2 tabindex="-1">${p.title}</h2>
   <p class="one">${p.one}</p>
   ${p.body().trim()}
   </section>`
 const pageHtml = (p, i) => {
   const [back, next] = [pages[i - 1], pages[i + 1]]
   return `
-<section class="page" id="${p.id}" data-title="${label(p)}">
-  <h1 tabindex="-1">${p.title}</h1>
+<section class="page" id="${p.id}" data-title="${named(p)}"${p.group ? ` data-group="${p.group}"` : ''}>
+  <h1 tabindex="-1">${p.n ? `<span class="n">第 ${p.n} 步</span>` : ''}${p.title}${WAY[p.way ?? '']}</h1>
   ${p.parts ? `<p class="lead">${p.one}</p>${p.parts.map(partHtml).join('')}` : `<p class="one">${p.one}</p>\n  ${p.body().trim()}`}
-  <nav class="turn" aria-label="翻页">${back ? `<a class="back" href="#${back.id}"><small>上一页</small>${label(back)}</a>` : ''}${next ? `<a class="next" href="#${next.id}"><small>下一页</small>${label(next)}</a>` : ''}</nav>
+  <nav class="turn" aria-label="翻页">${back ? `<a class="back" href="#${back.id}"><small>${back.n ? '上一步' : '上一页'}</small>${named(back)}</a>` : ''}${next ? `<a class="next" href="#${next.id}"><small>${next.n ? '下一步' : '下一页'}</small>${named(next)}</a>` : ''}</nav>
 </section>`
 }
 const mark = read('../../assets/qmdj.svg').trim().replace('<svg', '<svg class="mark-logo" aria-hidden="true"')
