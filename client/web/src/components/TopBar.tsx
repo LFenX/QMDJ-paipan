@@ -26,6 +26,7 @@ export function TopBar({
   account,
 }: TopBarProps) {
   const themeLabel = theme === 'light' ? STRINGS.themeToDark : STRINGS.themeToLight
+  const signedIn = Boolean(account?.signed_in)
 
   return (
     <header className="qm-topbar" aria-label={STRINGS.topBarAria}>
@@ -40,28 +41,31 @@ export function TopBar({
       <span className="qm-tb-sep" aria-hidden="true" />
 
       <nav className="qm-tb-nav" aria-label={STRINGS.mainNavAria}>
-        <button
-          type="button"
-          className="qm-tb-item"
-          aria-current={page === 'paipan' ? 'page' : undefined}
-          onClick={() => onNavigate('paipan')}
-        >
-          <Glyph name="grid" size={15} />
-          <span>{STRINGS.navPaipan}</span>
-        </button>
-        <button
-          type="button"
-          className="qm-tb-item"
-          aria-current={page === 'login' ? 'page' : undefined}
-          onClick={() => onNavigate('login')}
-        >
-          <Glyph name="user" size={15} />
-          <span>{STRINGS.navLogin}</span>
-        </button>
+        {signedIn ? (
+          <button
+            type="button"
+            className="qm-tb-item"
+            aria-current={page === 'paipan' ? 'page' : undefined}
+            onClick={() => onNavigate('paipan')}
+          >
+            <Glyph name="grid" size={15} />
+            <span>{STRINGS.navPaipan}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="qm-tb-item"
+            aria-current={page === 'login' ? 'page' : undefined}
+            onClick={() => onNavigate('login')}
+          >
+            <Glyph name="user" size={15} />
+            <span>{STRINGS.navLogin}</span>
+          </button>
+        )}
       </nav>
 
       <div className="qm-tb-right">
-        {account?.signed_in && account.offline && (
+        {signedIn && account?.offline && (
           <span className="qm-tag is-warn" title={STRINGS.statusOfflineTitle}>
             <span className="qm-status-dot is-offline" aria-hidden="true" />
             {STRINGS.statusOffline}
@@ -70,12 +74,12 @@ export function TopBar({
 
         {account && (
           <div
-            className={account.signed_in ? 'qm-account-pill is-signed' : 'qm-account-pill'}
-            title={account.signed_in ? account.email : STRINGS.statusSignedOut}
+            className={signedIn ? 'qm-account-pill is-signed' : 'qm-account-pill'}
+            title={signedIn ? account.email : STRINGS.statusSignedOut}
           >
             <span
               className={
-                account.signed_in
+                signedIn
                   ? account.offline
                     ? 'qm-status-dot is-offline'
                     : 'qm-status-dot is-online'
@@ -84,7 +88,7 @@ export function TopBar({
               aria-hidden="true"
             />
             <span className="qm-account-email">
-              {account.signed_in ? account.email : STRINGS.statusSignedOut}
+              {signedIn ? account.email : STRINGS.statusSignedOut}
             </span>
           </div>
         )}

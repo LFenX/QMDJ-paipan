@@ -20,6 +20,7 @@ export function App({ token, client: injectedClient }: AppProps) {
   const [page, setPage] = useState<PageView>('paipan')
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [tokenError, setTokenError] = useState<string | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
@@ -28,7 +29,11 @@ export function App({ token, client: injectedClient }: AppProps) {
   const api = useMemo(() => {
     const instance = injectedClient ?? new ApiClient({ token })
     instance.onBadToken = () => setTokenError(STRINGS.tokenErrorLead)
-    instance.onSignInRequired = () => setPage('login')
+    instance.onSignInRequired = () => {
+      setAccount((prev) => (prev ? { ...prev, signed_in: false, email: '' } : prev))
+      setSessionNotice(null)
+      setPage('login')
+    }
     return instance
   }, [injectedClient, token])
 
@@ -42,6 +47,16 @@ export function App({ token, client: injectedClient }: AppProps) {
       applyTheme(next, true)
       return next
     })
+  }, [])
+
+  const handleSignedIn = useCallback((nextAccount: Account, requestedRemember: boolean) => {
+    setAccount(nextAccount)
+    setPage('paipan')
+    if (requestedRemember && !nextAccount.remember) {
+      setSessionNotice(STRINGS.authRememberNotSaved)
+    } else {
+      setSessionNotice(null)
+    }
   }, [])
 
   useEffect(() => {
@@ -76,6 +91,8 @@ export function App({ token, client: injectedClient }: AppProps) {
     return <TokenErrorView message={tokenError} onRetry={() => setReloadSeq((n) => n + 1)} />
   }
 
+  const showLogin = !account?.signed_in || page === 'login'
+
   return (
     <div className="qm-shell">
       <a href="#main-content" className="qm-skip-link">
@@ -83,7 +100,7 @@ export function App({ token, client: injectedClient }: AppProps) {
       </a>
 
       <TopBar
-        page={page}
+        page={showLogin ? 'login' : 'paipan'}
         onNavigate={setPage}
         theme={theme}
         onToggleTheme={handleToggleTheme}
@@ -103,7 +120,7 @@ export function App({ token, client: injectedClient }: AppProps) {
           <section className="qm-page is-narrow" role="alert">
             <div className="qm-card qm-placeholder-card">
               <p className="qm-note" data-tone="down">
-                {bootError}
+                <span>{bootError}</span>
               </p>
               <div className="qm-state-actions">
                 <button
@@ -116,10 +133,26 @@ export function App({ token, client: injectedClient }: AppProps) {
               </div>
             </div>
           </section>
-        ) : page === 'login' ? (
-          <LoginPage appInfo={appInfo} account={account} />
+        ) : showLogin ? (
+          <LoginPage api={api} appInfo={appInfo} account={account} onSignedIn={handleSignedIn} />
         ) : (
-          <PaipanPage account={account} onGoLogin={() => setPage('login')} />
+          <>
+            {sessionNotice && (
+              <div className="qm-banner-wrap">
+                <div className="qm-note" data-tone="warn" role="status">
+                  <span>{sessionNotice}</span>
+                  <button
+                    type="button"
+                    className="qm-btn small qm-banner-dismiss"
+                    onClick={() => setSessionNotice(null)}
+                  >
+                    {STRINGS.dismissAction}
+                  </button>
+                </div>
+              </div>
+            )}
+            <PaipanPage />
+          </>
         )}
       </main>
     </div>
