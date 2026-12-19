@@ -7,6 +7,7 @@ import { createSigningKey } from './license-keygen.ts'
 import { openLocalD1 } from '../test/d1.ts'
 
 const host = '127.0.0.1'
+const localPath = /^\/v1\/(?:(?:auth|admin|license)\/|api-keys(?:[/?]|$))/
 
 export async function startLocal(port: number, display: (mail: Mail) => void, showPublicKey?: (key: string) => void) {
   const db = openLocalD1()
@@ -28,7 +29,7 @@ export async function startLocal(port: number, display: (mail: Mail) => void, sh
       res.writeHead(403).end()
       return
     }
-    if (!req.url || !/^\/v1\/(?:auth|admin|license)\//.test(req.url) || (req.method !== 'GET' && req.method !== 'POST')) {
+    if (!req.url || !localPath.test(req.url) || (req.method !== 'GET' && req.method !== 'POST')) {
       res.writeHead(404).end()
       return
     }
