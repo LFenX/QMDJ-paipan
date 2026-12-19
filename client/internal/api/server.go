@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
@@ -28,6 +29,7 @@ type Server struct {
 	token    string
 	version  string
 	accounts *account.Client
+	refresh  accountRefresh
 	updates  *update.Manager
 	service  *chartapi.Service
 	license  *license.Manager
@@ -52,6 +54,57 @@ func (s *Server) syncSession() {
 	if s.service != nil {
 		s.service.Sync()
 	}
+}
+
+type accountRefresh struct {
+	sync.Mutex
+	cancel context.CancelFunc
+	done   chan struct{}
+	closed bool
+}
+
+func (f *accountRefresh) stop() {
+	f.Lock()
+	f.closed = true
+	done := f.done
+	if f.cancel != nil {
+		f.cancel()
+	}
+	f.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+func (s *Server) accountState(ctx context.Context) account.State {
+	local := s.accounts.Local()
+	if !local.SignedIn {
+		return local
+	}
+	if !local.Remember {
+		defer s.syncSession()
+		return s.accounts.Status(ctx)
+	}
+	f := &s.refresh
+	f.Lock()
+	defer f.Unlock()
+	if f.closed || f.cancel != nil {
+		return local
+	}
+	// 窗口收到本机状态后本次 HTTP 请求就结束了，核对只随服务关闭而取消。
+	work, cancel := context.WithCancel(context.Background())
+	f.cancel = cancel
+	f.done = make(chan struct{})
+	go func() {
+		defer cancel()
+		s.accounts.Status(work)
+		s.syncSession()
+		f.Lock()
+		f.cancel = nil
+		close(f.done)
+		f.Unlock()
+	}()
+	return local
 }
 
 func Start(version string, accounts *account.Client, assets http.Handler, updates *update.Manager, options ...Option) (*Server, error) {
@@ -83,6 +136,7 @@ func (s *Server) StartURL() string {
 }
 
 func (s *Server) Close() error {
+	s.refresh.stop()
 	if s.service != nil {
 		s.service.Close()
 	}
@@ -183,8 +237,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 	case "GET /api/app":
 		return map[string]any{"version": s.version, "account_service_configured": s.accounts.Configured()}, nil
 	case "GET /api/account":
-		defer s.syncSession()
-		return s.accounts.Status(r.Context()), nil
+		return s.accountState(r.Context()), nil
 	case "POST /api/account/avatar":
 		if !s.accounts.SignedIn() {
 			return nil, &account.Error{Status: 403, Code: "sign_in_required", Message: "请先登录"}

@@ -393,6 +393,7 @@ export const STRINGS = {
   adminUsageRangeAria: '统计天数切换',
   adminUsageRangeOption: (days: number) => `近 ${days} 天`,
   adminUsagePeriod: (from: string, to: string) => `统计区间：${from} 至 ${to}（北京时间）`,
+  adminUsageUploadHint: '各设备约每 30 分钟上传一次',
   adminUsageKpiUsers: '总人数',
   adminUsageKpiActiveUsers: '活跃人数',
   adminUsageKpiDuration: '总使用时长',

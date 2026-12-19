@@ -25,6 +25,10 @@ func (s *Server) licenseRoute(w http.ResponseWriter, r *http.Request) (any, erro
 		if s.license == nil {
 			return license.Status{State: "off"}, nil
 		}
+		// 有效许可由定时任务续期，读取时不排在网络核对后面。
+		if local := s.license.Status(); local.State == "active" {
+			return local, nil
+		}
 		status := s.license.Check(r.Context(), false)
 		if !s.accounts.SignedIn() {
 			return nil, &account.Error{Status: 403, Code: "sign_in_required", Message: "请重新登录"}

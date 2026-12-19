@@ -28,6 +28,7 @@ func TestAvatarLocalOnly(t *testing.T) {
 	avatar := func(s *Server, want string) {
 		t.Helper()
 		got := expect(t, send(s, "account", nil), 200, "")
+		waitForProfile(t, s)
 		if got["avatar"] != want {
 			t.Fatal("头像未恢复")
 		}

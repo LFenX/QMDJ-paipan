@@ -33,7 +33,22 @@ func testServer(t *testing.T, base string, store account.Store) *Server {
 		assets: http.NotFoundHandler(),
 	}
 	t.Cleanup(s.updates.Close)
+	t.Cleanup(s.refresh.stop)
 	return s
+}
+
+func waitForProfile(t *testing.T, s *Server) {
+	t.Helper()
+	s.refresh.Lock()
+	done := s.refresh.done
+	s.refresh.Unlock()
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatal("后台核对没有完成")
+		}
+	}
 }
 
 func send(s *Server, path string, body any) *httptest.ResponseRecorder {

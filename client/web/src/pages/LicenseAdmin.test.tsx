@@ -351,6 +351,7 @@ describe('ui-007 Owner AdminPage (Keys & Usage)', () => {
     await user.click(await screen.findByRole('tab', { name: STRINGS.adminTabUsage }))
 
     expect(await screen.findByText(STRINGS.adminUsageChartTitle)).toBeInTheDocument()
+    expect(screen.getByText(STRINGS.adminUsageUploadHint)).toBeInTheDocument()
     expect(screen.getByText(STRINGS.adminUsageKpiUsers)).toBeInTheDocument()
     expect(screen.getByText(STRINGS.adminUsageOwnerNote)).toBeInTheDocument()
 

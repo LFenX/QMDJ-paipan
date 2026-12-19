@@ -131,7 +131,10 @@ func TestOfflineAndRevocation(t *testing.T) {
 	login(t, testServer(t, f.URL, store), true)
 	f.broken.Store(true)
 	s := testServer(t, f.URL, store)
+	expect(t, send(s, "account", nil), 200, "")
+	waitForProfile(t, s)
 	state := expect(t, send(s, "account", nil), 200, "")
+	waitForProfile(t, s)
 	if state["offline"] != true || state["signed_in"] != true {
 		t.Fatal("服务故障不应注销本地会话")
 	}
@@ -141,11 +144,16 @@ func TestOfflineAndRevocation(t *testing.T) {
 		t.Fatal("排盘不应访问网络")
 	}
 	f.broken.Store(false)
+	expect(t, send(s, "account", nil), 200, "")
+	waitForProfile(t, s)
 	w := send(s, "account", nil)
+	waitForProfile(t, s)
 	if expect(t, w, 200, "")["offline"] != false || strings.Contains(w.Body.String(), f.token) {
 		t.Fatal("恢复连接后账号状态不正确")
 	}
 	f.revoked.Store(true)
+	expect(t, send(s, "account", nil), 200, "")
+	waitForProfile(t, s)
 	state = expect(t, send(s, "account", nil), 200, "")
 	if state["signed_in"] != false || state["last_email"] != email || bytes.Contains(store.data, []byte(f.token)) {
 		t.Fatal("服务已确认会话失效")
@@ -172,9 +180,12 @@ func TestRememberAndOfflineLogout(t *testing.T) {
 		t.Fatal("不同账号服务不能共用会话")
 	}
 	f.Close()
+	expect(t, send(s, "account", nil), 200, "")
+	waitForProfile(t, s)
 	if expect(t, send(s, "account", nil), 200, "")["offline"] != true {
 		t.Fatal("服务断开时应标记离线")
 	}
+	waitForProfile(t, s)
 	state = expect(t, send(s, "account/logout", "{}"), 200, "")
 	if state["signed_in"] != false || state["last_email"] != email || testServer(t, f.URL, store).accounts.SignedIn() {
 		t.Fatal("离线退出未清理本地会话")
