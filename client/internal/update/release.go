@@ -33,17 +33,32 @@ func newer(a, b string) bool {
 	}) > 0
 }
 
-func asset(version string) string       { return "qmdj-setup-" + version + ".exe" }
-func page(version string) string        { return releases + "/tag/v" + version }
-func downloadURL(version string) string { return releases + "/download/v" + version + "/" }
+type packageSpec struct {
+	prefix, suffix string
+	cache          *regexp.Regexp
+}
+
+func spec(prefix, suffix string) packageSpec {
+	pattern := "^" + regexp.QuoteMeta(prefix) + "(" + versionPattern + ")-[0-9]+(" + regexp.QuoteMeta(suffix) + "|[.]part)$"
+	return packageSpec{prefix: prefix, suffix: suffix, cache: regexp.MustCompile(pattern)}
+}
+
+var windowsPackage = spec("qmdj-setup-", ".exe")
+var androidPackage = spec("qmdj-android-", ".apk")
+
+func (p packageSpec) name(version string) string { return p.prefix + version + p.suffix }
+func asset(version string) string                { return windowsPackage.name(version) }
+func page(version string) string                 { return releases + "/tag/v" + version }
+func downloadURL(version string) string          { return releases + "/download/v" + version + "/" }
 
 type source struct {
+	pkg    packageSpec
 	client http.Client
 	stall  time.Duration
 }
 
 func newSource() source {
-	return source{client: http.Client{Transport: updateTransport(), CheckRedirect: assetRedirect}, stall: time.Minute}
+	return source{pkg: windowsPackage, client: http.Client{Transport: updateTransport(), CheckRedirect: assetRedirect}, stall: time.Minute}
 }
 
 func assetRedirect(r *http.Request, via []*http.Request) error {
@@ -71,18 +86,43 @@ func request(ctx context.Context, client *http.Client, method, url string) (*htt
 }
 
 func (s source) size(ctx context.Context, version string) int64 {
-	// 大小只用于提示，缺少 Content-Length 或网络不通时仍可下载。
+	// Windows 只用大小作提示，网络不通时仍可下载。
+	n, _ := s.probe(ctx, version)
+	return n
+}
+
+func (s source) probe(ctx context.Context, version string) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	resp, err := request(ctx, &s.client, http.MethodHead, downloadURL(version)+asset(version))
+	resp, err := request(ctx, &s.client, http.MethodHead, downloadURL(version)+s.pkg.name(version))
 	if err != nil {
-		return 0
+		return 0, errCheck
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || resp.ContentLength > maxInstaller {
-		return 0
+	switch resp.StatusCode {
+	case http.StatusNotFound:
+		return 0, errMissing
+	case http.StatusOK:
+		if resp.ContentLength > maxInstaller {
+			return 0, nil
+		}
+		return max(0, resp.ContentLength), nil
+	default:
+		return 0, errCheck
 	}
-	return max(0, resp.ContentLength)
+}
+
+func (s source) lookup(ctx context.Context, current string) (string, int64, error) {
+	v, err := s.latest(ctx)
+	if err != nil || s.pkg != androidPackage || !newer(v, current) {
+		return v, 0, err
+	}
+	// 版本可能只发布了 Windows 包，一次 HEAD 同时确认 APK 是否存在和大小。
+	size, err := s.probe(ctx, v)
+	if errors.Is(err, errMissing) {
+		return "", 0, nil
+	}
+	return v, size, err
 }
 
 var errCheck = errors.New("暂时无法检查更新，请检查网络后重试。")
@@ -139,7 +179,7 @@ func (s source) checksum(ctx context.Context, version string) (string, error) {
 	if err != nil || len(data) > limit {
 		return "", errSums
 	}
-	return readSum(string(data), asset(version))
+	return readSum(string(data), s.pkg.name(version))
 }
 
 func readSum(data, name string) (string, error) {

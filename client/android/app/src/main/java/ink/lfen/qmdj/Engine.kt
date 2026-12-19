@@ -30,6 +30,7 @@ internal class Engine(
     private val onExit: () -> Unit
 ) {
     private val app = context.applicationContext
+    private val updates = Updates(app)
     private val network = app.getSystemService(ConnectivityManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private val workers = Executors.newFixedThreadPool(3)
@@ -75,7 +76,7 @@ internal class Engine(
                     for (line in lines) {
                         val request = JSONObject(line)
                         when (request.getString("op")) {
-                            "resolve", "proxy" -> workers.execute { respond(request) }
+                            "resolve", "proxy", "install" -> workers.execute { respond(request) }
                             else -> respond(request)
                         }
                     }
@@ -126,6 +127,8 @@ internal class Engine(
                     reply.put("foreground", interaction.foreground)
                     interaction.lastTouch?.let { reply.put("idle_ms", SystemClock.elapsedRealtime() - it) }
                 }
+                "install" -> updates.install(value)
+                "notes" -> updates.notes(value)
                 "openService" -> {
                     val port = value.toInt()
                     require(port in 1024..65535)

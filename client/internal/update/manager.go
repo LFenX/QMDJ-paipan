@@ -5,6 +5,7 @@ package update
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -59,6 +60,25 @@ func New(current, dir string, exit func()) *Manager {
 		}}
 }
 
+// NewAndroid 使用安卓系统网络和安装界面，下载、校验、缓存及重试仍由 Manager 处理。
+func NewAndroid(current, dir string, install func(string) error, notes func(string)) *Manager {
+	m := New(current, dir, func() {})
+	m.source.pkg = androidPackage
+	m.source.client.Transport = http.DefaultTransport
+	m.notes = notes
+	m.start = func(path string) error {
+		if err := install(path); err != nil {
+			return err
+		}
+		// 交给系统后仍可能取消，保留已验证文件供用户再次安装。
+		m.mu.Lock()
+		m.showReady()
+		m.mu.Unlock()
+		return nil
+	}
+	return m
+}
+
 // BeforeInstall 在校验通过后才收尾，启动失败时用返回的函数恢复服务。
 func (m *Manager) BeforeInstall(prepare func() (resume func(), err error)) {
 	m.mu.Lock()
@@ -71,7 +91,7 @@ func (m *Manager) Run() {
 		return
 	}
 	m.pending.Go(func() {
-		prune(m.ctx, m.dir, m.Status().Current)
+		m.source.pkg.prune(m.ctx, m.dir, m.Status().Current)
 		m.Focus()
 		ticker := time.NewTicker(20 * time.Minute)
 		defer ticker.Stop()
@@ -214,14 +234,13 @@ func (m *Manager) check(background bool) {
 	m.cancelCheck = cancel
 	m.pending.Go(func() {
 		defer cancel()
-		v, err := m.source.latest(ctx)
+		v, size, err := m.source.lookup(ctx, before.Current)
 		var cached installer
-		var size int64
 		auto := before.State == "downloading" || before.State == "ready"
 		refresh := before.State == "available" && v == before.Version
 		offer := before.Version == "" || newer(v, before.Version) || refresh
 		if err == nil && !auto && offer && newer(v, before.Current) {
-			cached, size = m.inspect(ctx, v)
+			cached, size = m.inspect(ctx, v, size)
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -260,8 +279,8 @@ func (m *Manager) check(background bool) {
 	})
 }
 
-func (m *Manager) inspect(ctx context.Context, v string) (installer, int64) {
-	if paths := candidates(m.dir, v); len(paths) > 0 {
+func (m *Manager) inspect(ctx context.Context, v string, size int64) (installer, int64) {
+	if paths := m.source.pkg.candidates(m.dir, v); len(paths) > 0 {
 		// 本地文件名不是可信来源，重开后必须重新取得 GitHub 校验值。
 		if sum, err := m.source.checksum(ctx, v); err == nil {
 			if cached := reuse(ctx, paths, v, sum); cached.path != "" {
@@ -269,7 +288,10 @@ func (m *Manager) inspect(ctx context.Context, v string) (installer, int64) {
 			}
 		}
 	}
-	return installer{}, m.source.size(ctx, v)
+	if m.source.pkg == windowsPackage {
+		size = m.source.size(ctx, v)
+	}
+	return installer{}, size
 }
 
 func (m *Manager) beginDownload(version string, applyAfter bool) {
@@ -305,7 +327,7 @@ func (m *Manager) preferNewer(ctx context.Context, known string) string {
 	// 查询只用于跳过中间版本，网络不稳定时仍可继续使用已知版本。
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	v, err := m.source.latest(ctx)
+	v, _, err := m.source.lookup(ctx, known)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if ctx.Err() == nil {
@@ -322,7 +344,7 @@ func (m *Manager) fetch(ctx context.Context, v string) (installer, error) {
 	if err != nil {
 		return installer{}, err
 	}
-	if found := reuse(ctx, candidates(m.dir, v), v, sum); found.path != "" {
+	if found := reuse(ctx, m.source.pkg.candidates(m.dir, v), v, sum); found.path != "" {
 		return found, nil
 	}
 	var received int64

@@ -1,9 +1,24 @@
 name: Android
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        required: true
+    secrets:
+      QMDJ_ANDROID_KEYSTORE_BASE64:
+        required: true
+      QMDJ_ANDROID_KEY_ALIAS:
+        required: true
+      QMDJ_ANDROID_STORE_PASSWORD:
+        required: true
+      QMDJ_ANDROID_KEY_PASSWORD:
+        required: true
   pull_request:
     paths:
       - '.github/workflows/android.yml'
+      - '.github/workflows/release.yml'
       - 'client/android/**'
       - 'client/cmd/qmdj-engine/**'
       - 'client/scripts/build-android.ps1'
@@ -19,6 +34,8 @@ jobs:
       CGO_ENABLED: '0'
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: client/go.mod
@@ -36,20 +53,65 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: 验证管道、网络和排盘
+      - name: 验证管道、网络、更新和排盘
         working-directory: client
         run: |
           go vet -tags qmdj_mobile ./cmd/qmdj-engine
-          go test -count=1 -tags qmdj_mobile ./cmd/qmdj-engine ./internal/paipan ./internal/license ./internal/chartapi
+          go test -count=1 -tags qmdj_mobile ./cmd/qmdj-engine ./internal/paipan ./internal/license ./internal/chartapi ./internal/update
       - name: 准备 SDK
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
+      - name: 验证发布清单和签名前置条件
+        shell: pwsh
+        run: ./client/android/test-release.ps1
       - name: 构建调试包
+        if: inputs.release_tag == ''
         shell: pwsh
         run: ./client/scripts/build-android.ps1
-      - name: 核对双架构引擎
+      - name: 构建未签名正式包并核对版本
+        id: build
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          QMDJ_LICENSE_PUBLIC_KEY: ${{ vars.QMDJ_LICENSE_PUBLIC_KEY }}
         run: |
-          apk=$(find client/android/build -maxdepth 1 -name 'qmdj-android-*-debug.apk' -print -quit)
+          if ($env:RELEASE_TAG) {
+            if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+[.][0-9]+[.][0-9]+$' -or $env:RELEASE_TAG -cne $env:GITHUB_REF_NAME) {
+              throw '发布版本与当前标签不符。'
+            }
+            $version = $env:RELEASE_TAG.Substring(1)
+            $publicKey = $env:QMDJ_LICENSE_PUBLIC_KEY
+          } else {
+            $version = (Get-Content -Raw ./client/web/package.json | ConvertFrom-Json).version
+            $publicKey = node -e 'const k = require("node:crypto").generateKeyPairSync("ed25519").publicKey.export({format:"jwk"}); process.stdout.write(Buffer.from(k.x,"base64url").toString("base64"))'
+          }
+          if (-not $publicKey) { throw '缺少许可公钥。' }
+          ./client/scripts/build-android.ps1 -UnsignedRelease -Version $version -AccountURL 'https://qmdj-auth.lfen.ink' -LicensePublicKey $publicKey
+          ./client/android/verify-package.ps1 -Version $version
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: 核对双架构引擎
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          apk="client/android/build/qmdj-android-$VERSION-release-unsigned.apk"
           for abi in x86_64 arm64-v8a; do
             unzip -p "$apk" "lib/$abi/libqmdj.so" > "$RUNNER_TEMP/$abi"
             file "$RUNNER_TEMP/$abi" | grep 'statically linked'
           done
+      - name: 仅在发布标签工作流内签名并验签
+        if: inputs.release_tag != ''
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.build.outputs.version }}
+          QMDJ_RELEASE_ANDROID: ${{ vars.QMDJ_RELEASE_ANDROID }}
+          QMDJ_ANDROID_KEYSTORE_BASE64: ${{ secrets.QMDJ_ANDROID_KEYSTORE_BASE64 }}
+          QMDJ_ANDROID_KEY_ALIAS: ${{ secrets.QMDJ_ANDROID_KEY_ALIAS }}
+          QMDJ_ANDROID_STORE_PASSWORD: ${{ secrets.QMDJ_ANDROID_STORE_PASSWORD }}
+          QMDJ_ANDROID_KEY_PASSWORD: ${{ secrets.QMDJ_ANDROID_KEY_PASSWORD }}
+        run: ./client/android/sign-release.ps1 -Version $env:VERSION
+      - uses: actions/upload-artifact@v7
+        if: inputs.release_tag != ''
+        with:
+          name: android-installer
+          path: client/android/build/qmdj-android-${{ steps.build.outputs.version }}.apk
+          if-no-files-found: error
+          retention-days: 1

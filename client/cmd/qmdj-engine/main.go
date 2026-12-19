@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 
 	"github.com/LFenX/QMDJ-paipan/client/internal/account"
 	"github.com/LFenX/QMDJ-paipan/client/internal/api"
@@ -25,6 +26,7 @@ var version = "dev"
 var accountURL string
 var licenseMode = "off"
 var licensePublicKey string
+var channel = "debug"
 
 func main() {
 	log.SetOutput(io.Discard)
@@ -49,8 +51,12 @@ func main() {
 	}
 	service := chartapi.New(version, "service.json", licenses.Access, host.openService)
 	service.OnSuccess(licenses.RecordAPI)
-	// 安卓更新在后续任务中接入，不能让手机尝试下载桌面安装包。
-	updates := update.New(version+"-debug", "updates", func() {})
+	current := version + "-debug"
+	if channel == "release" {
+		current = version
+	}
+	updates := update.NewAndroid(current, filepath.Join(os.TempDir(), "updates"), host.install, host.notes)
+	updates.BeforeInstall(func() (func(), error) { return nil, licenses.Flush() })
 	defer updates.Close()
 	server, err := api.Start(version, accounts, http.FileServerFS(assets), updates, api.WithLicense(licenses), api.WithService(service))
 	if err != nil {
@@ -63,5 +69,6 @@ func main() {
 		return
 	}
 	// 界面进程被系统回收时管道随之关闭，不能遗留监听端口。
-	host.monitor(licenses, licenseMode == "enforce")
+	updates.Run()
+	host.monitor(licenses, updates.Focus)
 }

@@ -12,8 +12,26 @@ jobs:
     with:
       release_tag: ${{ github.ref_name }}
 
+  android:
+    if: vars.QMDJ_RELEASE_ANDROID == 'true'
+    uses: ./.github/workflows/android.yml
+    with:
+      release_tag: ${{ github.ref_name }}
+    secrets:
+      QMDJ_ANDROID_KEYSTORE_BASE64: ${{ secrets.QMDJ_ANDROID_KEYSTORE_BASE64 }}
+      QMDJ_ANDROID_KEY_ALIAS: ${{ secrets.QMDJ_ANDROID_KEY_ALIAS }}
+      QMDJ_ANDROID_STORE_PASSWORD: ${{ secrets.QMDJ_ANDROID_STORE_PASSWORD }}
+      QMDJ_ANDROID_KEY_PASSWORD: ${{ secrets.QMDJ_ANDROID_KEY_PASSWORD }}
+
   publish:
-    needs: verify
+    needs: [verify, android]
+    # 仅在未启用安卓时允许跳过，签名或验证失败不能退回单独发布 Windows。
+    if: >-
+      ${{ !cancelled() && needs.verify.result == 'success' &&
+          ((vars.QMDJ_RELEASE_ANDROID == 'true' && needs.android.result == 'success') ||
+           (vars.QMDJ_RELEASE_ANDROID != 'true' && needs.android.result == 'skipped')) }}
+    env:
+      INCLUDE_ANDROID: ${{ needs.android.result == 'success' }}
     runs-on: windows-latest
     permissions:
       contents: write
@@ -33,21 +51,33 @@ jobs:
         with:
           name: windows-installer
           path: dist
+      - uses: actions/download-artifact@v5
+        if: needs.android.result == 'success'
+        with:
+          name: android-installer
+          path: dist
       - name: 生成校验清单
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
-          $name = "qmdj-setup-$version.exe"
-          $hash = (Get-FileHash -LiteralPath (Join-Path dist $name) -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText('dist/SHA256SUMS', "$hash  $name`n", [Text.UTF8Encoding]::new($false))
-          "INSTALLER=dist/$name" >> $env:GITHUB_ENV
+          $android = $env:INCLUDE_ANDROID -eq 'true'
+          if (-not $android) { Write-Host '未启用 QMDJ_RELEASE_ANDROID，本次发布只包含 Windows，不包含安卓。' }
+          ./client/android/release-files.ps1 -Dist (Resolve-Path ./dist).Path -Version $version -IncludeAndroid:$android
+          "INSTALLER=dist/qmdj-setup-$version.exe" >> $env:GITHUB_ENV
+          if ($android) { "APK=dist/qmdj-android-$version.apk" >> $env:GITHUB_ENV }
       - name: 生成构建来源证明
         uses: actions/attest@v4
         with:
           subject-path: |
             ${{ env.INSTALLER }}
             dist/SHA256SUMS
+      - uses: actions/attest@v4
+        if: needs.android.result == 'success'
+        with:
+          subject-path: ${{ env.APK }}
       - name: 发布已验证的安装包
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME $env:INSTALLER dist/SHA256SUMS --repo $env:GITHUB_REPOSITORY --verify-tag --notes-file release-notes.md --title "奇门遁甲排盘 $env:GITHUB_REF_NAME"
+          $assets = @($env:INSTALLER, 'dist/SHA256SUMS')
+          if ($env:INCLUDE_ANDROID -eq 'true') { $assets += $env:APK }
+          gh release create $env:GITHUB_REF_NAME @assets --repo $env:GITHUB_REPOSITORY --verify-tag --notes-file release-notes.md --title "奇门遁甲排盘 $env:GITHUB_REF_NAME"
