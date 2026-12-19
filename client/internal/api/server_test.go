@@ -206,3 +206,35 @@ func TestChartInputs(t *testing.T) {
 		expect(t, send(s, "paipan/"+tc.kind, tc.body), 400, tc.code)
 	}
 }
+
+func TestNowAtSummerSolstice(t *testing.T) {
+	f := newWorker(t)
+	s := testServer(t, f.URL, &memoryStore{})
+	login(t, s, true)
+	for _, tc := range []struct {
+		minute, second int
+		term, dun, key string
+	}{
+		{41, 59, "芒种", "阳遁", "阳遁9局-癸巳"},
+		{42, 0, "夏至", "阴遁", "阴遁6局-癸巳"},
+	} {
+		s.now = func() time.Time { return time.Date(2025, 6, 21, 2, tc.minute, tc.second, 0, time.UTC) }
+		now := expect(t, send(s, "calendar/now", nil), 200, "")
+		for _, kind := range []string{"solar", "lunar", "ganzhi"} {
+			in := now[kind].(map[string]any)
+			if kind != "ganzhi" && (in["hour"] != 10.0 || in["minute"] != float64(tc.minute)) {
+				t.Fatalf("%s 时分未换算到北京时间", kind)
+			}
+			result := expect(t, send(s, "paipan/"+kind, in), 200, "")
+			if result["board_key"] != tc.key || result["jieqi"] != tc.term || result["dun"] != tc.dun {
+				t.Errorf("%s 在 10:%d 得到 %s %s", kind, tc.minute, result["jieqi"], result["board_key"])
+			}
+			pillars := result["pillars"].(map[string]any)
+			for _, name := range []string{"year", "month", "day", "hour"} {
+				if pillars[name] != now["ganzhi"].(map[string]any)[name] {
+					t.Fatalf("%s 的 %s 柱不符", kind, name)
+				}
+			}
+		}
+	}
+}
