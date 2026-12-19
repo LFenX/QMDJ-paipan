@@ -154,7 +154,9 @@ func (c config) install(dir string, existing, wizard, closeApp bool, report func
 	if err = c.allowInstall(dir); err != nil {
 		return err
 	}
-	if err = preflight(dir, existing); err != nil {
+	// 断电可能只留下程序文件。仅在默认目录修复，不能据此把任意非空路径当成已安装位置。
+	repair := !existing && strings.EqualFold(dir, c.initial) && hasProgram(dir)
+	if err = preflight(dir, existing || repair); err != nil {
 		return err
 	}
 	record(stage{2, "正在检查运行中的程序"})

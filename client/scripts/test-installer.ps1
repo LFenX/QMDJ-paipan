@@ -62,11 +62,28 @@ try {
     [IO.File]::WriteAllText($account, 'fixture')
     Copy-Item -LiteralPath $payload -Destination $inputFile
     $old = New-QmdjTestInstaller '0.1.0'
+    [void][IO.Directory]::CreateDirectory($program)
+    $unrelated = Join-Path $program '其他文件.txt'
+    [IO.File]::WriteAllText($unrelated, 'fixture')
+    Invoke-QmdjTestPackage $old @('--silent') $false
+    if ((Test-Path -LiteralPath (Join-Path $program 'qmdj.exe')) -or [IO.File]::ReadAllText($unrelated) -ne 'fixture') {
+        throw '没有排盘程序时不应覆盖原有目录。'
+    }
+    Remove-Item -LiteralPath $unrelated
     foreach ($round in 1..2) {
         Invoke-QmdjTestPackage $old
         Assert-QmdjInstalled $program $hash
     }
-    Write-Host '首次安装和覆盖安装通过。'
+    $record = Join-Path $testRoot 'fixture-installed.json'
+    Remove-Item -LiteralPath $record
+    [IO.File]::WriteAllText((Join-Path $program 'qmdj.exe'), 'incomplete')
+    [IO.File]::WriteAllText($unrelated, 'fixture')
+    Invoke-QmdjTestPackage $old
+    Assert-QmdjInstalled $program $hash
+    if (-not (Test-Path -LiteralPath $record) -or [IO.File]::ReadAllText($unrelated) -ne 'fixture') {
+        throw '修复安装没有恢复登记或改动了原有文件。'
+    }
+    Write-Host '首次安装、覆盖、无登记修复和拒绝覆盖无关文件通过。'
 
     # 只有测试专用的小程序能在更新后自动打开，以免访问真实客户端。
     go -C $root build -tags setupfixture -trimpath -ldflags '-s -w -H windowsgui' -o $inputFile ./cmd/qmdj-setup/testdata/open.go
