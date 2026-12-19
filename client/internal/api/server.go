@@ -1,0 +1,166 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/LFenX/QMDJ-paipan/client/internal/account"
+	"github.com/LFenX/QMDJ-paipan/client/internal/paipan"
+)
+
+type Server struct {
+	server   *http.Server
+	host     string
+	token    string
+	version  string
+	accounts *account.Client
+	assets   http.Handler
+	now      func() time.Time
+}
+
+func Start(version string, accounts *account.Client, assets http.Handler) (*Server, error) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	var key [32]byte
+	rand.Read(key[:])
+	s := &Server{
+		host: ln.Addr().String(), token: base64.RawURLEncoding.EncodeToString(key[:]),
+		version: version, accounts: accounts, assets: assets, now: time.Now,
+	}
+	s.server = &http.Server{
+		Handler: s, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
+		WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
+		ErrorLog: log.New(io.Discard, "", 0),
+	}
+	go s.server.Serve(ln)
+	return s, nil
+}
+
+func (s *Server) StartURL() string {
+	return "http://" + s.host + "/#token=" + s.token
+}
+
+func (s *Server) Close() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := s.server.Shutdown(ctx); err != nil {
+		return s.server.Close()
+	}
+	return nil
+}
+
+func write(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func reject(w http.ResponseWriter, status int, code, message string) {
+	write(w, status, map[string]any{"error": account.Error{Code: code, Message: message}})
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'")
+	origins := r.Header.Values("Origin")
+	// 同源 GET 通常没有 Origin。写请求必须由本窗口页面发起。
+	if r.Host != s.host || len(origins) > 1 || (len(origins) == 1 && origins[0] != "http://"+s.host) ||
+		(r.Method == http.MethodPost && len(origins) == 0) {
+		reject(w, 400, "bad_request", "请求来源不正确")
+		return
+	}
+	if r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/") {
+		s.assets.ServeHTTP(w, r)
+		return
+	}
+	if len(r.Header.Values("Authorization")) != 1 ||
+		subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.token)) != 1 {
+		reject(w, 401, "bad_token", "请重新打开程序")
+		return
+	}
+	result, err := s.route(w, r)
+	if err == nil {
+		write(w, 200, result)
+		return
+	}
+	var input *paipan.InputError
+	var problem *account.Error
+	switch {
+	case errors.As(err, &input):
+		reject(w, 400, input.Code, input.Message)
+	case errors.As(err, &problem):
+		if problem.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(problem.RetryAfter))
+		}
+		write(w, problem.Status, map[string]any{"error": problem})
+	default:
+		reject(w, 400, "bad_request", "请求参数有误")
+	}
+}
+
+func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
+	switch r.Method + " " + r.URL.Path {
+	case "GET /api/app":
+		return map[string]any{"version": s.version, "account_service_configured": s.accounts.Configured()}, nil
+	case "GET /api/account":
+		return s.accounts.Status(r.Context()), nil
+	case "GET /api/calendar/lunar-year":
+		year, err := strconv.Atoi(r.URL.Query().Get("year"))
+		if err != nil {
+			return nil, badRequest("年份必须是整数")
+		}
+		return paipan.LunarYear(year)
+	case "GET /api/calendar/now":
+		return paipan.InputsAt(s.now())
+	}
+	if r.Method == http.MethodPost {
+		if fields, ok := accountFields[r.URL.Path]; ok {
+			var form account.Form
+			if err := decode(w, r, &form, fields); err != nil {
+				return nil, err
+			}
+			return s.accounts.Submit(r.Context(), strings.TrimPrefix(r.URL.Path, "/api/account/"), form)
+		}
+		if fields, ok := chartFields[r.URL.Path]; ok {
+			if !s.accounts.SignedIn() {
+				return nil, &account.Error{Status: 403, Code: "sign_in_required", Message: "请先登录"}
+			}
+			switch r.URL.Path {
+			case "/api/paipan/solar":
+				var in paipan.SolarInput
+				if err := decode(w, r, &in, fields); err != nil {
+					return nil, err
+				}
+				return paipan.Solar(in)
+			case "/api/paipan/lunar":
+				var in paipan.LunarInput
+				if err := decode(w, r, &in, fields); err != nil {
+					return nil, err
+				}
+				return paipan.Lunar(in)
+			case "/api/paipan/ganzhi":
+				var in paipan.GanzhiInput
+				if err := decode(w, r, &in, fields); err != nil {
+					return nil, err
+				}
+				return paipan.Ganzhi(in)
+			}
+		}
+	}
+	return nil, &account.Error{Status: 404, Code: "not_found", Message: "没有这个接口"}
+}
