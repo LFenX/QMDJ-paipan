@@ -6,6 +6,7 @@ import { applyTheme, resolveInitialTheme } from './theme'
 import './styles/theme.css'
 import './styles/base.css'
 import './styles/shell.css'
+import './styles/auth.css'
 
 // Consume #token=... before React mounts so the address bar is cleaned immediately.
 const launchToken = consumeLaunchToken()

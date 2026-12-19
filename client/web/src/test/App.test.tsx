@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiClient } from '../api/client'
@@ -17,8 +17,9 @@ function createMockClient(options?: {
   offline?: boolean
   configured?: boolean
   badToken?: boolean
+  rememberResult?: boolean
 }) {
-  const fetcher = vi.fn<typeof fetch>(async (input) => {
+  const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input)
     if (options?.badToken) {
       return jsonResponse({ error: { code: 'bad_token', message: '请重新打开程序' } }, 401)
@@ -39,13 +40,27 @@ function createMockClient(options?: {
         last_email: 'demo@example.com',
       })
     }
+    if (url === '/api/account/login/code' && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as { email: string; remember: boolean }
+      return jsonResponse({
+        signed_in: true,
+        email: body.email,
+        has_password: true,
+        remember: options?.rememberResult ?? body.remember,
+        offline: false,
+        last_email: body.email,
+      })
+    }
+    if (url === '/api/paipan/solar') {
+      return jsonResponse({ error: { code: 'sign_in_required', message: '请先登录' } }, 403)
+    }
     return jsonResponse({ error: { code: 'not_found', message: '未找到' } }, 404)
   })
 
   return new ApiClient({ token: 'dev-token', fetcher })
 }
 
-describe('App scaffold', () => {
+describe('App shell & auth integration', () => {
   it('loads signed-in state, renders top bar, and toggles dark/light theme', async () => {
     const user = userEvent.setup()
     const client = createMockClient({ signedIn: true })
@@ -68,20 +83,49 @@ describe('App scaffold', () => {
     expect(localStorage.getItem('qmdj-theme')).toBe('light')
   })
 
-  it('defaults to login placeholder when signed out and supports navigation between empty pages', async () => {
+  it('signs in from LoginPage and shows remember-mismatch notice when local persistence fails', async () => {
     const user = userEvent.setup()
-    const client = createMockClient({ signedIn: false, configured: false })
+    const client = createMockClient({ signedIn: false, rememberResult: false })
 
     render(<App token="dev-token" client={client} />)
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: STRINGS.loginPlaceholderTitle })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: STRINGS.authPageTitle })).toBeInTheDocument()
     })
-    expect(screen.getByText(STRINGS.loginPlaceholderUnconfigured)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: STRINGS.navPaipan }))
-    expect(screen.getByRole('heading', { name: STRINGS.paipanPlaceholderTitle })).toBeInTheDocument()
-    expect(screen.getByText(STRINGS.paipanPlaceholderSignedOutHint)).toBeInTheDocument()
+    // last_email is prefilled and remember is checked by default
+    expect(screen.getByLabelText(STRINGS.authEmailLabel)).toHaveValue('demo@example.com')
+    expect(screen.getByRole('checkbox')).toBeChecked()
+
+    const main = screen.getByRole('main')
+    await user.type(within(main).getByLabelText(STRINGS.authCodeLabel), '123456')
+    await user.click(within(main).getByRole('button', { name: STRINGS.authSubmitLogin }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: STRINGS.paipanPlaceholderTitle })).toBeInTheDocument()
+    })
+    expect(screen.getByText(STRINGS.authRememberNotSaved)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: STRINGS.dismissAction }))
+    expect(screen.queryByText(STRINGS.authRememberNotSaved)).not.toBeInTheDocument()
+  })
+
+  it('returns to LoginPage when a request receives 403 sign_in_required', async () => {
+    const client = createMockClient({ signedIn: true })
+
+    render(<App token="dev-token" client={client} />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: STRINGS.paipanPlaceholderTitle })).toBeInTheDocument()
+    })
+
+    await expect(
+      client.paipanSolar({ year: 2025, month: 8, day: 1, hour: 10, minute: 0 }),
+    ).rejects.toThrow()
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: STRINGS.authPageTitle })).toBeInTheDocument()
+    })
   })
 
   it('shows offline badge in top bar when account is offline', async () => {
