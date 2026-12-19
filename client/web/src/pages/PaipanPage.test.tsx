@@ -264,14 +264,21 @@ describe('PaipanPage interactions', () => {
     const lunarDayCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldDay })
 
     await waitFor(() => {
-      expect(lunarMonthCombo).toHaveValue('闰六月')
+      expect(lunarMonthCombo).toHaveValue('闰六')
     })
     expect(lunarDayCombo).toHaveValue('初八')
 
-    // Open lunar month listbox and confirm 闰六月 is present
+    // Open lunar month listbox and confirm option omits repeated "月" unit
     await user.click(lunarMonthCombo)
-    expect(screen.getByRole('option', { name: '闰六月' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: '闰六' })).toBeInTheDocument()
     await user.keyboard('{Escape}')
+
+    // Typing full name "闰六月" still matches and selects "闰六"
+    await user.click(lunarMonthCombo)
+    await user.clear(lunarMonthCombo)
+    await user.type(lunarMonthCombo, '闰六月')
+    await user.keyboard('{Enter}')
+    expect(lunarMonthCombo).toHaveValue('闰六')
 
     // Submit lunar leap month with exact minute
     await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
@@ -286,14 +293,14 @@ describe('PaipanPage interactions', () => {
       })
     })
 
-    // Stepping year from 2025 (leap 6) to 2024 (no leap month) falls back to normal 六月 with notice
+    // Stepping year from 2025 (leap 6) to 2024 (no leap month) falls back to normal 六 with notice
     await user.click(screen.getByRole('button', { name: STRINGS.paipanStepPrev(STRINGS.paipanFieldYear) }))
     await waitFor(() => {
-      expect(lunarMonthCombo).toHaveValue('六月')
+      expect(lunarMonthCombo).toHaveValue('六')
     })
     expect(screen.getByText('2024年没有闰六月，已改选六月')).toBeInTheDocument()
 
-    // Switching to 2100 十二月 restricts days strictly to 初一 (1 option)
+    // Switching to 2100 十二 restricts days strictly to 初一 (1 option)
     const lunarYearCombo = screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })
     await user.click(lunarYearCombo)
     await user.clear(lunarYearCombo)
@@ -303,7 +310,7 @@ describe('PaipanPage interactions', () => {
       expect(lunarMonthCombo).toBeEnabled()
     })
     await user.click(lunarMonthCombo)
-    await user.click(screen.getByRole('option', { name: '十二月' }))
+    await user.click(screen.getByRole('option', { name: '十二' }))
     expect(lunarDayCombo).toHaveValue('初一')
     await user.click(lunarDayCombo)
     expect(within(screen.getByRole('listbox', { name: STRINGS.paipanFieldDay })).getAllByRole('option')).toHaveLength(1)

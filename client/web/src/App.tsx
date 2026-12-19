@@ -121,12 +121,10 @@ export function App({ token, client: injectedClient }: AppProps) {
         theme={theme}
         onToggleTheme={handleToggleTheme}
         account={account}
+        updates={updates}
       />
 
       <main id="main-content" className="qm-main" tabIndex={-1}>
-        {!loading && !bootError && activePage !== 'settings' && (
-          <UpdateCard updates={updates} narrow={showLogin} />
-        )}
         {loading ? (
           <section className="qm-page is-narrow" aria-busy="true">
             <div className="qm-card qm-placeholder-card" role="status">
@@ -152,7 +150,10 @@ export function App({ token, client: injectedClient }: AppProps) {
             </div>
           </section>
         ) : showLogin ? (
-          <LoginPage api={api} appInfo={appInfo} account={account} onSignedIn={handleSignedIn} />
+          <>
+            <LoginPage api={api} appInfo={appInfo} account={account} onSignedIn={handleSignedIn} />
+            <UpdateCard updates={updates} narrow />
+          </>
         ) : (
           <>
             {sessionNotice && (

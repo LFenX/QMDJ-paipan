@@ -6,6 +6,8 @@ import type { Theme } from '../theme'
 import { Avatar } from './Avatar'
 import { BeijingClock } from './BeijingClock'
 import { Glyph } from './Glyph'
+import { UpdateBar, isActionableUpdate } from './Update'
+import type { Updates } from './Update'
 
 export type PageView = 'paipan' | 'settings' | 'login'
 
@@ -15,11 +17,13 @@ export interface TopBarProps {
   theme: Theme
   onToggleTheme: () => void
   account: Account | null
+  updates?: Updates
 }
 
-export function TopBar({ page, onNavigate, theme, onToggleTheme, account }: TopBarProps) {
+export function TopBar({ page, onNavigate, theme, onToggleTheme, account, updates }: TopBarProps) {
   const themeLabel = theme === 'light' ? STRINGS.themeToDark : STRINGS.themeToLight
   const signedIn = Boolean(account?.signed_in)
+  const showUpdate = Boolean(updates && isActionableUpdate(updates.status))
 
   return (
     <header className="qm-topbar" aria-label={STRINGS.topBarAria}>
@@ -59,14 +63,20 @@ export function TopBar({ page, onNavigate, theme, onToggleTheme, account }: TopB
 
       {signedIn && account ? (
         <>
-          {account.offline && (
-            <span className="qm-tag is-warn qm-tb-offline" role="status" title={STRINGS.statusOfflineTitle}>
-              <span className="qm-status-dot is-offline" aria-hidden="true" />
-              {STRINGS.statusOffline}
-            </span>
-          )}
+          {showUpdate && updates ? (
+            <UpdateBar updates={updates} />
+          ) : (
+            <>
+              {account.offline && (
+                <span className="qm-tag is-warn qm-tb-offline" role="status" title={STRINGS.statusOfflineTitle}>
+                  <span className="qm-status-dot is-offline" aria-hidden="true" />
+                  {STRINGS.statusOffline}
+                </span>
+              )}
 
-          <BeijingClock />
+              <BeijingClock />
+            </>
+          )}
 
           <button
             type="button"

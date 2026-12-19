@@ -15,6 +15,7 @@ const PATHS = {
   check: 'M4.5 10.5l3.5 3.5 7.5-8',
   edit: 'M12.5 4.5l3 3-8 8H4.5v-3zM11 6l3 3',
   upload: 'M10 13V4.5M6.5 8L10 4.5 13.5 8M4.5 13v2.5h11V13',
+  download: 'M10 3v10M6 9l4 4 4-4M4 17h12',
   close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
 } as const
 
