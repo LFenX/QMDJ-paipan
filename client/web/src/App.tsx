@@ -151,7 +151,7 @@ export function App({ token, client: injectedClient }: AppProps) {
                 </div>
               </div>
             )}
-            <PaipanPage />
+            <PaipanPage api={api} />
           </>
         )}
       </main>
