@@ -7,6 +7,8 @@ import type { GanzhiInput, PaipanChart, SolarInput, Update } from '../src/api/ty
 import { CalendarMockError, getCalendarNow, getLunarYear } from './calendar.ts'
 import { MockAccountService } from './mockAccount.ts'
 import type { DevConfigPatch } from './mockAccount.ts'
+import { MockApiService } from './mockService.ts'
+import type { MockServiceConfigPatch } from './mockService.ts'
 
 const DEFAULT_DEV_TOKEN = 'dev-token'
 
@@ -174,6 +176,7 @@ export function createDevMockPlugin(): Plugin {
     offline: process.env.QMDJ_MOCK_OFFLINE === '1',
   })
   const paipanProxy = new PythonPaipanProxy()
+  const mockApiService = new MockApiService()
   let includeGanzhiNow = process.env.QMDJ_MOCK_NO_GANZHI !== '1'
   const defaultUpdate = (): Update => ({
     state: 'dev',
@@ -223,6 +226,7 @@ export function createDevMockPlugin(): Plugin {
           if (parsed.value.reset === true) {
             includeGanzhiNow = true
             mockUpdate = defaultUpdate()
+            mockApiService.applyConfig({ reset: true })
           }
           if (typeof parsed.value.include_ganzhi === 'boolean') {
             includeGanzhiNow = parsed.value.include_ganzhi
@@ -233,10 +237,14 @@ export function createDevMockPlugin(): Plugin {
               ...(parsed.value.update as Partial<Update>),
             }
           }
+          if (typeof parsed.value.service === 'object' && parsed.value.service !== null) {
+            mockApiService.applyConfig(parsed.value.service as MockServiceConfigPatch)
+          }
           sendJson(res, 200, {
             ...accountService.applyDevConfig(parsed.value as DevConfigPatch),
             include_ganzhi: includeGanzhiNow,
             update: mockUpdate,
+            service: mockApiService.getStatus(),
           })
           return
         }
@@ -252,6 +260,43 @@ export function createDevMockPlugin(): Plugin {
         if (pathname === '/api/app' && method === 'GET') {
           sendJson(res, 200, accountService.getApp())
           return
+        }
+
+        if (pathname === '/api/service' && method === 'GET') {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          sendJson(res, 200, mockApiService.getStatus())
+          return
+        }
+
+        if (pathname.startsWith('/api/service/') && method === 'POST') {
+          if (!accountService.isSignedIn()) {
+            sendJson(res, 403, { error: { code: 'sign_in_required', message: '请先登录' } })
+            return
+          }
+          const parsed = parseJsonObject(await readBody(req))
+          if (parsed.error || !parsed.value) {
+            sendJson(res, 400, { error: { code: 'bad_request', message: parsed.error } })
+            return
+          }
+          const action = pathname.slice('/api/service/'.length)
+          if (action === 'start') {
+            const out = mockApiService.start(parsed.value)
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (action === 'stop') {
+            const out = mockApiService.stop()
+            sendJson(res, out.status, out.body)
+            return
+          }
+          if (action === 'open') {
+            const out = mockApiService.open()
+            sendJson(res, out.status, out.body)
+            return
+          }
         }
 
         if (pathname === '/api/update' && method === 'GET') {

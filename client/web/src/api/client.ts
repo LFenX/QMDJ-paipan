@@ -4,6 +4,7 @@ import { STRINGS } from '../strings'
 import type {
   Account,
   ApiErrorCode,
+  ApiServiceStatus,
   AppInfo,
   CalendarNowResponse,
   GanzhiInput,
@@ -129,6 +130,34 @@ export class ApiClient {
 
   update(action: UpdateAction, signal?: AbortSignal): Promise<Update> {
     return this.request<Update>(`/update/${action}`, { method: 'POST', body: '{}', signal })
+  }
+
+  getService(signal?: AbortSignal): Promise<ApiServiceStatus> {
+    return this.request<ApiServiceStatus>('/service', { signal })
+  }
+
+  startService(port?: number, signal?: AbortSignal): Promise<ApiServiceStatus> {
+    return this.request<ApiServiceStatus>('/service/start', {
+      method: 'POST',
+      body: JSON.stringify(port === undefined ? {} : { port }),
+      signal,
+    })
+  }
+
+  stopService(signal?: AbortSignal): Promise<ApiServiceStatus> {
+    return this.request<ApiServiceStatus>('/service/stop', {
+      method: 'POST',
+      body: '{}',
+      signal,
+    })
+  }
+
+  openServiceDocs(signal?: AbortSignal): Promise<ApiServiceStatus> {
+    return this.request<ApiServiceStatus>('/service/open', {
+      method: 'POST',
+      body: '{}',
+      signal,
+    })
   }
 
   getAccount(signal?: AbortSignal): Promise<Account> {

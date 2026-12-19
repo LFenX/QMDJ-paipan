@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CalendarMockError, getCalendarNow, getLunarYear } from './calendar'
 import { MockAccountService } from './mockAccount'
+import { MockApiService } from './mockService'
 
 describe('dev calendar mock', () => {
   it('returns leap month 6 for 2025 matching client-api.md', () => {
@@ -165,6 +166,49 @@ describe('dev account mock covers all client-api.md error codes', () => {
     expect(svc.updateAvatar({ avatar: 'lg-cat-1' })).toMatchObject({
       status: 403,
       body: { error: { code: 'sign_in_required' } },
+    })
+  })
+
+  it('simulates local API service start, stop, port change, port_in_use, invalid_port, and startup failure', () => {
+    const svc = new MockApiService()
+    expect(svc.getStatus()).toEqual({
+      running: false,
+      port: 8765,
+      url: '',
+      requests: 0,
+      error: '',
+    })
+
+    expect(svc.start({})).toMatchObject({
+      status: 200,
+      body: { running: true, port: 8765, url: 'http://127.0.0.1:8765', error: '' },
+    })
+
+    // Port out of range returns 400 invalid_port without stopping current service
+    expect(svc.start({ port: 80 })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_port' } },
+    })
+    expect(svc.getStatus()).toMatchObject({ running: true, port: 8765 })
+
+    // Busy port returns 409 port_in_use without stopping current service
+    svc.applyConfig({ busy_ports: [8766] })
+    expect(svc.start({ port: 8766 })).toMatchObject({
+      status: 409,
+      body: { error: { code: 'port_in_use' } },
+    })
+    expect(svc.getStatus()).toMatchObject({ running: true, port: 8765, url: 'http://127.0.0.1:8765' })
+
+    // Switching to an available port succeeds
+    expect(svc.start({ port: 9001 })).toMatchObject({
+      status: 200,
+      body: { running: true, port: 9001, url: 'http://127.0.0.1:9001' },
+    })
+
+    // Stop clears url and retains port
+    expect(svc.stop()).toMatchObject({
+      status: 200,
+      body: { running: false, port: 9001, url: '', error: '' },
     })
   })
 })

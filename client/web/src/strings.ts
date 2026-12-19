@@ -258,4 +258,31 @@ export const STRINGS = {
   avatarErrNoCanvas: '这个窗口不能处理图片',
   avatarErrTooLarge: '图片压缩后还是太大，请换一张简单一点的',
   avatarErrUploadGeneric: '这张图片用不了',
+
+  // Local API service popover (ui-008)
+  apiServiceBtn: 'API 服务',
+  apiServiceTitle: 'API 服务',
+  apiServiceBtnAria: (state: 'running' | 'stopped' | 'error') => {
+    if (state === 'running') return 'API 服务（运行中）'
+    if (state === 'error') return 'API 服务（启动失败）'
+    return 'API 服务（未开启）'
+  },
+  apiServiceBtnErrorTitle: (message: string) => `API 服务未启动：${message}`,
+  apiServiceDesc: '打开后，这台电脑上的其他程序可以调用排盘，并取得每一步的计算值。',
+  apiServiceToggleAria: '开启或关闭 API 服务',
+  apiServiceAddrStopped: '服务未开启',
+  apiServiceCopy: '复制',
+  apiServiceCopied: '已复制',
+  apiServiceCopyFailed: '复制失败，请手动选中地址复制',
+  apiServicePortLabel: '端口',
+  apiServicePortPlaceholder: '8765',
+  apiServicePortApply: '应用',
+  apiServicePortApplying: '应用中…',
+  apiServicePortInvalid: '端口必须是 1024 到 65535 的整数',
+  apiServiceCallsLabel: '本次已调用',
+  apiServiceCallsCount: (count: number) => `${count} 次`,
+  apiServiceCloseNote: '关闭软件后服务停止',
+  apiServiceOpenDocs: '查看说明',
+  apiServiceOpenDocsDisabledHint: '开启服务后可查看本机 API 说明页',
+  apiServiceClosePanel: '关闭 API 服务面板',
 } as const
