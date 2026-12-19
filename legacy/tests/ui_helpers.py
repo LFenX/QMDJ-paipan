@@ -41,3 +41,8 @@ def inputs(window, mode):
 def fill(window, mode, values):
     for field, value in zip(inputs(window, mode), values, strict=True):
         field.input_text.setText(str(value))
+
+
+def read_boxes(window):
+    return {name: widget.toPlainText() if hasattr(widget, "toPlainText") else widget.text()
+            for name, widget in window.output_boxes.items()}
