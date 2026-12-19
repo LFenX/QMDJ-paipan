@@ -11,61 +11,97 @@
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
 header,main,footer{max-width:1200px;margin:auto;padding:0 30px}
 header,footer,.row,nav,.brand{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-header{padding-block:19px;border-bottom:1px solid var(--line)}
-.brand{font:600 20px "Songti SC",SimSun,serif;gap:10px}
+header{padding:19px 30px;border-bottom:1px solid var(--line)}
+.brand{font:600 20px "Songti SC",SimSun,serif;gap:10px;justify-content:flex-start}
 .brand svg{color:var(--accent);height:29px}
 nav{gap:20px;font-size:14px}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
-main{padding-block:34px}
+main{padding:34px 30px}
 h1,h2,p{margin:0}h1,h2{font-family:"Songti SC",SimSun,serif;line-height:1.35}
 h1{font-size:34px;letter-spacing:1px}h2{font-size:24px}
 p,footer{color:var(--mute)}
 .intro p{margin-top:9px}
-#origin{font:15px var(--monospace);color:var(--green);background:var(--surface);border:1px solid var(--line);padding:10px 15px;border-radius:7px}
+.address{display:inline-flex;align-items:center;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:7px}
+#origin{font:15px var(--monospace);color:var(--green);padding:10px 14px;min-width:0;word-break:break-word}
 #origin:before{content:"●";font:13px system-ui;margin-right:10px}
 .work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface);margin:24px 0}
-.editor,.output{padding:23px}
+.editor,.output{padding:23px;min-width:0}
 .editor .row{gap:10px}
-.output{background:var(--code);color:#f4f2e9;min-width:0}
+.output{background:var(--code);color:#f4f2e9}
 .output .row{font-size:14px;padding:0 0 12px;border-bottom:1px solid #fff2}
 #status{color:#9ae5bf;font:14px var(--monospace)}
 input,select,textarea,button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:7px;padding:9px 12px}
 input,select,button{min-height:43px}
 button,summary,select{cursor:pointer}
 button:hover{border-color:var(--accent);color:var(--accent)}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:focus{outline:2px solid var(--accent);outline-offset:2px}
+:focus:not(:focus-visible){outline:none}
+.copy{font:600 13px system-ui,sans-serif;color:var(--accent);background:none;min-width:61px;height:40px;min-height:40px;border:0;padding:0 8px}
+.copy:hover{background:var(--tint)}
+.address .copy{border-left:1px solid var(--line);border-radius:0 6px 6px 0}
+.actions{display:flex;align-items:center}
+.actions .copy{color:#f4f2e9;margin:-8px 0 -8px 10px}
+.actions .copy:hover{background:#ffffff1a}
+.actions .copy:disabled{opacity:.5;cursor:default;background:none}
+.example{position:relative}
+.example summary{padding-right:64px}
+.example .copy{position:absolute;right:9px;top:7px}
+#notice{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#262921;color:#fff;border-radius:8px;padding:10px 15px;width:max-content;max-width:90%;z-index:1}
+#notice:empty{display:none}
 select,textarea,code,pre,.path{font:14px/1.55 var(--monospace)}
 select{flex:1;min-width:0}
 label{font-size:14px}
-textarea,pre{display:block;width:100%;padding:14px;border-radius:7px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+textarea,pre{display:block;width:100%;padding:14px;border-radius:7px;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;tab-size:2}
 textarea{margin:12px 0;background:var(--paper);height:254px;resize:vertical}
 pre{overflow:auto;margin:0;max-height:328px;padding:14px 0;line-height:1.65}
-#send,#send:hover{background:#af492a;color:white;border-color:#af492a;font-weight:600;padding-inline:22px}
+#send,#send:hover{background:#af492a;color:white;border-color:#af492a;font-weight:600;padding:9px 22px}
 #send:hover{background:#98391c}
 #send:disabled{opacity:.65;cursor:wait}
 .hint{font-size:13px;margin-top:14px}
 section{margin:38px 0;scroll-margin-top:20px}
 details{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:14px 18px;margin:10px 0}
-summary{color:var(--accent);font-weight:600}
+summary{color:var(--accent);font-weight:600;padding:8px 0;margin:-8px 0;min-height:40px}
 details p,details ul{margin:10px 0 2px}
-#routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;margin:12px 0}
-#routes button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 3px;text-align:left;border:0;border-radius:0;background:none;border-bottom:1px solid var(--line)}
+#routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-column-gap:32px;margin:12px 0}
+#routes button{display:flex;min-width:0;word-break:break-word;align-items:center;justify-content:space-between;gap:10px;padding:10px 3px;text-align:left;border:0;border-radius:0;background:none;border-bottom:1px solid var(--line)}
 #routes small{color:var(--mute);text-align:right}
 #routes [aria-current=true] .path{color:var(--accent);font-weight:700}
 .count{font:14px system-ui;color:var(--mute);margin-left:8px}
-#search{width:min(340px,100%)}
+#search{width:340px;max-width:100%;min-width:0}
 .table{overflow:auto;border:1px solid var(--line);border-radius:10px;max-height:590px;margin-top:14px}
 table{border-collapse:collapse;width:100%;text-align:left;background:var(--surface);font-size:14px}
 th,td{padding:11px 15px;border-bottom:1px solid var(--line);vertical-align:top}
-td:first-child,td:last-child{font:14px/1.5 var(--monospace);overflow-wrap:anywhere;min-width:138px}
+td:first-child,td:last-child{font:14px/1.5 var(--monospace);word-break:break-word;overflow-wrap:anywhere;min-width:138px}
 td:first-child{color:var(--accent);width:29%}
 td:nth-child(2){white-space:nowrap;color:var(--mute)}
 td:nth-child(3){min-width:180px}
 td:last-child{max-width:240px}
 th{background:var(--soft);position:sticky;top:0}
-footer{border-top:1px solid var(--line);padding-block:20px;font-size:13px}
-@media(max-width:820px){header,main,footer{padding-inline:18px}.work,#routes{grid-template-columns:1fr}.output,.editor{padding:16px}.output{min-height:180px}nav{gap:15px}h1{font-size:29px}.intro{gap:13px}#origin{font-size:14px}.row .count{white-space:nowrap}select{font-size:13px}}
+footer{border-top:1px solid var(--line);padding:20px 30px;font-size:13px}
+@media(max-width:820px){header,main,footer{padding-left:18px;padding-right:18px}.work,#routes{grid-template-columns:minmax(0,1fr)}.output,.editor{padding:16px}.output{min-height:180px}nav{gap:15px}h1{font-size:29px}.intro{gap:13px}#origin{font-size:14px}.row .count{white-space:nowrap}select{font-size:13px}}
+/* 旧版浏览器只支持网格间距，不能以 CSS.supports('gap') 判断弹性布局。 */
+.no-gap .brand svg,.no-gap label{margin-right:10px}
+.no-gap nav a+a{margin-left:20px}
+.no-gap #routes small{margin-left:10px}
+@media(max-width:820px){
+ .no-gap nav a+a{margin-left:15px}
+ .no-gap .intro{display:block}
+ .no-gap .address{margin-top:13px}
+}
+@media(max-width:600px){
+ .no-gap header,.no-gap footer,.no-gap #values .row{display:block}
+ .no-gap nav,.no-gap footer a,.no-gap #search{margin-top:14px}
+ .no-gap nav{justify-content:flex-start}
+ .no-gap footer a{display:block}
+ table,tbody{display:block}
+ thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+ tr{display:grid;grid-template-columns:minmax(0,1fr) auto;border-bottom:1px solid var(--line);padding:10px 14px}
+ td,td:first-child,td:nth-child(3),td:last-child{display:block;min-width:0;width:auto;max-width:none;padding:3px 0;border:0}
+ td:nth-child(2){margin-left:10px;font-size:13px}
+ td:nth-child(3),td:last-child{grid-column:1/-1}
+ td:last-child:before{content:"示例 ";color:var(--mute)}
+}
 </style>
 </head>
 <body>
@@ -76,7 +112,7 @@ footer{border-top:1px solid var(--line);padding-block:20px;font-size:13px}
 <main>
 <div class="row intro">
 <div><h1>本机 API 服务</h1><p>输入北京时间，查看排盘的每一步。可筛选字段，也可以临时调整规则。</p></div>
-<code id="origin"></code>
+<div class="address"><code id="origin"></code><button class="copy" data-copy="origin" aria-label="复制服务地址">复制</button></div>
 </div>
 <div class="work" id="try">
 <div class="editor">
@@ -86,11 +122,14 @@ footer{border-top:1px solid var(--line);padding-block:20px;font-size:13px}
 <p class="hint">在编辑区按 Ctrl + Enter 发送。使用其他程序时，请把上方本机地址加在接口路径前。</p>
 </div>
 <div class="output">
-<div class="row"><span>返回结果</span><span id="status" role="status"></span></div>
+<div class="row"><span>返回结果</span><div class="actions"><span id="status" role="status"></span><button class="copy" id="copyResult" data-copy="response" aria-label="复制返回结果" disabled>复制</button></div></div>
 <pre id="response">点击「发送请求」查看结果。</pre>
 </div>
 </div>
+<div class="example">
 <details><summary>用 Python 调用当前示例</summary><pre id="python"></pre></details>
+<button class="copy" data-copy="python" aria-label="复制 Python 示例">复制</button>
+</div>
 <details><summary>筛选计算值、调整规则与分批调用</summary>
 <p>在 <code>/v1/detail/</code> 请求中添加 <code>fields</code> 路径数组。用点分隔层级，<code>[]</code> 表示逐项取值，例如 <code>palaces[].star.text</code>。删除 <code>fields</code> 即可返回全部计算值。</p>
 <p>在 <code>rules</code> 中只写想改的项，例如 <code>{"ju": 5}</code>。覆盖规则后，<code>standard</code> 会标记该盘是否遵循标准规则。<a href="/v1/rules">查看默认规则</a></p>
@@ -112,8 +151,53 @@ footer{border-top:1px solid var(--line);padding-block:20px;font-size:13px}
 </section>
 </main>
 <footer><span>仅限本机访问。服务不记录请求内容，退出登录或关闭客户端后停止。</span><a href="#try">返回试用区 ↑</a></footer>
+<div id="notice" role="status"></div>
 <script>
 const el=id=>document.getElementById(id);
+function checkSpacing(){
+ const box=document.createElement('div');
+ box.style.cssText='position:absolute;display:flex;flex-direction:column;row-gap:1px';
+ box.append(document.createElement('div'),document.createElement('div'));
+ document.body.appendChild(box);
+ if(box.scrollHeight!==1)document.body.classList.add('no-gap');
+ box.remove();
+}
+checkSpacing();
+function copySelected(text){
+ // 折叠的示例无法直接选中，使用只读文本框也可避免弹出手机键盘。
+ const input=document.createElement('textarea');
+ input.readOnly=true;
+ input.value=text;
+ input.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0';
+ const focus=document.activeElement;
+ document.body.appendChild(input);
+ try{
+   input.focus({preventScroll:true});
+   input.select();
+   input.setSelectionRange(0,text.length);
+   return document.execCommand('copy');
+ }catch(e){return false}
+ finally{input.remove();if(focus&&focus.focus)focus.focus({preventScroll:true})}
+}
+async function copy(button){
+ const text=el(button.dataset.copy).textContent;
+ let ok=false;
+ try{
+   if(navigator.clipboard&&navigator.clipboard.writeText){
+     await navigator.clipboard.writeText(text);
+     ok=true;
+   }
+ }catch(e){}
+ if(!ok)ok=copySelected(text);
+ const notice=el('notice');
+ clearTimeout(notice.timer);
+ clearTimeout(button.timer);
+ button.textContent=ok?'已复制':'复制';
+ notice.textContent=ok?'':'复制失败，请手动选中文字复制';
+ button.timer=setTimeout(()=>{button.textContent='复制'},2000);
+ notice.timer=setTimeout(()=>{notice.textContent=''},3500);
+}
+for(const button of document.querySelectorAll('[data-copy]'))button.onclick=()=>copy(button);
 const address=location.origin;
 el('origin').textContent=address;
 const solar={year:2026,month:12,day:20,hour:0,minute:10};
@@ -148,6 +232,8 @@ function load(path){
  el('path').value=path;
  el('body').value=pretty(example(path));
  el('response').textContent='点击「发送请求」查看结果。';
+ el('copyResult').disabled=true;
+ el('copyResult').textContent='复制';
  el('status').textContent='';
  for(const b of el('routes').children)b.setAttribute('aria-current',b.dataset.path===path);
  snippet();
@@ -155,18 +241,20 @@ function load(path){
 async function send(){
  if(el('send').disabled)return;
  el('send').disabled=true;
+ el('copyResult').disabled=true;
+ el('copyResult').textContent='复制';
  const path=el('path').value;
  el('status').textContent='计算中…';
  try{
    const body=el('body').value;
-   try{JSON.parse(body)}catch{throw Error('请求体不是有效的 JSON，请检查括号和引号。')}
+   try{JSON.parse(body)}catch(e){throw Error('请求体不是有效的 JSON，请检查括号和引号。')}
    const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body});
    const raw=await r.text();
    if(path!==el('path').value)return;
    el('status').textContent='HTTP '+r.status;
    el('response').textContent=r.headers.get('Content-Type').includes('json') && raw.length<200000?pretty(JSON.parse(raw)):raw;
  }catch(e){el('status').textContent='请求失败';el('response').textContent=e.message.startsWith('请求体')?e.message:'服务没有响应，请检查客户端中的 API 开关。'}
- finally{el('send').disabled=false}
+ finally{el('send').disabled=false;el('copyResult').disabled=path!==el('path').value}
 }
 el('path').onchange=()=>load(el('path').value);
 el('reset').onclick=()=>load(el('path').value);
@@ -186,10 +274,10 @@ async function start(){
    const q=el('search').value.trim().toLowerCase();
    const rows=fields.filter(f=>(f.path+f.meaning+f.type).toLowerCase().includes(q));
    el('count').textContent=rows.length+' / '+fields.length;
-   el('rows').replaceChildren();
+   el('rows').textContent='';
    for(const f of rows){
      const row=el('rows').insertRow();
-     for(const value of [f.path,f.type+(f.nullable?' · 可空':''),f.meaning,JSON.stringify(f.example)])row.insertCell().textContent=value??'—';
+     for(const value of [f.path,f.type+(f.nullable?' · 可空':''),f.meaning,JSON.stringify(f.example)])row.insertCell().textContent=value==null?'—':value;
    }
    el('rows').parentElement.parentElement.scrollTop=0;
  }
