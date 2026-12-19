@@ -90,18 +90,29 @@ function createMockClient(options?: {
 }
 
 describe('App shell & auth integration', () => {
-  it.each([true, false])('shows a single update card before the form, signed in %s', async (signedIn) => {
-    const client = createMockClient({ signedIn, updateAvailable: true })
-    const { container } = render(<App token="" client={client} />)
+  it('shows update notice inside TopBar replacing the clock across signed-in pages, and below the login form when signed out', async () => {
+    const signedClient = createMockClient({ signedIn: true, updateAvailable: true })
+    const signedView = render(<App token="" client={signedClient} />)
+    const topBar = await screen.findByRole('banner', { name: STRINGS.topBarAria })
+    const updRegion = await within(topBar).findByRole('region', { name: STRINGS.updatesRegionAria })
+    expect(within(updRegion).getByRole('button', { name: STRINGS.updatesDownload })).toBeInTheDocument()
+    // Replaces current clock in TopBar while keeping no extra card above the form
+    expect(within(topBar).queryByLabelText(STRINGS.paipanClockAria)).toBeNull()
+    expect(screen.queryByRole('complementary')).toBeNull()
+
+    // Stays in the same TopBar slot when switching to SettingsPage
+    await userEvent.setup().click(within(topBar).getByRole('button', { name: STRINGS.navSettings }))
+    expect(screen.getByRole('heading', { name: STRINGS.settingsPageTitle })).toBeInTheDocument()
+    expect(within(topBar).getByRole('region', { name: STRINGS.updatesRegionAria })).toBeInTheDocument()
+    signedView.unmount()
+
+    // Signed out (LoginPage): update notice sits below the login form, not in TopBar
+    const loginClient = createMockClient({ signedIn: false, updateAvailable: true })
+    const { container } = render(<App token="" client={loginClient} />)
     const card = await screen.findByRole('complementary', { name: STRINGS.updatesTitle })
     expect(within(card).getByRole('button', { name: STRINGS.updatesDownload })).toBeInTheDocument()
     const form = container.querySelector('form')!
-    expect(card.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    if (signedIn) {
-      await userEvent.setup().click(screen.getByRole('button', { name: STRINGS.navSettings }))
-      expect(screen.queryByRole('complementary')).toBeNull()
-      expect(screen.getByRole('heading', { name: STRINGS.updatesTitle })).toBeInTheDocument()
-    }
+    expect(form.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('loads signed-in state, renders Beijing clock and avatar tooltip in top bar without showing email, and toggles theme from login and settings', async () => {
