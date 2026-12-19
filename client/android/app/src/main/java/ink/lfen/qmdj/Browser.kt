@@ -149,9 +149,10 @@ internal class Browser(private val owner: MainActivity, private val start: Strin
                 if(!window.dispatchEvent(new CustomEvent('qmdj:back',{cancelable:true}))) return true;
                 var dialog = document.querySelector('[role=dialog],dialog[open], [aria-modal=true]');
                 if(dialog){
-                    var close = dialog.querySelector('[aria-label*=关闭]');
+                    // API 开关的说明也包含“关闭”，返回键只能操作面板的关闭按钮。
+                    var close = dialog.querySelector('button[aria-label^="关闭"]:not([role="switch"])');
                     if(close) close.click();
-                    else window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+                    else document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
                     return true;
                 }
                 var combo = document.querySelector('[role=combobox][aria-expanded=true]');
@@ -162,7 +163,7 @@ internal class Browser(private val owner: MainActivity, private val start: Strin
                 var expanded = document.querySelector('button[aria-expanded=true]');
                 if(expanded){ expanded.click(); return true }
                 var tabs = document.querySelectorAll('.qm-tb-nav button');
-                if(tabs.length>1 && tabs[1].getAttribute('aria-current')==='page'){tabs[0].click();return true}
+                if(tabs.length>1 && tabs[0].getAttribute('aria-current')!=='page'){tabs[0].click();return true}
                 var login = document.querySelector('.qm-auth-tabs button:first-child');
                 if(login && login.getAttribute('aria-selected')==='false'){login.click();return true}
                 return false;
