@@ -1,0 +1,20 @@
+{"kind":"solar","input":[2023,2,29,1,0],"reason":"day"}
+{"kind":"solar","input":[2023,4,31,1,0],"reason":"day"}
+{"kind":"solar","input":[2023,13,1,1,0],"reason":"month"}
+{"kind":"solar","input":[2023,0,1,1,0],"reason":"month"}
+{"kind":"solar","input":[2023,1,0,1,0],"reason":"day"}
+{"kind":"solar","input":[2023,1,1,24,0],"reason":"hour"}
+{"kind":"solar","input":[2023,1,1,23,61],"reason":"minute"}
+{"kind":"solar","input":[1899,5,1,1,0],"reason":"range"}
+{"kind":"solar","input":[1900,1,31,23,0],"reason":"range"}
+{"kind":"solar","input":[2101,1,1,1,0],"reason":"range"}
+{"kind":"lunar","input":[2023,1,30,false,0,0],"reason":"小月无三十"}
+{"kind":"lunar","input":[2023,6,1,true,0,0],"reason":"2023 闰二月，不闰六月"}
+{"kind":"lunar","input":[2024,2,1,true,0,0],"reason":"2024 无闰月"}
+{"kind":"lunar","input":[2023,2,30,true,0,0],"reason":"闰二月小"}
+{"kind":"lunar","input":[2100,12,2,false,0,0],"reason":"对应公历超出 2100-12-31"}
+{"kind":"lunar","input":[1899,1,1,false,0,0],"reason":"range"}
+{"kind":"lunar","input":[2023,13,1,false,0,0],"reason":"month"}
+{"kind":"lunar","input":[2023,2,31,false,0,0],"reason":"day"}
+{"kind":"ganzhi","input":["甲丑","丙寅","甲子","甲子","立春"],"reason":"不在六十甲子"}
+{"kind":"ganzhi","input":["甲子","丙寅","甲子","甲子","春"],"reason":"节气"}

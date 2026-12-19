@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+*.spec.bak
+node_modules/
+bin/
+.wrangler/
+wrangler.local.toml
+.dev.vars
+.env
+.env.*
+!.env.example
+# 本机账号状态，永不入库
+配置/
+credentials.ini
+remember_password.ini
+config.ini
+*.db
+*.log
+.idea/
+.vscode/
+~$*
