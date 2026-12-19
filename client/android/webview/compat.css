@@ -119,9 +119,9 @@
 .qm-no-flex-gap .qm-api-fresh-acts, .qm-no-flex-gap .qm-api-inline-acts { margin: -8px 0 0 -8px; }
 .qm-no-flex-gap .qm-api-fresh-acts > *, .qm-no-flex-gap .qm-api-inline-acts > * { margin: 8px 0 0 8px; }
 
-/* 部分内核将排盘页的容器查询隔离成层叠上下文，面板打开时需要越过固定顶栏。 */
+/* 容器会让固定面板跟着排盘页滚动并被顶栏遮住，弹出时让它相对视口定位。 */
 @media (max-width: 559px), (max-height: 500px) and (orientation: landscape) {
-  .qm-paipan-page:has(.qm-api-panel) { position: relative; z-index: 51; }
+  .qm-paipan-page:has(.qm-api-panel) { container-type: normal; }
 }
 
 .qm-no-flex-gap .qm-paipan-page { --form-gap: 7px; --seg-gap: 3px; }
