@@ -4,7 +4,6 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import qmdj_paipan as q
@@ -129,7 +128,7 @@ class InterfaceTest(unittest.TestCase):
         self.assertIn("值符 天芮", text)
 
     def test_http(self):
-        server = ThreadingHTTPServer(("127.0.0.1", 0), q._Handler)
+        server = q.make_server(port=0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_address[1]}"
         direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
