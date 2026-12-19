@@ -378,10 +378,11 @@ export function PaipanPage({ api }: PaipanPageProps) {
     () =>
       lunarYearData?.months.map((m) => ({
         value: monthKeyOf(m.month, m.is_leap_month),
-        label: m.name,
+        // Right-side unit label already displays "月"; strip trailing "月" to avoid "六月 月".
+        label: m.name.replace(/月$/, ''),
         keywords: m.is_leap_month
-          ? [`闰${m.month}`, `闰${m.month}月`]
-          : [String(m.month), `${m.month}月`],
+          ? [m.name, `闰${m.month}`, `闰${m.month}月`]
+          : [m.name, String(m.month), `${m.month}月`],
       })) ?? [],
     [lunarYearData],
   )

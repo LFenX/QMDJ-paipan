@@ -39,9 +39,9 @@ print(call("/v1/detail/solar", **time, rules={"ju": 5})["key"])                 
 | `/v1/detail/solar` `lunar` `ganzhi` `now` | 最终的盘加每一步的计算值 |
 | `/v1/batch` | 一次算多个时间 |
 | `/v1/range` | 一段时间里每隔多久算一次 |
-| `/v1/calendar/day` | 公历、农历互换，参数同 `solar` 或 `lunar`，只给日期即可 |
-| `/v1/calendar/lunar-year?year=2025` | 该农历年的月份、天数和闰月 |
-| `/v1/calendar/jieqi?year=2026` | 该公历年二十四节气的交节时刻 |
+| `/v1/calendar/day` | 公历、农历互换。`type` 填 `solar`（不填时）或 `lunar`，其余参数同该类型，只给日期即可。返回下表的 `calendar` 一组 |
+| `/v1/calendar/lunar-year?year=2025` | 该农历年的月份、天数和闰月，格式见 [`client-api.md`](client-api.md#历法) |
+| `/v1/calendar/jieqi?year=2026` | 该公历年二十四节气的交节时刻，按时间先后：`{"year": 2026, "terms": [{"name": "小寒", "index": 23, "kind": "节", "start": "2026-01-05 16:23"}, …]}` |
 | `/v1/fields` | 每个值的路径、类型、含义、例子，即 [`api/fields.json`](api/fields.json) |
 | `/v1/rules` | 本程序用的全部规则数据，即 [`api/rules.json`](api/rules.json) |
 | `/health` | `{"ok": true, "version": "…"}` |
@@ -79,7 +79,9 @@ print(call("/v1/detail/solar", **time, rules={"ju": 5})["key"])                 
 
 ## 改规则重算
 
-加 `rules`，只写要改的，其余照旧。结果里 `standard` 会变成 `false`，提醒这不是本程序的标准盘。
+给 `/v1/detail/`、`/v1/batch` 或 `/v1/range` 加 `rules`，只写要改的，其余照旧。结果里 `standard` 会变成 `false`，提醒这不是本程序的标准盘。
+
+`/v1/paipan/` 总是标准盘，带了 `rules` 会返回 `invalid_rules`，带了 `fields` 会返回 `invalid_fields`，不会悄悄忽略。
 
 | 规则 | 含义 | 可以填 |
 |---|---|---|
@@ -124,6 +126,6 @@ HTTP 状态 400，`{"error": {"code": "…", "message": "中文说明"}}`。`cod
 ## 说明
 
 - 只有这台电脑上的程序能访问，同一网络里的其他设备访问不到。
-- 关闭客户端，服务就停止。下次打开客户端会恢复上次的开关状态。
+- 关闭客户端或退出登录，服务就停止。下次打开客户端并登录后，会恢复上次的开关状态。
 - 服务只做计算，不提供账号信息，也不记录请求内容。
 - 版本号 `v1` 之内只会增加值，不会改名或删除。
