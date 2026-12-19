@@ -5,6 +5,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>奇门遁甲排盘规则图解</title>
+<meta name="description" content="按九步手工排出奇门遁甲的盘，每一步都有说明和动画。">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227.5%22%20fill%3D%22%23c96442%22%2F%3E%3Cpath%20d%3D%22M27.80%2012.19L27.80%2019.81L23.20%2017.90L23.20%2014.10ZM19.81%2027.80L12.19%2027.80L14.10%2023.20L17.90%2023.20ZM10.35%2027.03L4.97%2021.65L9.57%2019.75L12.25%2022.43ZM4.20%2019.81L4.20%2012.19L8.80%2014.10L8.80%2017.90ZM4.97%2010.35L10.35%204.97L12.25%209.57L9.57%2012.25ZM12.19%204.20L19.81%204.20L17.90%208.80L14.10%208.80ZM21.65%204.97L27.03%2010.35L22.43%2012.25L19.75%209.57Z%22%20fill%3D%22%23faf9f5%22%2F%3E%3Cpath%20d%3D%22M27.03%2021.65L21.65%2027.03L19.75%2022.43L22.43%2019.75Z%22%20fill%3D%22%23f6c65b%22%2F%3E%3Crect%20x%3D%2212.7%22%20y%3D%2212.7%22%20width%3D%226.6%22%20height%3D%226.6%22%20rx%3D%221%22%20fill%3D%22%23faf9f5%22%2F%3E%3C%2Fsvg%3E">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor: palette, type and surfaces */
 :root {
@@ -37,8 +40,8 @@
   --shadow: none;
 }
 * { box-sizing: border-box; }
-/* Everything grows with the window, so a large screen is filled instead of left empty. */
-html { font-size: clamp(16px, 10.9px + .38vw, 26px); background: var(--bg); }
+/* The same type sizes as the API documentation beside it (python/official_docs.html). Columns, not letters, fill a wide window. */
+html { font-size: 16px; background: var(--bg); }
 body { margin: 0; color: var(--text); font: 0.9375rem/1.75 var(--sans); -webkit-font-smoothing: antialiased; }
 .defs { position: absolute; }
 a { color: var(--accent-ink); text-decoration: none; }
@@ -54,7 +57,7 @@ button, input { font: inherit; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font: 600 1.0625rem/1.3 var(--serif); }
 .brand:hover { text-decoration: none; }
 .brand small { display: block; font: 400 0.75rem/1.4 var(--sans); color: var(--muted); }
-.mark-logo { width: 1.75rem; height: 1.75rem; flex: none; }
+.mark-logo { width: 1.625rem; height: 1.625rem; flex: none; }
 #side { background: var(--side); border-right: 1px solid var(--line); }
 #bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; }
 #bar button, #theme { height: 2.25rem; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); color: var(--text); font-size: 0.875rem; cursor: pointer; }
@@ -63,10 +66,10 @@ button, input { font: inherit; }
 #toggle, html:not(.paged) #theme { display: none; }
 
 #menu { padding: 0 10px 24px; }
-#menu h2 { margin: 14px 10px 4px; font: 500 0.78rem/1.6 var(--sans); color: var(--muted); }
+#menu h2 { margin: 14px 10px 4px; font: 500 0.75rem/1.6 var(--sans); color: var(--muted); }
 #menu ol { list-style: none; margin: 0; padding: 0; }
 #menu li { margin: 0; }
-#menu a { display: flex; gap: 8px; padding: 5px 10px; border-radius: 8px; color: var(--text-2); font-size: 0.875rem; line-height: 1.5; }
+#menu a { display: flex; gap: 8px; padding: 6px 10px; border-radius: 8px; color: var(--text-2); font-size: 0.875rem; line-height: 1.5; }
 #menu a:hover { background: var(--fill); text-decoration: none; }
 #menu span { min-width: .7em; color: var(--muted); font-variant-numeric: tabular-nums; }
 #menu a[aria-current] { background: var(--card); box-shadow: 0 0 0 1px var(--line); color: var(--text); font-weight: 600; }
@@ -84,13 +87,13 @@ h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0
 h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; font: 500 1.438rem/1.35 var(--serif); }
 h1 .n { padding: 2px 11px; border-radius: 999px; background: var(--accent); color: #fff; font: 600 0.875rem/1.6 var(--sans); }
 :root[data-theme="dark"] h1 .n, :root[data-theme="dark"] .go a:first-child { background: #b0553a; }
-h3 { margin: 30px 0 8px; font: 650 1rem/1.5 var(--sans); }
-h4 { margin: 10px 0 8px; font: 650 0.9062rem/1.5 var(--sans); }
-.one { margin: 0 0 20px; padding: 11px 16px; border-radius: 10px; background: var(--accent-soft); color: var(--text); font-size: 1.062rem; font-weight: 600; line-height: 1.6; }
+h3 { margin: 30px 0 8px; font: 600 1.125rem/1.5 var(--serif); }
+h4 { margin: 10px 0 8px; font: 650 0.9375rem/1.5 var(--sans); }
+.one { margin: 0 0 20px; padding: 11px 16px; border-radius: 10px; background: var(--accent-soft); color: var(--text); font-size: 1.0313rem; font-weight: 600; line-height: 1.7; }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px; align-items: start; }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px; margin: 16px 0; }
 figure { margin: 0 0 20px; }
-figcaption { margin-top: 7px; font-size: 0.8438rem; line-height: 1.7; color: var(--muted); }
+figcaption { margin-top: 7px; font-size: 0.8125rem; line-height: 1.7; color: var(--muted); }
 
 .way { display: inline-block; min-width: 1.9em; padding: 1px 7px; border-radius: 7px; color: #fff; font: 600 0.875rem/1.6 var(--sans); text-align: center; }
 .way.fei { background: var(--fei-fill); }
@@ -141,7 +144,7 @@ html:not(.paged) .chips { display: none; }
 .player .live { display: none; }
 .player.on .live { display: block; }
 .player.on .still { display: none; }
-.say { min-height: 4.1rem; font-size: 1.04rem; margin: 0 0 10px; padding: 7px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--text); line-height: 1.6; }
+.say { min-height: 4.1rem; font-size: 1rem; margin: 0 0 10px; padding: 7px 14px; border-radius: 10px; background: var(--accent-soft); color: var(--text); line-height: 1.6; }
 .say b { color: var(--accent-ink); }
 .single .rail, .single .ctl { display: none; }
 .rail { height: 4px; margin: 10px 0; border-radius: 2px; background: var(--fill-2); overflow: hidden; }
@@ -152,8 +155,9 @@ html:not(.paged) .chips { display: none; }
 .ctl button:disabled { opacity: .45; cursor: default; }
 .ctl .play { min-width: 72px; background: #b0553a; border-color: transparent; color: #fff; font-weight: 600; }
 .ctl [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
-.ctl .count { margin-left: auto; font-size: 0.8438rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ctl .count { margin-left: auto; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 @container (min-width: 1100px) {
+  .cols { grid-template-columns: minmax(0, 1fr) clamp(500px, 40%, 760px); gap: 40px; } /* keeps the lettering of the drawings near the size of the text */
   .pane > .words { grid-template-columns: 9em minmax(0, 1fr) 9em minmax(0, 1fr); }
   .pane > .words dt:nth-of-type(even) { padding-left: 28px; }
   .pane > .words dd:last-child:nth-of-type(odd) { grid-column: 2 / -1; }
@@ -179,11 +183,11 @@ html:not(.paged) .chips { display: none; }
 
 .scroll { overflow-x: auto; margin: 0 0 16px; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .scroll:has(.ju, .sum, .overview) { width: auto; }
-table { border-collapse: collapse; font-size: 0.9062rem; line-height: 1.55; }
+table { border-collapse: collapse; font-size: 0.875rem; line-height: 1.6; }
 th, td { border: 1px solid var(--line); padding: 5px 12px; text-align: left; }
 tr > :first-child { border-left: 0; } tr > :last-child { border-right: 0; }
 thead tr > *, .sixty tbody tr:first-child > * { border-top: 0; } tbody tr:last-child > * { border-bottom: 0; }
-thead th { background: var(--surface); font-size: 0.8438rem; font-weight: 500; color: var(--muted); white-space: nowrap; }
+thead th { background: var(--surface); font-size: 0.8125rem; font-weight: 500; color: var(--muted); white-space: nowrap; }
 tbody th { font-weight: 650; white-space: nowrap; }
 .ju, .sum, .overview { width: 100%; }
 .overview td:last-child { min-width: 11em; }
@@ -238,11 +242,11 @@ figcaption .l-gods { color: var(--god); } figcaption .l-stars { color: var(--sta
 .pointer { fill: var(--accent); }
 
 .form { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 14px; }
-.form label { display: grid; gap: 4px; font-size: 0.8438rem; color: var(--muted); }
+.form label { display: grid; gap: 4px; font-size: 0.8125rem; color: var(--muted); }
 .form input { height: 2.4rem; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); color: var(--text); font-size: 0.9375rem; }
-#head { font-size: 1.062rem; }
+#head { font-size: 1.0313rem; }
 .tabs { display: flex; flex-wrap: wrap; gap: 3px; width: fit-content; max-width: 100%; margin: 0 0 20px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--side); }
-.tabs a { display: flex; align-items: center; min-height: 34px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; color: var(--text-2); font-size: 0.9062rem; }
+.tabs a { display: flex; align-items: center; min-height: 34px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; color: var(--text-2); font-size: 0.875rem; }
 .tabs a:hover { background: var(--fill); text-decoration: none; }
 .tabs a[aria-current] { background: var(--card); border-color: var(--line-2); box-shadow: var(--shadow); color: var(--accent-ink); font-weight: 650; }
 .tabs a i { margin-left: 7px; font-style: normal; font-size: 0.8125rem; color: var(--muted); }
@@ -260,7 +264,7 @@ html:not(.paged) .views { display: none; }
   .words { grid-template-columns: minmax(0, 1fr); } .words dt { padding-bottom: 0; border: 0; } .words dd { padding-top: 0; }
 }
 @media (min-width: 761px) {
-  body { display: grid; grid-template-columns: clamp(226px, 14.2rem, 340px) minmax(0, 1fr); }
+  body { display: grid; grid-template-columns: 232px minmax(0, 1fr); }
   #side { position: sticky; top: 0; height: 100vh; overflow-y: auto; scrollbar-width: thin; }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
@@ -312,7 +316,7 @@ try { document.documentElement.dataset.theme = localStorage.getItem('qmdj-guide-
 <h2>先认识</h2><ol><li><a href="#read">看懂一张盘</a></li><li><a href="#words">名词解释</a></li><li><a href="#walk">分清“飞”和“转”</a></li><li><a href="#fixed">固定不变的配置</a></li></ol>
 <h2>排盘九步</h2><ol><li><a href="#steps">九步总览</a></li><li><a href="#s1"><span>1</span>查节气、日柱、时柱</a></li><li><a href="#s2"><span>2</span>定局</a></li><li><a href="#s3"><span>3</span>排地盘</a></li><li><a href="#s4"><span>4</span>找旬首宫和时干宫</a></li><li><a href="#s5"><span>5</span>排天盘</a></li><li><a href="#s6"><span>6</span>排八神</a></li><li><a href="#s7"><span>7</span>排九星</a></li><li><a href="#s8"><span>8</span>找值使宫</a></li><li><a href="#s9"><span>9</span>排八门</a></li></ol>
 <h2>动手和查疑</h2><ol><li><a href="#try">换个时间试试</a></li><li><a href="#more">常见疑问</a></li></ol>
-<h2>程序调用</h2><ol><li><a href="https://qmdj.lfen.ink/">API 文档</a></li></ol>
+<h2>软件</h2><ol><li><a href="https://qmdj.lfen.ink/#download">下载客户端</a></li><li><a href="https://qmdj.lfen.ink/">API 文档</a></li></ol>
 <button type="button" id="theme">深色</button></nav>
 </aside>
 <main>
@@ -325,6 +329,9 @@ try { document.documentElement.dataset.theme = localStorage.getItem('qmdj-guide-
       <p>第一次看，先看“先认识”里的四页，再从第 1 步看起。每一步都配了动画，可以播放、暂停，也可以一下一下地点“前进”。</p>
       <p>遇到不懂的词，看<a href="#words">名词解释</a>。目录里可以直接跳到任何一步。</p>
       <p class="go"><a href="#read">先看懂一张盘</a><a href="#s1">直接看第 1 步</a><a href="#try">换个时间试试</a></p>
+      <h3>直接用软件排盘</h3>
+      <p>客户端输入时间就能出盘，用的是同一套规则。下载的始终是最新版，<a href="https://qmdj.lfen.ink/#download">安装说明在这里</a>。</p>
+      <p class="go"><a href="https://qmdj.lfen.ink/download">下载 Windows 客户端</a></p>
     </div>
     <figure class="result"><svg class="board" viewBox="-2 -2 454 418" role="img" aria-label="阴遁兑七局丙午时，完整的盘"><rect x="0" y="0" width="150" height="138" class="cell "/><text x="9" y="42" class="t l-gods" text-anchor="start">螣蛇</text><text x="141" y="42" class="t l-stars" text-anchor="end">天柱</text><text x="84" y="81" class="t l-earth" text-anchor="start">甲午辛</text><text x="66" y="81" class="t l-heaven" text-anchor="end">乙</text><text x="75" y="81" class="t old" text-anchor="middle">+</text><text x="9" y="127" class="t l-doors" text-anchor="start">死</text><text x="141" y="127" class="name" text-anchor="end">巽四</text><rect x="150" y="0" width="150" height="138" class="cell "/><text x="159" y="42" class="t l-gods" text-anchor="start">值符</text><text x="291" y="42" class="t l-stars" text-anchor="end">天冲</text><text x="234" y="81" class="t l-earth" text-anchor="start">丙</text><text x="216" y="81" class="t l-heaven" text-anchor="end">甲辰壬</text><text x="225" y="81" class="t old" text-anchor="middle">+</text><text x="159" y="127" class="t l-doors" text-anchor="start">惊</text><text x="291" y="127" class="name" text-anchor="end">离九</text><rect x="300" y="0" width="150" height="138" class="cell "/><text x="309" y="42" class="t l-gods" text-anchor="start">九天</text><text x="441" y="42" class="t l-stars" text-anchor="end">天禽</text><text x="384" y="70" class="t l-earth" text-anchor="start">甲寅癸</text><text x="384" y="92" class="t l-earth" text-anchor="start">甲申庚</text><text x="366" y="81" class="t l-heaven" text-anchor="end">甲午辛</text><text x="375" y="81" class="t old" text-anchor="middle">+</text><text x="309" y="127" class="t l-doors" text-anchor="start">开</text><text x="441" y="127" class="name" text-anchor="end">坤二</text><rect x="0" y="138" width="150" height="138" class="cell "/><text x="9" y="180" class="t l-gods" text-anchor="start">太阴</text><text x="141" y="180" class="t l-stars" text-anchor="end">天心</text><text x="84" y="219" class="t l-earth" text-anchor="start">甲辰壬</text><text x="66" y="219" class="t l-heaven" text-anchor="end">丁</text><text x="75" y="219" class="t old" text-anchor="middle">+</text><text x="9" y="265" class="t l-doors" text-anchor="start">景</text><text x="141" y="265" class="name" text-anchor="end">震三</text><rect x="150" y="138" width="150" height="138" class="cell "/><text x="291" y="180" class="t l-stars" text-anchor="end">天任</text><text x="234" y="219" class="t l-earth" text-anchor="start">甲申庚</text><text x="291" y="265" class="name" text-anchor="end">中五</text><rect x="300" y="138" width="150" height="138" class="cell "/><text x="309" y="180" class="t l-gods" text-anchor="start">九地</text><text x="441" y="180" class="t l-stars" text-anchor="end">天蓬</text><text x="384" y="219" class="t l-earth" text-anchor="start">甲子戊</text><text x="366" y="219" class="t l-heaven" text-anchor="end">丙</text><text x="375" y="219" class="t old" text-anchor="middle">+</text><text x="309" y="265" class="t l-doors" text-anchor="start">休</text><text x="441" y="265" class="name" text-anchor="end">兑七</text><rect x="0" y="276" width="150" height="138" class="cell "/><text x="9" y="318" class="t l-gods" text-anchor="start">六合</text><text x="141" y="318" class="t l-stars" text-anchor="end">天芮</text><text x="84" y="357" class="t l-earth" text-anchor="start">乙</text><text x="66" y="357" class="t l-heaven" text-anchor="end">甲戌己</text><text x="75" y="357" class="t old" text-anchor="middle">+</text><text x="9" y="403" class="t l-doors" text-anchor="start">杜</text><text x="141" y="403" class="name" text-anchor="end">艮八</text><rect x="150" y="276" width="150" height="138" class="cell "/><text x="159" y="318" class="t l-gods" text-anchor="start">白虎</text><text x="291" y="318" class="t l-stars" text-anchor="end">天辅</text><text x="234" y="357" class="t l-earth" text-anchor="start">丁</text><text x="216" y="357" class="t l-heaven" text-anchor="end">甲子戊</text><text x="225" y="357" class="t old" text-anchor="middle">+</text><text x="159" y="403" class="t l-doors" text-anchor="start">伤（使）</text><text x="291" y="403" class="name" text-anchor="end">坎一</text><rect x="300" y="276" width="150" height="138" class="cell "/><text x="309" y="318" class="t l-gods" text-anchor="start">玄武</text><text x="441" y="318" class="t l-stars" text-anchor="end">天英</text><text x="384" y="357" class="t l-earth" text-anchor="start">甲戌己</text><text x="366" y="346" class="t l-heaven" text-anchor="end">甲寅癸</text><text x="366" y="368" class="t l-heaven" text-anchor="end">甲申庚</text><text x="375" y="357" class="t old" text-anchor="middle">+</text><text x="309" y="403" class="t l-doors" text-anchor="start">生</text><text x="441" y="403" class="name" text-anchor="end">乾六</text></svg><figcaption>例子的完整结果。<span class="l-gods">八神</span><span class="l-stars">九星</span><span class="l-heaven">天盘</span><span class="l-earth">地盘</span><span class="l-doors">八门</span></figcaption></figure>
   </div>
