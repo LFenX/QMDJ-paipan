@@ -8,6 +8,7 @@ export interface MockResponse {
 interface StoredUser {
   email: string
   password: string | null
+  avatar: string
 }
 
 interface IssuedCode {
@@ -20,9 +21,11 @@ interface IssuedCode {
 export interface DevConfigPatch {
   signed_in?: boolean
   email?: string
+  avatar?: string
   offline?: boolean
   account_service_configured?: boolean
   logout_storage_error?: boolean
+  avatar_storage_error?: boolean
   reset?: boolean
 }
 
@@ -32,6 +35,40 @@ const DEFAULT_OTP_CODE = '123456'
 const COOLDOWN_SECONDS = 60
 const EXPIRES_SECONDS = 600
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+const MAX_AVATAR_LEN = 64 * 1024
+const AVATAR_PRESET_SET = new Set<string>([
+  ...Array.from({ length: 15 }, (_, i) => `fiora-${i}`),
+  'huaji-1',
+  'huaji-18',
+  'huaji-33',
+  'huaji-34',
+  'huaji-36',
+  ...['cat', 'bear', 'bunny', 'fox', 'panda', 'frog', 'chick', 'pig'].flatMap((species) =>
+    Array.from({ length: 5 }, (_, i) => `lg-${species}-${i + 1}`),
+  ),
+  ...Array.from({ length: 40 }, (_, i) => `lorelei-${i + 1}`),
+])
+
+function checkMockAvatar(value: unknown): string | null {
+  if (typeof value !== 'string') return '头像只能是内置头像，或 PNG、JPEG、GIF、WebP 图片'
+  if (value.length > MAX_AVATAR_LEN) return '头像图片太大，请换一张小一点的图片'
+  if (AVATAR_PRESET_SET.has(value)) return null
+  const match = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value)
+  if (!match) return '头像只能是内置头像，或 PNG、JPEG、GIF、WebP 图片'
+  const [, mime, b64] = match
+  const buf = Buffer.from(b64, 'base64')
+  const validMagic =
+    (mime === 'image/png' && buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+    (mime === 'image/jpeg' && buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) ||
+    (mime === 'image/gif' && buf.length >= 4 && buf.subarray(0, 4).toString('ascii') === 'GIF8') ||
+    (mime === 'image/webp' &&
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP')
+  if (!validMagic) return '头像图片内容和格式对不上，请换一张图片'
+  return null
+}
 
 function apiErr(status: number, code: string, message: string, retryAfterSeconds?: number): MockResponse {
   const error: Record<string, unknown> = { code, message }
@@ -51,6 +88,7 @@ export class MockAccountService {
   private remember = true
   private offline = false
   private logoutStorageError = false
+  private avatarStorageError = false
 
   constructor(options?: { signedIn?: boolean; configured?: boolean; offline?: boolean }) {
     this.reset(options)
@@ -59,11 +97,12 @@ export class MockAccountService {
   reset(options?: { signedIn?: boolean; configured?: boolean; offline?: boolean }): void {
     this.users.clear()
     this.codes.clear()
-    this.users.set(DEFAULT_DEMO_EMAIL, { email: DEFAULT_DEMO_EMAIL, password: DEFAULT_DEMO_PASS })
-    this.users.set('nosave@example.com', { email: 'nosave@example.com', password: DEFAULT_DEMO_PASS })
+    this.users.set(DEFAULT_DEMO_EMAIL, { email: DEFAULT_DEMO_EMAIL, password: DEFAULT_DEMO_PASS, avatar: '' })
+    this.users.set('nosave@example.com', { email: 'nosave@example.com', password: DEFAULT_DEMO_PASS, avatar: '' })
     this.accountServiceConfigured = options?.configured ?? true
     this.offline = options?.offline ?? false
     this.logoutStorageError = false
+    this.avatarStorageError = false
     this.remember = true
     this.lastEmail = DEFAULT_DEMO_EMAIL
     this.signedInEmail = (options?.signedIn ?? true) ? DEFAULT_DEMO_EMAIL : null
@@ -82,17 +121,24 @@ export class MockAccountService {
     if (typeof patch.logout_storage_error === 'boolean') {
       this.logoutStorageError = patch.logout_storage_error
     }
+    if (typeof patch.avatar_storage_error === 'boolean') {
+      this.avatarStorageError = patch.avatar_storage_error
+    }
     if (typeof patch.signed_in === 'boolean') {
       if (patch.signed_in) {
         const email = (patch.email || this.lastEmail || DEFAULT_DEMO_EMAIL).trim().toLowerCase()
         if (!this.users.has(email)) {
-          this.users.set(email, { email, password: DEFAULT_DEMO_PASS })
+          this.users.set(email, { email, password: DEFAULT_DEMO_PASS, avatar: '' })
         }
         this.signedInEmail = email
         this.lastEmail = email
       } else {
         this.signedInEmail = null
       }
+    }
+    if (typeof patch.avatar === 'string' && this.signedInEmail) {
+      const user = this.users.get(this.signedInEmail)
+      if (user) user.avatar = patch.avatar
     }
     return { app: this.getApp(), account: this.getAccount() }
   }
@@ -110,6 +156,7 @@ export class MockAccountService {
       return {
         signed_in: false,
         email: '',
+        avatar: '',
         has_password: false,
         remember: false,
         offline: false,
@@ -119,6 +166,7 @@ export class MockAccountService {
     return {
       signed_in: true,
       email: user.email,
+      avatar: user.avatar,
       has_password: user.password !== null,
       remember: this.remember,
       offline: this.offline,
@@ -257,7 +305,7 @@ export class MockAccountService {
       password = payload.password as string
     }
 
-    this.users.set(email, { email, password })
+    this.users.set(email, { email, password, avatar: '' })
     this.signedInEmail = email
     this.lastEmail = email
     this.remember = email === 'nosave@example.com' ? false : payload.remember !== false
@@ -356,6 +404,22 @@ export class MockAccountService {
     if (passErr) return passErr
 
     user.password = payload.new_password as string
+    return { status: 200, body: this.getAccount() }
+  }
+
+  updateAvatar(payload: Record<string, unknown>): MockResponse {
+    if (!this.signedInEmail) {
+      return apiErr(403, 'sign_in_required', '请先登录账号')
+    }
+    const invalidMsg = checkMockAvatar(payload.avatar)
+    if (invalidMsg) {
+      return apiErr(400, 'invalid_avatar', invalidMsg)
+    }
+    if (this.avatarStorageError) {
+      return apiErr(500, 'storage_error', '未能保存头像，请重试')
+    }
+    const user = this.users.get(this.signedInEmail)!
+    user.avatar = payload.avatar as string
     return { status: 200, body: this.getAccount() }
   }
 

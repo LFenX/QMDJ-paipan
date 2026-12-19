@@ -176,6 +176,8 @@
 }
 
 .qm-account-pill.is-signed {
+  height: 30px;
+  padding: 0 10px 0 4px;
   border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
 }
 
@@ -322,8 +324,12 @@ button.qm-account-pill:hover {
   }
 
   .qm-account-pill {
-    max-width: 150px;
+    max-width: 190px;
     padding: 0 8px;
+  }
+
+  .qm-account-pill.is-signed {
+    padding: 0 8px 0 4px;
   }
 
   .qm-page {
