@@ -1,4 +1,4 @@
-from PyQt6.QtCore import QDateTime, Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QPalette
 from PyQt6.QtWidgets import (
     QDialog, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton,
@@ -33,7 +33,7 @@ def _button(label, width, action, style=None, offset=5):
 class TimeInfoApp(QMainWindow):
     def __init__(self):
         super().__init__()
-        # 登录页不需要历法和 HTTP 模块，等到创建主窗时再引入。
+        # 登录页不需要历法模块，等到创建主窗时再引入。
         from input_panel import InputPages
 
         self.setWindowTitle(TITLE)
@@ -75,7 +75,6 @@ class TimeInfoApp(QMainWindow):
         self.time_buttons = QStackedWidget()
         for name in "阳阴农":
             self.time_buttons.addWidget(_button("获取当前时间." + name, 120, self.fill_now, offset=0))
-        self.current_time_lunar_button_nongli = self.time_buttons.widget(2)
         row.addWidget(self.time_buttons)
         row.addWidget(_button("切换输入历法", 110, self.toggle_layouts))
         self.show_info_button = _button("一键排盘", 80, self.show_info,
@@ -105,7 +104,7 @@ class TimeInfoApp(QMainWindow):
         return row
 
     def update_time(self):
-        self.time_label.setText("温氏奇门当前时间: " + QDateTime.currentDateTime().toString("yyyy-MM-dd hh:mm:ss"))
+        self.time_label.setText("温氏奇门当前时间: " + self.stacked_widget.now().strftime("%Y-%m-%d %H:%M:%S"))
 
     def toggle_layouts(self):
         index = (self.stacked_widget.currentIndex() + 1) % self.stacked_widget.count()

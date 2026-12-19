@@ -108,21 +108,73 @@ function zhishiRoute(c) {
   })
 }
 
-/** The figure of step 1-7 for any chart; step 8 is the finished board. */
+const clock = (minutes) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`
+const moment = (t) => `${t.month}月${t.day}日 ${clock(t.clock)}`
+
+/** Where the chosen time lies between two solar terms. */
+function termFigure(c) {
+  const [left, right, y] = [4, 436, 62]
+  const end = c.until ? c.until.at : c.now.at
+  const x = left + ((c.now.at - c.since.at) / Math.max(end - c.since.at, 1)) * (right - left)
+  const side = x < 110 ? 'start' : x > 330 ? 'end' : 'middle'
+  return svg(`${moment(c.now)}在${c.jieqi}里`,
+    text(x, 18, `要排的时间 ${moment(c.now)}`, 'strong', side) +
+    `<path d="M${x - 8} 30h16l-8 24z" class="pointer"/>` +
+    `<rect x="${left}" y="${y}" width="${right - left}" height="46" class="cell target"/>` +
+    text(220, y + 30, `这一段时间都算${c.jieqi}`, 't', 'middle') +
+    text(left, y + 70, `${c.since.name} ${moment(c.since)} 交节`, 'small') +
+    (c.until ? text(right, y + 70, `${c.until.name} ${moment(c.until)} 交节`, 'small', 'end') : ''), 440, 140)
+}
+
+/** The day a term begins: one bar, two charts. before and after are charts of that same day. */
+function termDay(before, after) {
+  const x = (minutes) => 20 + (minutes / 1440) * 560
+  const cut = after.since.clock
+  const half = (from, to, c, cls) =>
+    `<rect x="${x(from)}" y="34" width="${x(to) - x(from)}" height="66" class="cell ${cls}"/>` +
+    text((x(from) + x(to)) / 2, 62, `用${c.jieqi}`, 't', 'middle') +
+    text((x(from) + x(to)) / 2, 86, `${DUN(c)} ${c.ju} 局`, 't', 'middle')
+  return svg(`${after.now.month}月${after.now.day}日${clock(cut)}交${after.jieqi}，之前用${before.jieqi}，之后用${after.jieqi}`,
+    half(0, cut, before, 'lead') + half(cut, 1440, after, 'target') +
+    `<line x1="${x(cut)}" y1="24" x2="${x(cut)}" y2="108" class="mark"/>` +
+    text(x(cut), 16, `${clock(cut)} 交${after.jieqi}`, 'strong', 'middle') +
+    text(x(0), 124, '0:00', 'small') + text(x(1440), 124, '24:00', 'small', 'end'), 600, 132)
+}
+
+/** How the day pillar and the term lead to the number. */
+function juFigure(c) {
+  const box = (x, y, w, top, value, cls = '') =>
+    `<rect x="${x}" y="${y}" width="${w}" height="62" class="cell ${cls}"/>` +
+    text(x + w / 2, y + 20, top, 'small', 'middle') + text(x + w / 2, y + 48, value, 't', 'middle')
+  const arrow = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="leg fei" marker-end="url(#tip-fei)"/>`
+  const column = YUAN.indexOf(c.yuan)
+  return svg(`${c.day}是${c.yuan}，${c.jieqi}是${DUN(c)}，定为${DUN(c)}${c.ju}局`,
+    box(0, 2, 120, '日柱', c.day) + arrow(124, 33, 172, 33) + box(176, 2, 120, '元', c.yuan, 'lead') +
+    box(0, 92, 120, '节气', c.jieqi) + arrow(124, 123, 172, 123) + box(176, 92, 120, '阴阳遁', DUN(c), 'target') +
+    text(0, 190, `定局表里${c.jieqi}那一行`, 'small') +
+    YUAN.map((name, i) => box(i * 100, 200, 98, name, `${JU[c.jieqi][i]} 局`, i === column ? 'lead' : '')).join('') +
+    arrow(310, 231, 356, 231) + arrow(300, 123, 356, 165) +
+    `<rect x="362" y="140" width="150" height="122" class="cell zhishi"/>` +
+    text(437, 166, '定局的结果', 'small', 'middle') + text(437, 198, DUN(c), 'big', 'middle') + text(437, 234, `${c.ju} 局`, 'big', 'middle'), 514, 264)
+}
+
+/** The figure of one of the nine steps for any chart; 10 is the finished board. */
 function stage(c, step) {
   const name = `${DUN(c)}${c.ju}局${c.hour}时`
   const both = ['lead', 'target']
   const fly1 = `宫号${c.yang ? '加' : '减'} 1`
   switch (step) {
-    case 1: return board(c, { label: `${name}，第一步地盘`, show: ['earth'], fresh: 'earth', kind: 'fei', order: c.earthOrder, note: fly1, copy: true })
-    case 2: return board(c, { label: `${name}，第二步旬首宫和时干宫`, show: ['earth'], tags: both })
-    case 3: return board(c, { label: `${name}，第三步天盘`, show: ['earth', 'heaven'], fresh: 'heaven', kind: 'zhuan', order: c.ringOrder, tags: both, note: spin(true) })
-    case 4: return board(c, { label: `${name}，第四步八神`, show: ['earth', 'heaven', 'gods'], fresh: 'gods', kind: 'zhuan', order: c.godOrder, tags: both, note: spin(c.yang) })
-    case 5: return board(c, { label: `${name}，第五步九星`, show: ['earth', 'heaven', 'gods', 'stars'], fresh: 'stars', kind: 'fei', order: c.starOrder, tags: both, note: '宫号加 1' })
-    case 6: return zhishiRoute(c)
-    case 7: return board(c, { label: `${name}，第七步八门`, show: LAYERS, fresh: 'doors', kind: 'zhuan', order: c.doorOrder, tags: ['zhishi'], note: spin(true) })
+    case 1: return termFigure(c)
+    case 2: return juFigure(c)
+    case 3: return board(c, { label: `${name}，地盘`, show: ['earth'], fresh: 'earth', kind: 'fei', order: c.earthOrder, note: fly1, copy: true })
+    case 4: return board(c, { label: `${name}，旬首宫和时干宫`, show: ['earth'], tags: both })
+    case 5: return board(c, { label: `${name}，天盘`, show: ['earth', 'heaven'], fresh: 'heaven', kind: 'zhuan', order: c.ringOrder, tags: both, note: spin(true) })
+    case 6: return board(c, { label: `${name}，八神`, show: ['earth', 'heaven', 'gods'], fresh: 'gods', kind: 'zhuan', order: c.godOrder, tags: both, note: spin(c.yang) })
+    case 7: return board(c, { label: `${name}，九星`, show: ['earth', 'heaven', 'gods', 'stars'], fresh: 'stars', kind: 'fei', order: c.starOrder, tags: both, note: '宫号加 1' })
+    case 8: return zhishiRoute(c)
+    case 9: return board(c, { label: `${name}，八门`, show: LAYERS, fresh: 'doors', kind: 'zhuan', order: c.doorOrder, tags: ['zhishi'], note: spin(true) })
     default: return board(c, { label: `${name}，完整的盘`, show: LAYERS })
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { board, route, stage, zhishiRoute, svg, text, LAYERS, spin }
+if (typeof module !== 'undefined') module.exports = { board, route, stage, termDay, clock, moment, svg, text, LAYERS, spin }

@@ -1,0 +1,337 @@
+/* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
+
+.qm-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+}
+
+/* ---------- Top Menu Bar (adapted from lgmon controls.css) ---------- */
+.qm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card) 98%, var(--side)) 0%,
+    var(--side) 100%
+  );
+  border-bottom: 1px solid var(--line);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 72%),
+    0 1px 2px rgb(20 20 19 / 3%),
+    0 8px 20px -16px rgb(20 20 19 / 18%);
+  min-width: 0;
+}
+
+:root[data-theme='dark'] .qm-topbar {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card) 82%, var(--side)) 0%,
+    var(--side) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 6%),
+    0 8px 22px -14px rgb(0 0 0 / 65%);
+}
+
+.qm-tb-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-width: 0;
+}
+
+.qm-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px 3px 2px;
+  border-radius: 9px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.qm-wordmark {
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.qm-brand-sub {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.qm-tb-sep {
+  width: 1px;
+  height: 18px;
+  flex: none;
+  background: color-mix(in srgb, var(--line-2) 78%, transparent);
+}
+
+/* Recessed segmented menu track matching lgmon's .lm-mb-nav */
+.qm-tb-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--fill) 76%, transparent);
+  flex: none;
+}
+
+:root[data-theme='dark'] .qm-tb-nav {
+  background: color-mix(in srgb, var(--bg) 52%, transparent);
+}
+
+.qm-tb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: 500 13px/1 var(--sans);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.qm-tb-item .qm-glyph {
+  color: var(--muted);
+  transition: color 0.14s ease;
+}
+
+.qm-tb-item:hover {
+  background: color-mix(in srgb, var(--card) 58%, transparent);
+  color: var(--text);
+}
+
+.qm-tb-item:hover .qm-glyph {
+  color: var(--text-2);
+}
+
+.qm-tb-item[aria-current='page'] {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--line) 88%, transparent),
+    0 1px 3px rgb(20 20 19 / 8%);
+}
+
+:root[data-theme='dark'] .qm-tb-item[aria-current='page'] {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 7%),
+    0 0 0 1px color-mix(in srgb, var(--line-2) 60%, transparent),
+    0 1px 3px rgb(0 0 0 / 35%);
+}
+
+.qm-tb-item[aria-current='page'] .qm-glyph {
+  color: var(--accent);
+}
+
+.qm-tb-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qm-account-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  max-width: 240px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 0;
+}
+
+.qm-account-pill.is-signed {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
+}
+
+.qm-account-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qm-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--faint);
+}
+
+.qm-status-dot.is-online {
+  background: var(--up);
+}
+
+.qm-status-dot.is-offline {
+  background: var(--pending);
+}
+
+.qm-tb-version {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---------- Main Canvas & Pages ---------- */
+.qm-main {
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.qm-page {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 28px 48px;
+}
+
+.qm-page.is-narrow {
+  max-width: 480px;
+  padding-top: 44px;
+}
+
+.qm-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.qm-placeholder-card {
+  padding: 24px 24px 22px;
+  display: grid;
+  gap: 14px;
+}
+
+.qm-placeholder-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qm-placeholder-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  flex: none;
+}
+
+.qm-placeholder-body {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.qm-placeholder-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.qm-state-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.qm-state-card {
+  width: min(440px, 100%);
+  padding: 28px 26px;
+  display: grid;
+  gap: 14px;
+}
+
+.qm-state-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* Keep layout unclipped at 900x640 and 150% DPI/zoom (~600-740px CSS width). */
+@media (max-width: 780px) {
+  .qm-topbar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .qm-brand-sub,
+  .qm-tb-version {
+    display: none;
+  }
+
+  .qm-account-pill {
+    max-width: 150px;
+    padding: 0 8px;
+  }
+
+  .qm-page {
+    padding: 20px 16px 36px;
+  }
+
+  .qm-page.is-narrow {
+    padding-top: 24px;
+  }
+
+  .qm-title {
+    font-size: 24px;
+  }
+}
+
+@media (max-width: 580px) {
+  .qm-tb-sep {
+    display: none;
+  }
+
+  .qm-account-pill {
+    max-width: 112px;
+  }
+}

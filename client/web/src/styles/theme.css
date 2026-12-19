@@ -1,0 +1,92 @@
+/* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
+
+/*
+ * Warm paper / warm charcoal palette adapted from lgmon.css so the QMDJ client shares
+ * the exact surface tones, typography, border contrast, and terracotta accent.
+ */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --serif: Georgia, 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, serif;
+  --sans:
+    'Segoe UI Variable Text', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei UI', 'PingFang SC',
+    system-ui, sans-serif;
+  --mono: 'Cascadia Code', 'JetBrains Mono', Consolas, 'Noto Sans SC', monospace;
+
+  --topbar-h: 50px;
+
+  --bg: #faf9f5;
+  --side: #f2f0e8;
+  --card: #ffffff;
+  --raised: #ffffff;
+  --surface-2: #f6f5ef;
+  --fill: rgb(31 30 29 / 4.5%);
+  --fill-2: rgb(31 30 29 / 8%);
+  --line: #e8e5db;
+  --line-2: #d9d5c8;
+  --text: #141413;
+  --text-2: #3d3d3a;
+  --muted: #6a6963;
+  --faint: #8f8d85;
+
+  --accent: #c96442;
+  --accent-2: #b0553a;
+  --accent-ink: #a9492a;
+  --accent-soft: rgb(201 100 66 / 10%);
+
+  --up: #5cdd8b;
+  --up-ink: #18763f;
+  --up-soft: rgb(92 221 139 / 16%);
+  --down: #dc3545;
+  --down-ink: #b82534;
+  --down-soft: rgb(220 53 69 / 8%);
+  --pending: #f8a306;
+  --pending-ink: #8a5800;
+  --pending-soft: rgb(248 163 6 / 14%);
+
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow: 0 1px 2px rgb(20 20 19 / 4%);
+  --shadow-2: 0 16px 40px -18px rgb(20 20 19 / 24%);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 20 20' fill='none' stroke='%236a6963' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 8l4.5 4.5L14.5 8'/%3E%3C/svg%3E");
+  --sb-thumb: rgb(20 20 19 / 14%);
+  --sb-thumb-hover: rgb(20 20 19 / 26%);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #262624;
+  --side: #1f1e1d;
+  --card: #30302e;
+  --raised: #383835;
+  --surface-2: #2b2b29;
+  --fill: rgb(250 249 245 / 6%);
+  --fill-2: rgb(250 249 245 / 10%);
+  --line: rgb(222 220 209 / 13%);
+  --line-2: rgb(222 220 209 / 22%);
+  --text: #faf9f5;
+  --text-2: #d9d7cf;
+  --muted: #aba8a0;
+  --faint: #848179;
+
+  --accent: #d97757;
+  --accent-2: #e58c6e;
+  --accent-ink: #ef9c80;
+  --accent-soft: rgb(217 119 87 / 16%);
+
+  --up: #4bd07d;
+  --up-ink: #6fe39a;
+  --up-soft: rgb(92 221 139 / 14%);
+  --down: #e5484d;
+  --down-ink: #ff8a8f;
+  --down-soft: rgb(229 72 77 / 15%);
+  --pending: #f0a82e;
+  --pending-ink: #ffc35a;
+  --pending-soft: rgb(240 168 46 / 16%);
+
+  --shadow: none;
+  --shadow-2: 0 18px 48px -18px rgb(0 0 0 / 60%);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 20 20' fill='none' stroke='%23aba8a0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 8l4.5 4.5L14.5 8'/%3E%3C/svg%3E");
+  --sb-thumb: rgb(250 249 245 / 14%);
+  --sb-thumb-hover: rgb(250 249 245 / 26%);
+}

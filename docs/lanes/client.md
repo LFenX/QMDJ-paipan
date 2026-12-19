@@ -60,7 +60,7 @@ cloud/auth-worker/
 - 账号服务地址由构建参数注入，没有默认地址；未配置时返回 `service_not_configured`
 - 接口严格按 [`docs/client-api.md`](../client-api.md) 实现，`ag-ui` 正照着它并行开发页面
 - 前端产物 `client/web/dist/` 不入库，用 `-tags webui` 嵌入（照 lgmon 的做法）；没有这个标签时放一张占位页，保证 `go build ./...` 和测试不依赖 Node
-- `GET /api/calendar/now` 的干支部分牵涉 `docs/rules.md` 的 Q1，等总控通知后再实现，其余先做
+- `GET /api/calendar/now` 的干支部分按精确交节时刻取值，随“精确交节”那次改动一起补上
 
 验收：接口测试覆盖 `client-api.md` 的每个接口和错误码，含缺令牌、错令牌、错误的 `Host` 和 `Origin`。
 

@@ -1,0 +1,52 @@
+package main
+
+import (
+	"errors"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+
+	"golang.org/x/sys/windows"
+
+	"github.com/LFenX/QMDJ-paipan/client"
+	"github.com/LFenX/QMDJ-paipan/client/internal/account"
+	"github.com/LFenX/QMDJ-paipan/client/internal/api"
+	"github.com/LFenX/QMDJ-paipan/client/internal/webwindow"
+)
+
+var (
+	version    = "dev"
+	accountURL string
+)
+
+const title = "温氏奇门遁甲排盘"
+
+func main() {
+	// WebView2 的默认诊断输出可能带有本机路径。
+	log.SetOutput(io.Discard)
+	if err := webwindow.SingleInstance(run); err != nil {
+		msg, _ := windows.UTF16PtrFromString(err.Error())
+		caption, _ := windows.UTF16PtrFromString(title)
+		windows.MessageBox(0, msg, caption, windows.MB_OK|windows.MB_ICONERROR)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	local, err := os.UserCacheDir()
+	if err != nil {
+		return errors.New("找不到当前用户的应用数据目录")
+	}
+	dir := filepath.Join(local, "QMDJ-paipan")
+	if os.MkdirAll(dir, 0700) != nil {
+		return errors.New("无法创建客户端数据目录")
+	}
+	accounts := account.New(accountURL, account.ProtectedFile(filepath.Join(dir, "account.dat")))
+	s, err := api.Start(version, accounts, client.Assets())
+	if err != nil {
+		return errors.New("无法启动本机接口，请重新打开程序")
+	}
+	defer s.Close()
+	return webwindow.Run(title, s.StartURL(), dir)
+}

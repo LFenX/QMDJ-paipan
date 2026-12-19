@@ -1,0 +1,211 @@
+/* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
+
+/* Login, registration, and password reset form styles adapted from lgmon cloud.css. */
+.qm-auth-card {
+  padding: 24px 26px 22px;
+}
+
+.qm-auth-form {
+  display: grid;
+  gap: 14px;
+}
+
+.qm-auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--fill);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  gap: 3px;
+}
+
+.qm-auth-tabs button {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 13px/1 var(--sans);
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.qm-auth-tabs button:hover:not([aria-selected='true']) {
+  color: var(--text);
+}
+
+.qm-auth-tabs button[aria-selected='true'] {
+  background: var(--card);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow);
+}
+
+:root[data-theme='dark'] .qm-auth-tabs button[aria-selected='true'] {
+  background: var(--raised);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 7%),
+    0 0 0 1px color-mix(in srgb, var(--line-2) 60%, transparent);
+}
+
+.qm-auth-view-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.qm-auth-field {
+  display: grid;
+  gap: 6px;
+}
+
+.qm-auth-field label {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--text-2);
+}
+
+.qm-auth-field .qm-input[aria-invalid='true'] {
+  border-color: var(--down);
+}
+
+.qm-auth-field .qm-input[aria-invalid='true']:focus {
+  border-color: var(--down);
+  box-shadow: 0 0 0 3px var(--down-soft);
+}
+
+.qm-field-error {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--down-ink);
+}
+
+.qm-auth-code-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.qm-auth-code-input {
+  font-family: var(--mono);
+  letter-spacing: 0.2em;
+  font-weight: 600;
+}
+
+.qm-auth-code-input::placeholder {
+  font-family: var(--sans);
+  letter-spacing: normal;
+  font-weight: 400;
+}
+
+.qm-auth-remember {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+
+.qm-auth-remember input {
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex: none;
+}
+
+.qm-auth-remember span {
+  display: grid;
+  gap: 1px;
+}
+
+.qm-auth-remember b {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text);
+}
+
+.qm-auth-remember small {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.qm-auth-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.qm-auth-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.qm-auth-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font: 500 12.5px/1.4 var(--sans);
+  cursor: pointer;
+}
+
+.qm-auth-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.qm-auth-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.qm-auth-note {
+  margin: 2px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.qm-banner-wrap {
+  width: 100%;
+  max-width: 1080px;
+  margin: 16px auto -8px;
+  padding: 0 28px;
+}
+
+.qm-banner-dismiss {
+  margin-left: auto;
+}
+
+@media (max-width: 780px) {
+  .qm-auth-card {
+    padding: 18px 16px 16px;
+  }
+
+  .qm-banner-wrap {
+    padding: 0 16px;
+    margin-top: 12px;
+  }
+}
+
+@media (max-width: 460px) {
+  .qm-auth-code-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

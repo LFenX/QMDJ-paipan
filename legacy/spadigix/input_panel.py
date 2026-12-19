@@ -12,10 +12,10 @@ from widgets import CENTER, icon_button, message, on_click
 from spadigix_core import (
     LUNAR_DAY_TEXT_TO_NUMBER, LUNAR_MONTH_TEXT_TO_NUMBER, SIXTY_GANZHI, SOLAR_TERMS,
     build_chart_from_ganzhi, build_chart_from_lunar_date, build_chart_from_solar,
-    fields_for_lunar_input_button,
 )
-from qmdj_paipan import PaipanError, leap_month, lunar_month_days, solar_to_lunar
+from qmdj_paipan import PaipanError, leap_month, lunar_month_days, paipan_now, solar_to_lunar
 
+BEIJING = datetime.timezone(datetime.timedelta(hours=8))
 YEARS = tuple(map(str, range(1900, 2101)))
 HOURS = tuple(map(str, range(24)))
 MINUTES = tuple(map(str, range(60)))
@@ -122,10 +122,10 @@ class InputPages(QStackedWidget):
         lunar = _page(2, (YEARS, MONTHS, DAYS, HOURS, MINUTES))
         for page in (solar, ganzhi, lunar):
             self.addWidget(page)
+            for field in page.fields:
+                field.input_text.textChanged.connect(field.sync_selection)
         self.solar = solar.fields
         self.lunar = lunar.fields
-        for field in (*self.solar[:3], *self.lunar):
-            field.input_text.textChanged.connect(field.sync_selection)
         self.solar[0].input_text.textChanged.connect(self._solar_months)
         self.solar[1].input_text.textChanged.connect(self._solar_days)
         self.lunar[0].input_text.textChanged.connect(self._lunar_months)
@@ -168,12 +168,18 @@ class InputPages(QStackedWidget):
                 days = min(days, LAST_LUNAR["day"])
         self.lunar[2].set_options(DAYS[:days])
 
+    @staticmethod
+    def now():
+        return datetime.datetime.now(BEIJING)
+
     def fill_now(self):
-        now = datetime.datetime.now()
+        now = self.now()
         if self.currentIndex() == 0:
             values = (now.year, now.month, now.day, now.hour, now.minute)
         elif self.currentIndex() == 1:
-            values = fields_for_lunar_input_button(now.year, now.month, now.day, now.hour)
+            chart = paipan_now(now)
+            pillars = chart["pillars"]
+            values = (pillars["year"], pillars["month"], pillars["day"], pillars["hour"], chart["jieqi"])
         else:
             lunar = solar_to_lunar(now.date())
             month = ("闰" if lunar["is_leap_month"] else "") + MONTHS[lunar["month"] - 1]

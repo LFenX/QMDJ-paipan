@@ -123,7 +123,7 @@ func TestGolden(t *testing.T) {
 		}
 	})
 
-	for file, count := range map[string]int{"solar.jsonl": 2213, "leap_months.jsonl": 2166} {
+	for file, count := range map[string]int{"solar.jsonl": 2641, "leap_months.jsonl": 2166} {
 		t.Run(file, func(t *testing.T) {
 			rows(t, file, count, func(r dateRow) {
 				var s SolarInput

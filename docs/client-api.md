@@ -23,6 +23,7 @@
 | `invalid_email` `invalid_code` `code_expired` `weak_password` `invalid_credentials` `current_password_required` | 400 | 在对应输入框下显示 |
 | `otp_cooldown` `rate_limited` | 429 | 显示，并按 `retry_after_seconds` 倒计时 |
 | `mail_failed` `network_error` | 502 | 显示，可重试 |
+| `storage_error` | 500 | 显示，可重试。只在退出登录时本机登录信息没删掉才会出现 |
 | `service_not_configured` | 503 | 登录页说明“账号服务尚未配置” |
 | `invalid_date` `out_of_range` `not_leap_month` `invalid_ganzhi` `invalid_jieqi` `bad_request` | 400 | 在排盘输入区显示 |
 
@@ -39,6 +40,8 @@
 未登录时 `signed_in` 为 `false`，`email` 为空串，`last_email` 是上次登录的邮箱，没有则为空串。`offline` 表示登录状态有效但暂时连不上账号服务，这时照常可用。
 
 `remember` 为 `false` 时，会话只在程序运行期间有效：关掉程序后要重新登录，只保留 `last_email`。
+
+注册或登录已成功、但登录信息存不到本机时，仍然算成功：会话留在本次运行里，返回的 `remember` 为 `false`。前端发现它与用户勾选的不同，就提示“这次没能保存登录状态，下次打开需要重新登录”。
 
 | 接口 | 请求 | 成功返回 |
 |---|---|---|
@@ -77,7 +80,7 @@
 
 前端只填入，不自己推算。
 
-`ganzhi` 的口径（`rules.md` 的 Q1）还没定，定之前 Go 可以不返回这个键；前端遇到没有 `ganzhi` 时，禁用干支页的“获取当前时间”。
+`ganzhi` 按精确的交节时刻取值（`rules.md` 第一节），直接拿去干支排盘，结果与同一时刻的公历排盘相同。Go 补上之前可能缺这个键，前端遇到没有 `ganzhi` 时，禁用干支页的“获取当前时间”。
 
 ## 排盘
 

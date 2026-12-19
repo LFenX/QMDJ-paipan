@@ -4,7 +4,6 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import qmdj_paipan as q
@@ -70,7 +69,7 @@ class CalendarTest(unittest.TestCase):
         self.assertEqual(list(q.TERMS), data["solar_term_names"])
         for year in range(1900, 2101):
             terms, new_year, leap, months = q._year(year)
-            self.assertEqual([f"{d:%m-%d}" for d in terms], data["solar_terms"][str(year)])
+            self.assertEqual([f"{t:%m-%d %H:%M}" for t in terms], data["solar_terms"][str(year)])
             self.assertEqual(
                 {"new_year": str(new_year), "leap": leap, "months": [m[2] for m in months]},
                 data["lunar"][str(year)],
@@ -86,6 +85,24 @@ class CalendarTest(unittest.TestCase):
     def test_now_in_a_leap_month(self):
         chart = q.paipan_now(dt.datetime(2025, 8, 1, 10, 0))
         self.assertEqual((chart["lunar"]["text"], chart["jieqi"]), ("二〇二五年闰六月初八", "大暑"))
+
+    def test_a_term_begins_at_its_minute_for_every_input(self):
+        before, after = (q.paipan_solar(2025, 6, 21, 10, minute) for minute in (41, 42))
+        self.assertEqual((before["jieqi"], before["dun"]), ("芒种", "阳遁"))
+        self.assertEqual((after["jieqi"], after["dun"]), ("夏至", "阴遁"))
+        self.assertEqual(before["pillars"], after["pillars"])
+        for chart, minute in ((before, 41), (after, 42)):
+            self.assertEqual(q.paipan_now(dt.datetime(2025, 6, 21, 10, minute, 59)), chart)
+            lunar = q.solar_to_lunar(dt.date(2025, 6, 21))
+            self.assertEqual(q.paipan_lunar(lunar["year"], lunar["month"], lunar["day"], 10, minute), chart)
+            again = q.paipan_ganzhi(*chart["pillars"].values(), chart["jieqi"])
+            self.assertEqual((again["board_key"], again["palaces"]), (chart["board_key"], chart["palaces"]))
+
+    def test_now_is_beijing_time(self):
+        for zone, hour in ((0, 2), (-5, 21), (8, 10)):
+            day = 20 if hour == 21 else 21
+            now = dt.datetime(2025, 6, day, hour, 42, tzinfo=dt.timezone(dt.timedelta(hours=zone)))
+            self.assertEqual(q.paipan_now(now), q.paipan_solar(2025, 6, 21, 10, 42))
 
     def test_day_names(self):
         picked = [q._DAY_NAMES[d - 1] for d in (1, 10, 11, 19, 20, 21, 29, 30)]
@@ -129,7 +146,7 @@ class InterfaceTest(unittest.TestCase):
         self.assertIn("值符 天芮", text)
 
     def test_http(self):
-        server = ThreadingHTTPServer(("127.0.0.1", 0), q._Handler)
+        server = q.make_server(port=0)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_address[1]}"
         direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
