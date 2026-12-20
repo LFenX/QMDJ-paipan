@@ -122,7 +122,10 @@ func run(args []string, out io.Writer) error {
 }
 
 func serve(ctx context.Context, ln net.Listener, c config, out io.Writer) error {
-	keys := newKeyring(accountCheck(c.account))
+	account := newAccountService(c.account)
+	defer account.client.CloseIdleConnections()
+	go account.warm(ctx)
+	keys := newKeyring(account.check)
 	c.listen = ln.Addr().String()
 	handler := apiHandler(c, keys, out)
 	server := &http.Server{
@@ -133,7 +136,7 @@ func serve(ctx context.Context, ln net.Listener, c config, out io.Writer) error 
 	background, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stopped := make(chan struct{})
-	go func() { defer close(stopped); keys.reportIdle(background) }()
+	go func() { defer close(stopped); keys.reportLoop(background) }()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(ln) }()
 	var err error
