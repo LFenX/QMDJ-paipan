@@ -1,7 +1,8 @@
 import { RequestError } from './types.ts'
 
 export const DAY = 86_400_000
-export const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+export const codeFormat = new RegExp(`^QMDJ(?:-[${ALPHABET}]{5}){4}$`)
 const encoder = new TextEncoder()
 
 export function generateCode() {
@@ -23,13 +24,51 @@ function encode(bytes: Uint8Array) {
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-export async function signingKey(value?: string) {
+async function signingMaterial(value?: string) {
   try {
     if (!value) throw new Error()
     const data = Uint8Array.from(atob(value), char => char.charCodeAt(0))
-    return await crypto.subtle.importKey('pkcs8', data, 'Ed25519', false, ['sign'])
+    const key = await crypto.subtle.importKey('pkcs8', data, 'Ed25519', false, ['sign'])
+    return { key, data }
   } catch {
     throw new RequestError(503, 'network_error', '许可服务暂时不可用，请稍后再试')
+  }
+}
+
+export async function signingKey(value?: string) {
+  return (await signingMaterial(value)).key
+}
+
+export async function codeKey(value?: string) {
+  // 必须先确认为有效签名密钥，避免误配置时用错误的机密保存新码。
+  const { data } = await signingMaterial(value)
+  const source = await crypto.subtle.importKey('raw', data, 'HKDF', false, ['deriveKey'])
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: encoder.encode('qmdj license code v1') },
+    source, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
+  )
+}
+
+export async function sealCode(key: CryptoKey, id: string, code: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: encoder.encode(id) }, key, encoder.encode(code),
+  )
+  return 'v1.' + btoa(String.fromCharCode(...iv, ...new Uint8Array(encrypted)))
+}
+
+export async function openCode(key: CryptoKey | null, id: string, value: unknown) {
+  // 单条旧记录或损坏的密文不能影响其他记录，也不能把密文作为结果回传。
+  if (!key || typeof value !== 'string' || !value.startsWith('v1.') || value.length > 128) return ''
+  try {
+    const data = Uint8Array.from(atob(value.slice(3)), char => char.charCodeAt(0))
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: data.subarray(0, 12), additionalData: encoder.encode(id) }, key, data.subarray(12),
+    )
+    const code = new TextDecoder().decode(plain)
+    return codeFormat.test(code) ? code : ''
+  } catch {
+    return ''
   }
 }
 

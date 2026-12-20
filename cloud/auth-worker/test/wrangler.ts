@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { hashPassword, randomHex, randomToken, sha256Hex } from '../src/crypto.ts'
 import { beijingDay } from '../src/cleanup.ts'
+import { migrateLicenseCode } from '../dev/migrate-license-code.ts'
 
 test('在本地 Wrangler 验证旧库升级、许可和官方 API 密钥接口', async (t) => {
   const root = process.cwd()
@@ -68,7 +69,7 @@ export default {async fetch(request,env) {
     .map((email) => `INSERT INTO users VALUES ('${randomHex(16)}','${email}','${hash}','${salt}',${now},${now});`)
     .join('\n')
   const schema = readFileSync('schema.sql', 'utf8')
-  const licensed = schema.split('CREATE TABLE IF NOT EXISTS api_keys')[0]
+  const licensed = schema.split('CREATE TABLE IF NOT EXISTS api_keys')[0].replace(/,\s+code\s+TEXT NOT NULL DEFAULT ''\n\);/, '\n);')
   const old = licensed.split('CREATE TABLE IF NOT EXISTS license_keys')[0]
   assert.ok(old.length < licensed.length && licensed.length < schema.length)
   // 升级前已到期的许可不能让已有账号获得新权限。
@@ -91,6 +92,11 @@ export default {async fetch(request,env) {
   } catch {
     throw new Error('本地 D1 初始化失败')
   }
+  const execute = (sql: string) => execFileSync(process.execPath, [
+    cli, 'd1', 'execute', 'test-db', '--json', '--command', sql, ...common,
+  ], { ...opts, stdio: 'pipe', timeout: 90000, encoding: 'utf8' })
+  assert.equal(migrateLicenseCode(execute), true)
+  assert.equal(migrateLicenseCode(execute), false)
   console.log('本地 D1 重复升级通过')
   const listener = createServer()
   listener.listen(0, '127.0.0.1')
@@ -164,6 +170,9 @@ export default {async fetch(request,env) {
     assert.deepEqual(await verify(adminKey.key, 0), { id: adminKey.record.id })
     assert.equal((await verify(expired, 1, 403)).error.code, 'license_required')
     const { key, record } = await create(1)
+    const records = (await call(keys, owner)).keys
+    assert.ok(record.code === key && records.find(row => row.id === record.id).code === key)
+    assert.ok(records.find(row => row.label === '旧许可').code === '')
     const path = keys + '/' + record.id
     const pair = await Promise.all([activation(user, key, device), activation(user, key, phone)])
     assert.equal(pair.filter((r) => r.state === 'active').length, 1)

@@ -19,7 +19,8 @@
 ## 激活码
 
 - 形式：`QMDJ-XXXXX-XXXXX-XXXXX-XXXXX`。字符取自 `23456789ABCDEFGHJKMNPQRSTUVWXYZ`，用安全随机数，不取模偏置。
-- 明文只在创建后显示一次。D1 只存 SHA-256 和末 5 位，末 5 位用来辨认。
+- 终极管理员可以随时查看、复制已保存的激活码。D1 保存 SHA-256、末 5 位和密文。加密密钥由现有签名机密通过 HKDF-SHA256 派生，`info` 为 `qmdj license code v1`。AES-256-GCM 每条使用随机 12 字节 IV，附加数据为记录编号。
+- 旧码在下次成功激活时补存密文。没有密文或无法解密时，管理员看到的完整激活码为空，仍能用末 5 位辨认。官方 API 密钥仍只在创建时显示一次。
 - 创建时填：备注（必填，1 到 40 字）；有效期 1、3、7、14、30、90、365 天或不过期；可用设备数 1、2、3、5、10 或不限。
 - **有效期从首次激活算起**，没用过的码不会过期。
 - 首次使用时绑定当前账号，别的账号不能再用。同一账号可以在几台设备上用，由设备数限制。电脑和手机各算一台。
@@ -74,7 +75,7 @@ base64url(JSON).base64url(Ed25519 签名)
 
 ```json
 // Key
-{"id":"…","tail":"K7MNP","label":"张三","state":"active","days":30,"max_devices":2,
+{"id":"…","code":"QMDJ-…","tail":"K7MNP","label":"张三","state":"active","days":30,"max_devices":2,
  "email":"demo@example.com","created_at":0,"activated_at":0,"expires_at":0,"revoked_at":0,
  "devices":[{"id":"dev-…","name":"Windows 电脑","os":"windows","version":"0.3.0","first_seen":0,"last_seen":0}]}
 // Usage
@@ -84,6 +85,8 @@ base64url(JSON).base64url(Ed25519 签名)
  "users":[{"email":"…","key_id":"…","label":"张三","first_seen":0,"last_seen":0,"active_days":12,
            "seconds":18000,"total_seconds":90000,"charts":200,"api_calls":4000,"devices":2}]}
 ```
+
+只有管理员激活码接口的 `Key.code` 返回完整激活码或空串。创建时保留原有的顶层 `key` 字段。激活、许可核对和用量统计不返回完整激活码，错误和日志也不包含它。
 
 `Key.state`：`unused`、`active`、`expired`、`revoked`。没有的时间填 0。`users[].seconds` 是所选时段内的，`total_seconds` 是全部保留记录的总和。
 

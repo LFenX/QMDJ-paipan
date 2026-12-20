@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -66,15 +67,19 @@ func localWorker(t *testing.T) (base, key string, inbox *json.Decoder) {
 func TestLocalLicenseWorker(t *testing.T) {
 	base, key, inbox := localWorker(t)
 	now := time.Now().Add(-130 * time.Minute)
+	var stores []*memoryStore
 	open := func(address string) *Server {
 		t.Helper()
-		s := testServer(t, base, &memoryStore{})
+		session := &memoryStore{}
+		stores = append(stores, session)
+		s := testServer(t, base, session)
 		files := map[string]*memoryStore{}
 		m, err := license.New(s.accounts, license.Config{
 			Mode: "enforce", PublicKey: key, OS: "windows", Version: s.version, Now: func() time.Time { return now },
 			Store: func(name string) account.Store {
 				if files[name] == nil {
 					files[name] = &memoryStore{}
+					stores = append(stores, files[name])
 				}
 				return files[name]
 			},
@@ -87,6 +92,7 @@ func TestLocalLicenseWorker(t *testing.T) {
 		s.service.OnSuccess(m.RecordAPI)
 		t.Cleanup(s.service.Close)
 		expect(t, send(s, "license", nil), 403, "sign_in_required")
+		expect(t, send(s, "admin/keys", nil), 403, "sign_in_required")
 		expect(t, send(s, "account/code", map[string]any{"email": address, "purpose": "register"}), 200, "")
 		var code string
 		if inbox.Decode(&code) != nil {
@@ -94,7 +100,7 @@ func TestLocalLicenseWorker(t *testing.T) {
 		}
 		resp := send(s, "account/register", map[string]any{"email": address, "code": code, "remember": true})
 		state := expect(t, resp, 200, "")
-		if s.accounts.UID() == "" || strings.Contains(resp.Body.String(), s.accounts.UID()) || hasPrivateData(state) {
+		if s.accounts.UID() == "" || strings.Contains(resp.Body.String(), s.accounts.UID()) || hasPrivateData(state, false) {
 			t.Fatal("账号编号应只在 Go 内使用")
 		}
 		return s
@@ -102,7 +108,7 @@ func TestLocalLicenseWorker(t *testing.T) {
 	status := func(s *Server, want string) map[string]any {
 		t.Helper()
 		got := expect(t, send(s, "license", nil), 200, "")
-		if got["state"] != want || hasPrivateData(got) {
+		if got["state"] != want || hasPrivateData(got, false) {
 			t.Fatalf("期望许可状态 %s，实际 %v", want, got["state"])
 		}
 		return got
@@ -115,6 +121,10 @@ func TestLocalLicenseWorker(t *testing.T) {
 	expect(t, send(owner, "admin/keys/../keys", "{}"), 404, "not_found")
 	made := expect(t, send(owner, "admin/keys", map[string]any{"label": "联调", "days": 7, "max_devices": 1}), 200, "")
 	record := made["record"].(map[string]any)
+	code, ok := made["key"].(string)
+	if !ok || code == "" || record["code"] != code {
+		t.Fatal("管理员创建记录没有返回完整激活码")
+	}
 	path := "admin/keys/" + record["id"].(string)
 	user := open(email)
 	status(user, "missing")
@@ -126,7 +136,7 @@ func TestLocalLicenseWorker(t *testing.T) {
 	expect(t, send(user, "service/start", "{}"), 403, "license_required")
 	expect(t, send(user, "admin/keys", nil), 403, "owner_required")
 	activated := expect(t, send(user, "license/activate", map[string]any{"key": made["key"]}), 200, "")
-	if activated["tail"] != record["tail"] || activated["state"] != "active" || hasPrivateData(activated) {
+	if activated["tail"] != record["tail"] || activated["state"] != "active" || hasPrivateData(activated, false) {
 		t.Fatal("激活状态不符")
 	}
 	expect(t, send(user, "admin/usage", nil), 403, "owner_required")
@@ -156,7 +166,7 @@ func TestLocalLicenseWorker(t *testing.T) {
 		t.Fatal("活动秒数、排盘或成功请求计数不符")
 	}
 	keys := expect(t, send(owner, "admin/keys", nil), 200, "")["keys"].([]any)
-	if len(keys) != 1 || hasPrivateData(keys) {
+	if len(keys) != 1 || hasPrivateData(keys, true) || keys[0].(map[string]any)["code"] != code {
 		t.Fatal("管理列表异常")
 	}
 	devices := keys[0].(map[string]any)["devices"].([]any)
@@ -164,7 +174,9 @@ func TestLocalLicenseWorker(t *testing.T) {
 		t.Fatal("设备数不符")
 	}
 	device := devices[0].(map[string]any)["id"].(string)
-	expect(t, send(owner, path, `{"action":"extend","days":1}`), 200, "")
+	if expect(t, send(owner, path, `{"action":"extend","days":1}`), 200, "")["code"] != code {
+		t.Fatal("修改后未返回激活码")
+	}
 	expect(t, send(owner, path, `{"action":"revoke"}`), 200, "")
 	now = now.Add(31 * time.Minute)
 	user.license.Check(t.Context(), false)
@@ -179,9 +191,33 @@ func TestLocalLicenseWorker(t *testing.T) {
 	if !user.service.Status().Running {
 		t.Fatal("许可恢复后没有按原开关监听")
 	}
-	expect(t, send(owner, path+"/devices/"+device+"/remove", "{}"), 200, "")
+	if expect(t, send(owner, path+"/devices/"+device+"/remove", "{}"), 200, "")["code"] != code {
+		t.Fatal("移除设备后未返回激活码")
+	}
 	now = now.Add(31 * time.Minute)
 	user.license.Check(t.Context(), false)
 	status(user, "missing")
 	expect(t, send(user, "paipan/solar", chart), 403, "license_required")
+	if owner.license.Flush() != nil || user.license.Flush() != nil {
+		t.Fatal("无法写入测试状态")
+	}
+	for _, store := range stores {
+		if bytes.Contains(store.data, []byte(code)) {
+			t.Fatal("本机状态中出现了完整激活码")
+		}
+	}
+}
+
+func TestAdminCodeCompatibility(t *testing.T) {
+	const path = "/api/admin/keys"
+	old := map[string]any{"id": "old"}
+	broken := map[string]any{"id": "broken", "code": "v1.unreadable"}
+	if !validAdminReply(map[string]any{"keys": []any{old, broken}}, path, "GET") ||
+		old["code"] != "" || broken["code"] != "" {
+		t.Fatal("旧记录和无效密文应返回空串")
+	}
+	if validAdminReply(map[string]any{"users": []any{old}}, "/api/admin/usage", "GET") ||
+		validAdminReply(map[string]any{"record": map[string]any{"key_hash": ""}}, path, "POST") {
+		t.Fatal("管理接口泄露了未授权字段")
+	}
 }

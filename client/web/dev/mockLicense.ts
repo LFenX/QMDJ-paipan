@@ -17,6 +17,7 @@ export interface MockLicenseConfigPatch {
   tail?: string
   problem?: string
   usage?: { today_seconds?: number; total_seconds?: number }
+  keys?: AdminKey[]
   force_owner_required?: boolean
 }
 
@@ -62,6 +63,7 @@ function buildSeedKeys(nowMs: number): AdminKey[] {
   return [
     {
       id: 'key-101',
+      code: 'QMDJ-7N4Q2-8V6K3-5M9W7-K7MNP',
       tail: 'K7MNP',
       label: '张三（常用电脑与手机）',
       state: 'active',
@@ -79,6 +81,7 @@ function buildSeedKeys(nowMs: number): AdminKey[] {
     },
     {
       id: 'key-102',
+      code: 'QMDJ-8P3X5-6C2H9-4B7N2-W4R9T',
       tail: 'W4R9T',
       label: '李四（试用 14 天）',
       state: 'unused',
@@ -93,6 +96,7 @@ function buildSeedKeys(nowMs: number): AdminKey[] {
     },
     {
       id: 'key-103',
+      code: '',
       tail: 'H8B2C',
       label: '王五（长期授权）',
       state: 'active',
@@ -107,6 +111,7 @@ function buildSeedKeys(nowMs: number): AdminKey[] {
     },
     {
       id: 'key-104',
+      code: 'QMDJ-3T8M4-9D5R2-7F6V8-N6X5Q',
       tail: 'N6X5Q',
       label: '赵六（7 天体验）',
       state: 'expired',
@@ -121,6 +126,7 @@ function buildSeedKeys(nowMs: number): AdminKey[] {
     },
     {
       id: 'key-105',
+      code: 'QMDJ-5H2K9-4W7C6-8Q3M5-P3D9F',
       tail: 'P3D9F',
       label: '测试收回批次',
       state: 'revoked',
@@ -163,6 +169,9 @@ export class MockLicenseService {
     }
     this.keys = buildSeedKeys(nowMs)
     this.issuedPlaintext.clear()
+    for (const item of this.keys) {
+      if (item.code) this.issuedPlaintext.set(item.code, item.id)
+    }
     this.issuedPlaintext.set('QMDJ-VALID-23456-789AB-CDEFG', 'key-102')
     this.seq = 200
     this.forceOwnerRequired = false
@@ -195,6 +204,12 @@ export class MockLicenseService {
       }
       if (typeof patch.usage.total_seconds === 'number') {
         this.license.usage.total_seconds = patch.usage.total_seconds
+      }
+    }
+    if (Array.isArray(patch.keys)) {
+      this.keys = patch.keys.map((k) => ({ ...k, devices: k.devices.map((d) => ({ ...d })) }))
+      for (const item of this.keys) {
+        if (item.code) this.issuedPlaintext.set(item.code, item.id)
       }
     }
     if (typeof patch.force_owner_required === 'boolean') {
@@ -310,6 +325,7 @@ export class MockLicenseService {
     const plaintext = makeMockKey(this.seq)
     const record: AdminKey = {
       id,
+      code: plaintext,
       tail: plaintext.slice(-5),
       label,
       state: 'unused',

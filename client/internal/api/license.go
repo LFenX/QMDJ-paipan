@@ -13,6 +13,7 @@ import (
 )
 
 var adminKey = regexp.MustCompile(`^/api/admin/keys/[a-zA-Z0-9_-]+(/devices/dev-[\w-]{1,96}/remove)?$`)
+var activationCode = regexp.MustCompile(`^QMDJ(?:-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{5}){4}$`)
 
 func (s *Server) licenseRoute(w http.ResponseWriter, r *http.Request) (any, error) {
 	if !s.accounts.SignedIn() {
@@ -108,23 +109,54 @@ func (s *Server) licenseRoute(w http.ResponseWriter, r *http.Request) (any, erro
 		return nil, err
 	}
 	var response map[string]any
-	if json.Unmarshal(raw, &response) != nil || response == nil || hasPrivateData(response) {
+	if json.Unmarshal(raw, &response) != nil || response == nil || !validAdminReply(response, path, r.Method) {
 		return nil, &account.Error{Status: 502, Code: "network_error", Message: "管理服务返回异常"}
 	}
 	return response, nil
 }
 
-func hasPrivateData(data any) bool {
+func validAdminReply(response map[string]any, path, method string) bool {
+	var records []any
+	switch {
+	case path == "/api/admin/usage":
+		return !hasPrivateData(response, false)
+	case path == "/api/admin/keys" && method == "GET":
+		var ok bool
+		records, ok = response["keys"].([]any)
+		if !ok {
+			return false
+		}
+	case path == "/api/admin/keys":
+		records = []any{response["record"]}
+	default:
+		records = []any{response}
+	}
+	// 完整激活码只允许出现在管理记录里。旧版账号服务缺少该字段时窗口按空串处理。
+	for _, item := range records {
+		record, ok := item.(map[string]any)
+		if !ok {
+			return false
+		}
+		code, _ := record["code"].(string)
+		if code != "" && !activationCode.MatchString(code) {
+			code = ""
+		}
+		record["code"] = code
+	}
+	return !hasPrivateData(response, true)
+}
+
+func hasPrivateData(data any, allowCodes bool) bool {
 	switch v := data.(type) {
 	case map[string]any:
 		for k, item := range v {
-			if k == "token" || k == "uid" || hasPrivateData(item) {
+			if k == "token" || k == "uid" || k == "key_hash" || (k == "code" && !allowCodes) || hasPrivateData(item, allowCodes) {
 				return true
 			}
 		}
 	case []any:
 		for _, item := range v {
-			if hasPrivateData(item) {
+			if hasPrivateData(item, allowCodes) {
 				return true
 			}
 		}

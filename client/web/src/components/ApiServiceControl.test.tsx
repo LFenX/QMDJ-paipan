@@ -600,4 +600,127 @@ describe('ApiServiceControl (Official API tab, ui-017)', () => {
     await user.click(within(panel3).getByRole('button', { name: STRINGS.officialApiLicenseAction }))
     expect(onOpenSettings).toHaveBeenCalledTimes(1)
   })
+
+  it('silently refreshes official key counts every 10s while visible, refreshes immediately on visibilitychange, preserves focus/input/freshKey, and keeps old counts on error (ui-019)', async () => {
+    vi.useFakeTimers()
+    const origVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+    let visibility: DocumentVisibilityState = 'visible'
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    })
+
+    try {
+      const keys = makeSampleKeys(2)
+      const { api, official, calls } = createServiceHarness({ running: false }, { keys })
+      render(<ApiServiceControl api={api} active />)
+
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      // Open panel on Official API tab -> initial fetch
+      fireEvent.click(screen.getByRole('button', { name: STRINGS.apiServiceBtnAria('stopped') }))
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      const panel = screen.getByRole('dialog', { name: STRINGS.apiServiceTitle })
+      expect(within(panel).getByText('累计 128 次')).toBeInTheDocument()
+      expect(calls.filter((c) => c.url === '/api/official')).toHaveLength(1)
+
+      // Open create form and type a draft name while focused
+      fireEvent.click(within(panel).getByRole('button', { name: STRINGS.officialApiCreateBtn }))
+      const nameInput = within(panel).getByLabelText(STRINGS.officialApiNameLabel)
+      nameInput.focus()
+      fireEvent.change(nameInput, { target: { value: '正在输入的名称' } })
+      expect(document.activeElement).toBe(nameInput)
+
+      // 10s passes while visible -> silent refresh updates calls & last_used without losing focus or draft
+      const usedAt1 = Date.UTC(2026, 11, 20, 11, 15)
+      official.bumpCalls('key-1', 5, usedAt1)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+      })
+      expect(calls.filter((c) => c.url === '/api/official')).toHaveLength(2)
+      expect(within(panel).getByText('累计 133 次')).toBeInTheDocument()
+      expect(
+        within(panel).getByText(STRINGS.officialApiLastUsed(formatBeijingDateTime(usedAt1))),
+      ).toBeInTheDocument()
+      expect(nameInput).toHaveValue('正在输入的名称')
+      expect(document.activeElement).toBe(nameInput)
+
+      // Submit create -> fresh one-time key appears; subsequent silent refresh must NOT clear freshKey
+      fireEvent.click(within(panel).getByRole('button', { name: STRINGS.officialApiCreateSubmitBtn }))
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      const freshSecret = within(panel).getByText(/^qmdj-sk-[A-Za-z0-9_-]{43}$/).textContent ?? ''
+      const copyFreshBtn = within(panel).getByRole('button', { name: STRINGS.officialApiFreshCopyBtn })
+      copyFreshBtn.focus()
+
+      // Hide window -> 20s passes with NO background polls
+      visibility = 'hidden'
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000)
+      })
+      expect(calls.filter((c) => c.url === '/api/official')).toHaveLength(2)
+
+      // Become visible again -> immediate silent refresh updates counts while keeping freshKey and focus
+      const usedAt2 = Date.UTC(2026, 11, 20, 11, 30)
+      official.bumpCalls('key-1', 7, usedAt2)
+      visibility = 'visible'
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(calls.filter((c) => c.url === '/api/official')).toHaveLength(3)
+      expect(within(panel).getByText('累计 140 次')).toBeInTheDocument()
+      expect(within(panel).getByText(freshSecret)).toBeInTheDocument()
+      expect(document.activeElement).toBe(copyFreshBtn)
+
+      // Manual Refresh button updates counts and keeps focus on the Refresh button
+      const refreshBtn = within(panel).getByRole('button', { name: STRINGS.officialApiRefreshBtn })
+      refreshBtn.focus()
+      const usedAt3 = Date.UTC(2026, 11, 20, 11, 45)
+      official.bumpCalls('key-1', 4, usedAt3)
+      await act(async () => {
+        fireEvent.click(refreshBtn)
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(calls.filter((c) => c.url === '/api/official')).toHaveLength(4)
+      expect(within(panel).getByText('累计 144 次')).toBeInTheDocument()
+      expect(document.activeElement).toBe(refreshBtn)
+
+      // Silent refresh failure preserves old counts without switching to error/offline screen
+      official.applyConfig({ error: 'network_error' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+      })
+      expect(within(panel).getByText('累计 144 次')).toBeInTheDocument()
+      expect(within(panel).queryByText(STRINGS.officialApiOfflineTitle)).toBeNull()
+
+      // Manual refresh failure keeps old counts visible and displays non-destructive alert
+      await act(async () => {
+        fireEvent.click(refreshBtn)
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(within(panel).getByText('累计 144 次')).toBeInTheDocument()
+      expect(within(panel).getByRole('alert')).toHaveTextContent('无法连接官方账号服务')
+      expect(within(panel).queryByText(STRINGS.officialApiOfflineTitle)).toBeNull()
+      expect(document.activeElement).toBe(refreshBtn)
+    } finally {
+      if (origVisibility) {
+        Object.defineProperty(document, 'visibilityState', origVisibility)
+      } else {
+        delete (document as unknown as { visibilityState?: DocumentVisibilityState }).visibilityState
+      }
+      vi.useRealTimers()
+    }
+  })
 })
