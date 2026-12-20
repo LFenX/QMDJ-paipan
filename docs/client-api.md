@@ -77,18 +77,19 @@
 对外的接口见 [`api-service.md`](api-service.md)。官方 API 与密钥的接口 `/api/official…` 见 [`official-api.md`](official-api.md#客户端本机接口)。这里是窗口里开关它用的。`GET /api/service` → 服务状态，下面记作 `Service`：
 
 ```json
-{"running": true, "port": 8765, "url": "http://127.0.0.1:8765", "requests": 12, "error": ""}
+{"running": true, "port": 8765, "url": "http://127.0.0.1:8765", "requests": 12, "error": "", "concurrency": 4, "cores": 16}
 ```
 
-`requests` 是本次启动以来成功的请求数。`error` 是可直接显示的中文，例如上次开着、这次端口却被别的程序占用。没有在运行时 `url` 为空串，`port` 是下次要用的端口。
+`requests` 是本次启动以来成功的请求数。`error` 是可直接显示的中文，例如上次开着、这次端口却被别的程序占用。没有在运行时 `url` 为空串，`port` 是下次要用的端口。`concurrency` 是最多同时计算几个请求，默认 4。`cores` 是这台电脑的逻辑处理器数，供界面给出建议。**本机 API 不限调用次数，也不加次数限制。**
 
 | 接口 | 请求 | 成功返回 |
 |---|---|---|
 | `POST /api/service/start` | 可选 `port` | `Service`。已在运行且端口相同则原样返回，端口不同则换到新端口；换不成时旧的继续运行 |
 | `POST /api/service/stop` | 空对象 | `Service` |
 | `POST /api/service/open` | 空对象 | `Service`，用系统浏览器打开说明页 |
+| `POST /api/service/concurrency` | `concurrency`，1 到 256 的整数 | `Service`。立即生效并保存，不用重启服务，正在算的请求不受影响。服务没开时也能改 |
 
-失败返回 409 `port_in_use`，或 400 `invalid_port`。需要已登录和已激活。
+失败返回 409 `port_in_use`，或 400 `invalid_port`、`invalid_concurrency`。需要已登录和已激活。
 
 ## 激活与管理
 
