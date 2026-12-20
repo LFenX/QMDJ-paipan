@@ -10,14 +10,15 @@ import (
 )
 
 const (
-	maxKeys    = 4096
-	maxSources = 8192
-	maxRunning = 8
-	perKey     = 2
-	limit      = 60
-	maxInvalid = 20
-	reportTick = time.Second
-	reportGap  = 10 * time.Second
+	maxKeys     = 4096
+	maxSources  = 8192
+	maxRunning  = 8
+	perKey      = 2
+	limit       = 60
+	maxInvalid  = 20
+	reportTick  = time.Second
+	reportGap   = 10 * time.Second
+	reportRetry = 15 * time.Second
 )
 
 type window struct {
@@ -94,12 +95,15 @@ type verification struct {
 }
 
 // 请求和定时补报共用同一把核对锁，网络请求不阻塞其他密钥。
-func (e *entry) start(key string, now time.Time) verification {
+func (e *entry) start(key string, now time.Time, force bool) verification {
 	e.checking = make(chan struct{})
-	if e.pending > 0 {
+	// 宽限期可能先于补报间隔到期，此时只核对权限，不提前重发上一批。
+	calls := 0
+	if e.pending > 0 && (force || !now.Before(e.reportAt)) {
+		calls = min(e.pending, 100000)
 		e.reportAt = now.Add(reportGap)
 	}
-	return verification{e, key, min(e.pending, 100000)}
+	return verification{e, key, calls}
 }
 
 func (k *keyring) verify(ctx context.Context, v verification) {
@@ -127,9 +131,12 @@ func (k *keyring) verify(ctx context.Context, v verification) {
 		e.reportAt = time.Time{}
 	default:
 		if ctx.Err() != nil {
+			if v.calls > 0 {
+				e.reportAt = now.Add(reportRetry)
+			}
 			return
 		}
-		e.until = now.Add(15 * time.Second)
+		e.until = now.Add(reportRetry)
 		e.reportAt = e.until
 		// 连续断网不能滚动延长上次明确许可的一小时上限。
 		if now.Before(e.grace) {
@@ -206,10 +213,12 @@ func (k *keyring) schedule(ctx context.Context, force bool, pool *reports) {
 	}
 	k.mu.Unlock()
 
+	checkCtx := ctx
+	if !force {
+		// 停止扫描后先等在途回包，避免退出补报重复发送已入账的次数。
+		checkCtx = context.WithoutCancel(ctx)
+	}
 	for _, e := range work {
-		if !force && len(pool.slots) == cap(pool.slots) {
-			return
-		}
 		select {
 		case <-ctx.Done():
 			return
@@ -221,11 +230,11 @@ func (k *keyring) schedule(ctx context.Context, force bool, pool *reports) {
 			<-pool.slots
 			continue
 		}
-		check := e.start(e.credential, k.now())
+		check := e.start(e.credential, k.now(), force)
 		k.mu.Unlock()
 		pool.wg.Go(func() {
 			defer func() { <-pool.slots }()
-			k.verify(ctx, check)
+			k.verify(checkCtx, check)
 		})
 	}
 }

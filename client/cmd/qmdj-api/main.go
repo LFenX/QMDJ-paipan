@@ -122,7 +122,10 @@ func run(args []string, out io.Writer) error {
 }
 
 func serve(ctx context.Context, ln net.Listener, c config, out io.Writer) error {
-	keys := newKeyring(accountCheck(c.account))
+	account := newAccountService(c.account)
+	defer account.client.CloseIdleConnections()
+	go account.warm(ctx)
+	keys := newKeyring(account.check)
 	c.listen = ln.Addr().String()
 	handler := apiHandler(c, keys, out)
 	server := &http.Server{
