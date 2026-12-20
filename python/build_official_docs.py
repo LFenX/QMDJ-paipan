@@ -19,6 +19,18 @@ OUT = ROOT / "client" / "cmd" / "qmdj-api" / "site" / "index.html"
 ORIGIN = "https://qmdj.lfen.ink"
 MARK = (ROOT / "assets" / "qmdj.svg").read_text("utf-8").strip()
 SOLAR = {"year": 2026, "month": 12, "day": 20, "hour": 10, "minute": 30}
+LEGACY_CALL = f"""from qmdj_paipan import paipan_solar, paipan_lunar
+
+# 公历：{SOLAR["year"]} 年 {SOLAR["month"]} 月 {SOLAR["day"]} 日 {SOLAR["hour"]}:{SOLAR["minute"]}
+chart = paipan_solar({", ".join(map(str, SOLAR.values()))})
+print(chart["header"])
+
+# 九宫，从坎一到离九
+for p in chart["palaces"]:
+    print(p["palace"], p["god"], p["star"], p["door"], p["heaven"], p["earth"])
+
+# 农历：2025 年闰六月初八 10:00
+chart = paipan_lunar(2025, 6, 8, 10, 0, is_leap_month=True)"""
 LUNAR = {"year": 2025, "month": 6, "day": 8, "is_leap_month": True, "hour": 10}
 GANZHI = {"year": "丙午", "month": "庚子", "day": "戊辰", "hour": "丁巳", "jieqi": "大雪"}
 
@@ -232,8 +244,22 @@ def content():
          "<h3>安装</h3><ol><li>打开下载好的文件，按提示安装，不需要管理员权限。</li><li>用邮箱注册并登录。</li>"
          "<li>填入激活码，就可以排盘了。激活码由软件作者发放。</li></ol>"
          '<p class="note">如果 Windows 提示“已保护你的电脑”，点“更多信息”，再点“仍要运行”。出现这个提示，是因为安装包还没有数字签名。</p>'
+         '<p>只想要排盘函数，或想用原来的旧客户端，请看 <a href="#legacy">旧版和 Python 文件</a>。</p>'
          "<h3>更新</h3><p>有新版本时客户端会提醒，点一下就能更新，不用再来这里下载。登录状态和设置都会保留。</p>"
          '<h3>想先了解排盘</h3><p><a href="/guide">排盘规则图解</a> 把每一步都做成了动画，不装客户端也能看。</p>', None),
+
+        ("开始", "legacy", "旧版和 Python 文件", "一个压缩包，里面有排盘函数、旧客户端的源码和旧客户端程序。",
+         '<p class="get"><a class="go" href="/download/qmdj-legacy.zip">下载压缩包</a><span>ZIP，约 20 MB。不用登录，不用激活，断网也能用</span></p>'
+         + table(("文件", "是什么", "怎么用"), [
+             ("<code>qmdj_paipan.py</code>", "排盘函数。输入时间，返回整张盘", "放到自己的程序旁边调用。要有 Python 3.9 以上，不用装别的"),
+             ("<code>SpaDigiX.exe</code>", "旧客户端", "先解压，再双击打开。Windows 10 或 11（64 位）"),
+             ("<code>SpaDigiX.py</code>", "旧客户端的源码，界面和计算都在这一个文件里", "<code>pip install PyQt6 pywin32</code> 后用 Python 运行"),
+             ("<code>使用说明.txt</code>", "上面三个文件的用法", "")])
+         + "<h3>和原来的旧版相比</h3><ul><li>农历可以选闰月，“获取当前时间”也能正确填入闰月。</li><li>交节当天按交节的时刻区分前后，精确到分。</li>"
+         "<li>不存在的日期会给出提示，不会闪退。</li><li>打开就能用，不用登录。窗口缩小时文字不会被挡住。</li></ul>"
+         "<p>旧版不再加新功能。新功能都在 <a href=\"#download\">新客户端</a> 里，两者排出来的盘相同。</p>",
+         '<div class="block"><div class="bar"><span>调用排盘函数</span><span class="grow"></span><button data-copy>复制</button></div><pre>'
+         + escape(LEGACY_CALL, False) + "</pre></div>" + reply({k: chart[k] for k in ("board_key", "header", "pillars", "jieqi")}, "运行结果，这里只列出四项")),
 
         ("开始", "key", "密钥", "每个请求都要带上密钥，服务器靠它认出是谁在调用。",
          "<p>放在请求头里，写法固定：</p><pre>Authorization: Bearer qmdj-sk-你的密钥</pre>"

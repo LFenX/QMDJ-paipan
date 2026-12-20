@@ -306,7 +306,7 @@ const body = () => `
 <div id="bar"><a class="brand" href="#home">${mark}<span>奇门遁甲排盘<small>规则图解</small></span></a>
 <button type="button" id="toggle" aria-expanded="false" aria-controls="menu">目录</button></div>
 <nav id="menu" aria-label="目录">${menu()}
-<h2>软件</h2><ol><li><a href="${API_DOCS}#download">下载客户端</a></li><li><a href="${API_DOCS}">API 文档</a></li></ol>
+<h2>软件</h2><ol><li><a href="${API_DOCS}#download">下载客户端</a></li><li><a href="${API_DOCS}#legacy">旧版和 Python 文件</a></li><li><a href="${API_DOCS}">API 文档</a></li></ol>
 <button type="button" id="theme">深色</button></nav>
 </aside>
 <main>${pages.map(pageHtml).join('\n')}
