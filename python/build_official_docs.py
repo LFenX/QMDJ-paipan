@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "client" / "cmd" / "qmdj-api" / "site" / "index.html"
 ORIGIN = "https://qmdj.lfen.ink"
 MARK = (ROOT / "assets" / "qmdj.svg").read_text("utf-8").strip()
+QR = (ROOT / "assets" / "android-qr.svg").read_text("utf-8").strip().replace("<svg", '<svg role="img" aria-label="安卓版下载地址的二维码"', 1)
 SOLAR = {"year": 2026, "month": 12, "day": 20, "hour": 10, "minute": 30}
 LEGACY_CALL = f"""from qmdj_paipan import paipan_solar, paipan_lunar
 
@@ -240,10 +241,14 @@ def content():
          call("/v1/paipan/solar", SOLAR, True) + board(chart)),
 
         ("开始", "download", "下载客户端", "排盘、创建密钥都在客户端里。这里下载的始终是最新版。",
-         '<p class="get"><a class="go" href="/download">下载 Windows 客户端</a><span>Windows 10 或 11（64 位），约 11 MB</span></p>'
-         "<h3>安装</h3><ol><li>打开下载好的文件，按提示安装，不需要管理员权限。</li><li>用邮箱注册并登录。</li>"
+         '<div class="apps"><section><h3>Windows</h3><p>Windows 10 或 11（64 位），约 11 MB</p><a class="go" href="/download">下载 Windows 版</a></section>'
+         '<section><h3>安卓</h3><p>安卓 8.0 以上</p><a class="go" href="/download/android">下载安卓版</a></section>'
+         f'<figure>{QR}<figcaption>手机扫码下载安卓版</figcaption></figure></div>'
+         "<h3>在电脑上安装</h3><ol><li>打开下载好的文件，按提示安装，不需要管理员权限。</li><li>用邮箱注册并登录。</li>"
          "<li>填入激活码，就可以排盘了。激活码由软件作者发放。</li></ol>"
          '<p class="note">如果 Windows 提示“已保护你的电脑”，点“更多信息”，再点“仍要运行”。出现这个提示，是因为安装包还没有数字签名。</p>'
+         "<h3>在安卓手机上安装</h3><ol><li>用手机自带的相机或浏览器扫上面的二维码。微信里扫码打不开下载，请选“在浏览器打开”。</li>"
+         "<li>下载完点开文件。手机询问时，允许浏览器“安装未知应用”。</li><li>用同一个邮箱登录，再填激活码。电脑和手机各占一台设备。</li></ol>"
          '<p>只想要排盘函数，或想用原来的旧客户端，请看 <a href="#legacy">旧版和 Python 文件</a>。</p>'
          "<h3>更新</h3><p>有新版本时客户端会提醒，点一下就能更新，不用再来这里下载。登录状态和设置都会保留。</p>"
          '<h3>想先了解排盘</h3><p><a href="/guide">排盘规则图解</a> 把每一步都做成了动画，不装客户端也能看。</p>', None),
