@@ -1,7 +1,7 @@
 import { cleanup } from './cleanup.ts'
 import { normalizeEmail, sha256Hex } from './crypto.ts'
 import { adminRequest, invalid, notFound, state, type Key } from './license-admin.ts'
-import { ALPHABET, DAY, issueLicense, signingKey } from './license-token.ts'
+import { codeFormat, codeKey, DAY, issueLicense, sealCode, signingKey } from './license-token.ts'
 import { readUsage, saveUsage, type Usage } from './license-usage.ts'
 import { limit } from './otp.ts'
 import { requireSession } from './session.ts'
@@ -21,8 +21,6 @@ interface Device {
   version: string
 }
 
-const format = new RegExp(`^QMDJ(?:-[${ALPHABET}]{5}){4}$`)
-
 function readDevice(raw: unknown): Device {
   const { id, name, os, version } = (raw ?? {}) as Input
   if (typeof id !== 'string' || !/^dev-[\w-]{1,96}$/.test(id) ||
@@ -39,15 +37,20 @@ function invalidKey() {
 
 async function activate(env: Env, uid: string, device: Device, raw: unknown, now: number) {
   const key = typeof raw === 'string' ? raw.trim().toUpperCase() : ''
-  if (!format.test(key)) throw invalidKey()
+  if (!codeFormat.test(key)) throw invalidKey()
   const db = env.DB
-  const found = await db.prepare('SELECT id FROM license_keys WHERE key_hash = ?')
-    .bind(await sha256Hex(key)).first<{ id: string }>()
+  const found = await db.prepare("SELECT id, code = '' AS missing FROM license_keys WHERE key_hash = ?")
+    .bind(await sha256Hex(key)).first<{ id: string; missing: number }>()
   if (!found) throw invalidKey()
   // 配置缺失时不能先占名额或开始计时。
   const signer = await signingKey(env.LICENSE_SIGNING_KEY)
   const id = found.id
   const { id: dev, name, os, version } = device
+  // 旧码只在本次设备获准后补存。并发激活不能覆盖先前写入的密文。
+  const backfill = found.missing ? [db.prepare(
+    `UPDATE license_keys SET code = ? WHERE id = ? AND code = '' AND user_id = ? AND ${validLicense}
+     AND EXISTS (SELECT 1 FROM license_devices WHERE user_id = ? AND device_id = ? AND key_id = ? AND pending = 0)`,
+  ).bind(await sealCode(await codeKey(env.LICENSE_SIGNING_KEY), id, key), id, uid, now, uid, dev, id)] : []
   // 首次绑定、名额判断与设备写入必须在同一笔 D1 事务内，已占位的设备可以重试。
   const [, admission, , result] = await db.batch<Key & { user_id: string }>([
     db.prepare(
@@ -74,6 +77,7 @@ async function activate(env: Env, uid: string, device: Device, raw: unknown, now
     ).bind(id, uid, id, uid, dev, id),
     db.prepare('SELECT id, user_id, label, activated_at, expires_at, revoked_at FROM license_keys WHERE id = ?')
       .bind(id),
+    ...backfill,
   ])
   const record = result.results[0]
   if (!record) throw invalidKey()
@@ -140,7 +144,7 @@ export async function licenseRequest(
   const owner = ownerEmail(env) === normalizeEmail(user.email)
   if (url.pathname.startsWith('/v1/admin/')) {
     if (!owner) throw new RequestError(403, 'owner_required', '只有终极管理员可以操作')
-    return adminRequest(env.DB, request.method, url, await read(request), now, user.id)
+    return adminRequest(env, request.method, url, await read(request), now, user.id)
   }
   const activating = url.pathname === '/v1/license/activate'
   if (request.method !== 'POST' || (!activating && url.pathname !== '/v1/license/check')) throw notFound()

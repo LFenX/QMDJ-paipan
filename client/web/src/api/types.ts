@@ -16,6 +16,8 @@ export interface ApiServiceStatus {
   url: string
   requests: number
   error: string
+  concurrency?: number
+  cores?: number
 }
 
 export interface OfficialApiKey {
@@ -67,6 +69,7 @@ export interface AdminDevice {
 
 export interface AdminKey {
   id: string
+  code?: string
   tail: string
   label: string
   state: AdminKeyState
@@ -165,6 +168,7 @@ export type ApiErrorCode =
   | 'storage_error'
   | 'port_in_use'
   | 'invalid_port'
+  | 'invalid_concurrency'
   | 'open_failed'
   | 'api_key_limit'
   | 'invalid_name'

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
-import type { ApiServiceStatus, OfficialApiKey } from '../api/types'
+import type { ApiServiceStatus, AppPlatform, OfficialApiKey } from '../api/types'
 import { copyText } from '../clipboard'
 import { formatBeijingDateTime } from '../licenseFormat'
 import { STRINGS } from '../strings'
@@ -25,7 +25,19 @@ const DEFAULT_STATUS: ApiServiceStatus = {
 }
 
 const POLL_INTERVAL_MS = 2000
+const OFFICIAL_POLL_INTERVAL_MS = 10_000
 const COPY_FEEDBACK_MS = 1800
+const CONCURRENCY_MIN = 1
+const CONCURRENCY_MAX = 256
+const CONCURRENCY_DEFAULT = 4
+const CONCURRENCY_STEP_DEBOUNCE_MS = 280
+
+function parsePositiveIntDraft(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) return null
+  const num = Number(trimmed)
+  return Number.isSafeInteger(num) ? num : null
+}
 
 type OfficialBlockKind = '' | 'offline' | 'sign_in' | 'license' | 'unsupported' | 'error'
 
@@ -90,6 +102,7 @@ function classifyOfficialError(err: unknown): { kind: OfficialBlockKind; message
 export interface ApiServiceControlProps {
   api: ApiClient
   active?: boolean
+  platform?: AppPlatform
   onOpenSettings?: () => void
   onRequireSignIn?: () => void
 }
@@ -97,15 +110,18 @@ export interface ApiServiceControlProps {
 export function ApiServiceControl({
   api,
   active = true,
+  platform = 'windows',
   onOpenSettings,
   onRequireSignIn,
 }: ApiServiceControlProps) {
-  // Local API service state (preserved verbatim from ui-008)
+  // Local API service state (preserved verbatim from ui-008, extended with concurrency in ui-020)
   const [status, setStatus] = useState<ApiServiceStatus>(DEFAULT_STATUS)
   const [unsupported, setUnsupported] = useState(false)
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<ApiPanelTab>(() => readSavedTab())
   const [portDraft, setPortDraft] = useState(String(DEFAULT_STATUS.port))
+  const [concurrencyDraft, setConcurrencyDraft] = useState('')
+  const [concurrencyError, setConcurrencyError] = useState('')
   const [busy, setBusy] = useState(false)
   const [portError, setPortError] = useState('')
   const [panelError, setPanelError] = useState('')
@@ -115,13 +131,13 @@ export function ApiServiceControl({
   const [officialUrl, setOfficialUrl] = useState(DEFAULT_OFFICIAL_URL)
   const [officialKeys, setOfficialKeys] = useState<OfficialApiKey[]>([])
   const [officialLoading, setOfficialLoading] = useState(false)
+  const [officialRefreshing, setOfficialRefreshing] = useState(false)
   const [officialLoaded, setOfficialLoaded] = useState(false)
   const [officialBlock, setOfficialBlock] = useState<OfficialBlockKind>('')
   const [officialBlockMsg, setOfficialBlockMsg] = useState('')
   const [officialError, setOfficialError] = useState('')
   const [officialAddrCopied, setOfficialAddrCopied] = useState(false)
   const [openingOfficialDocs, setOpeningOfficialDocs] = useState(false)
-  const [officialReloadSeq, setOfficialReloadSeq] = useState(0)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
@@ -139,12 +155,104 @@ export function ApiServiceControl({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const portInputRef = useRef<HTMLInputElement | null>(null)
+  const concurrencyInputRef = useRef<HTMLInputElement | null>(null)
+  const stepperRef = useRef<HTMLDivElement | null>(null)
   const nameInputRef = useRef<HTMLInputElement | null>(null)
   const freshCopyBtnRef = useRef<HTMLButtonElement | null>(null)
   const busyRef = useRef(false)
   const portDirtyRef = useRef(false)
+  const concurrencyDirtyRef = useRef(false)
+  const concurrencyConfirmedRef = useRef<number | undefined>(undefined)
+  const concurrencyPendingValRef = useRef<number | null>(null)
+  const concurrencyInFlightValRef = useRef<number | null>(null)
+  const concurrencyTimerRef = useRef<number | null>(null)
+  const concurrencyAbortRef = useRef<AbortController | null>(null)
+  const concurrencyReqIdRef = useRef(0)
   const copyTimerRef = useRef<number | null>(null)
   const officialAddrCopyTimerRef = useRef<number | null>(null)
+  const officialControllerRef = useRef<AbortController | null>(null)
+  const officialReqIdRef = useRef(0)
+  const officialLoadedRef = useRef(false)
+  const officialBlockRef = useRef<OfficialBlockKind>('')
+  const officialRefreshingRef = useRef(false)
+  const officialMutatingRef = useRef(false)
+
+  const clearConcurrencyDebounce = useCallback(() => {
+    if (concurrencyTimerRef.current !== null) {
+      window.clearTimeout(concurrencyTimerRef.current)
+      concurrencyTimerRef.current = null
+    }
+    concurrencyPendingValRef.current = null
+  }, [])
+
+  const applyServiceStatus = useCallback((next: ApiServiceStatus, syncPort = false) => {
+    setStatus(next)
+    if (syncPort || !portDirtyRef.current) {
+      setPortDraft(String(next.port))
+      if (syncPort) portDirtyRef.current = false
+    }
+    concurrencyConfirmedRef.current = next.concurrency
+    if (!concurrencyDirtyRef.current && typeof next.concurrency === 'number') {
+      setConcurrencyDraft(String(next.concurrency))
+    }
+  }, [])
+
+  const commitConcurrency = useCallback(
+    async (targetValue: number) => {
+      clearConcurrencyDebounce()
+      const prevConfirmed = concurrencyConfirmedRef.current
+      if (prevConfirmed === undefined) return
+      if (concurrencyInFlightValRef.current === targetValue) return
+      if (concurrencyInFlightValRef.current === null && targetValue === prevConfirmed) {
+        concurrencyDirtyRef.current = false
+        setConcurrencyDraft(String(prevConfirmed))
+        setConcurrencyError('')
+        return
+      }
+
+      concurrencyAbortRef.current?.abort()
+      const controller = new AbortController()
+      concurrencyAbortRef.current = controller
+      const reqId = ++concurrencyReqIdRef.current
+      concurrencyInFlightValRef.current = targetValue
+      concurrencyDirtyRef.current = true
+      setConcurrencyError('')
+
+      try {
+        const next = await api.setServiceConcurrency(targetValue, controller.signal)
+        if (controller.signal.aborted || reqId !== concurrencyReqIdRef.current) return
+        concurrencyInFlightValRef.current = null
+        concurrencyDirtyRef.current = false
+        applyServiceStatus(next)
+      } catch (err) {
+        if (controller.signal.aborted || reqId !== concurrencyReqIdRef.current) return
+        concurrencyInFlightValRef.current = null
+        concurrencyDirtyRef.current = false
+        if (
+          err instanceof ApiError &&
+          (err.code === 'bad_token' || err.code === 'sign_in_required' || err.code === 'license_required')
+        ) {
+          return
+        }
+        const rollback = concurrencyConfirmedRef.current ?? prevConfirmed
+        setConcurrencyDraft(String(rollback))
+        setConcurrencyError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
+      } finally {
+        if (concurrencyAbortRef.current === controller) {
+          concurrencyAbortRef.current = null
+        }
+      }
+    },
+    [api, applyServiceStatus, clearConcurrencyDebounce],
+  )
+
+  const flushPendingConcurrency = useCallback(() => {
+    const pending = concurrencyPendingValRef.current
+    clearConcurrencyDebounce()
+    if (pending !== null) {
+      void commitConcurrency(pending)
+    }
+  }, [clearConcurrencyDebounce, commitConcurrency])
 
   const clearFreshSecret = useCallback(() => {
     setFreshKey(null)
@@ -155,9 +263,11 @@ export function ApiServiceControl({
 
   const forceClosePanel = useCallback(
     (restoreFocus = false) => {
+      flushPendingConcurrency()
       clearFreshSecret()
       setOpen(false)
       setPortError('')
+      setConcurrencyError('')
       setPanelError('')
       setCopied(false)
       setOfficialError('')
@@ -168,11 +278,15 @@ export function ApiServiceControl({
       setConfirmDeleteId('')
       portDirtyRef.current = false
       setPortDraft(String(status.port))
+      if (concurrencyInFlightValRef.current === null && typeof status.concurrency === 'number') {
+        concurrencyDirtyRef.current = false
+        setConcurrencyDraft(String(status.concurrency))
+      }
       if (restoreFocus) {
         triggerRef.current?.focus()
       }
     },
-    [clearFreshSecret, status.port],
+    [clearFreshSecret, flushPendingConcurrency, status.concurrency, status.port],
   )
 
   const requestClosePanel = useCallback(
@@ -189,6 +303,9 @@ export function ApiServiceControl({
   const applyTabChange = useCallback(
     (nextTab: ApiPanelTab) => {
       if (nextTab === tab) return
+      if (tab === 'local') {
+        flushPendingConcurrency()
+      }
       clearFreshSecret()
       setCreateOpen(false)
       setNameDraft('')
@@ -197,10 +314,11 @@ export function ApiServiceControl({
       setOfficialError('')
       setPanelError('')
       setPortError('')
+      setConcurrencyError('')
       setTab(nextTab)
       writeSavedTab(nextTab)
     },
-    [clearFreshSecret, tab],
+    [clearFreshSecret, flushPendingConcurrency, tab],
   )
 
   const requestTabChange = useCallback(
@@ -235,10 +353,7 @@ export function ApiServiceControl({
       .getService(controller.signal)
       .then((next) => {
         if (controller.signal.aborted) return
-        setStatus(next)
-        if (!portDirtyRef.current) {
-          setPortDraft(String(next.port))
-        }
+        applyServiceStatus(next)
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
@@ -247,7 +362,7 @@ export function ApiServiceControl({
         }
       })
     return () => controller.abort()
-  }, [api])
+  }, [api, applyServiceStatus])
 
   // Close panel (and wipe any in-memory secret) when navigating away from PaipanPage.
   useEffect(() => {
@@ -256,7 +371,7 @@ export function ApiServiceControl({
     }
   }, [active, forceClosePanel, open])
 
-  // Clean up timers on unmount.
+  // Clean up timers and in-flight concurrency updates on unmount.
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) {
@@ -265,6 +380,10 @@ export function ApiServiceControl({
       if (officialAddrCopyTimerRef.current !== null) {
         window.clearTimeout(officialAddrCopyTimerRef.current)
       }
+      if (concurrencyTimerRef.current !== null) {
+        window.clearTimeout(concurrencyTimerRef.current)
+      }
+      concurrencyAbortRef.current?.abort()
     }
   }, [])
 
@@ -284,10 +403,14 @@ export function ApiServiceControl({
         .getService(controller.signal)
         .then((next) => {
           if (disposed || controller.signal.aborted || busyRef.current) return
-          setStatus(next)
-          if (!portDirtyRef.current) {
-            setPortDraft(String(next.port))
+          if (concurrencyInFlightValRef.current !== null || concurrencyPendingValRef.current !== null) {
+            setStatus((prev) => ({ ...next, concurrency: prev.concurrency }))
+            if (!portDirtyRef.current) {
+              setPortDraft(String(next.port))
+            }
+            return
           }
+          applyServiceStatus(next)
         })
         .catch((err: unknown) => {
           if (disposed || controller.signal.aborted) return
@@ -305,42 +428,122 @@ export function ApiServiceControl({
       window.clearInterval(timer)
       activeController?.abort()
     }
-  }, [active, api, open, tab, unsupported])
+  }, [active, api, applyServiceStatus, open, tab, unsupported])
 
-  // Load Official API keys whenever the panel opens or switches to the Official API tab.
-  useEffect(() => {
-    if (!open || !active || unsupported || tab !== 'official') return
+  const fetchOfficial = useCallback(
+    async (mode: 'initial' | 'silent' | 'manual') => {
+      // Avoid racing background silent ticks with active mutations or manual refreshes.
+      if (mode === 'silent' && (officialMutatingRef.current || officialRefreshingRef.current)) {
+        return
+      }
+      if (mode === 'manual' && officialRefreshingRef.current) {
+        return
+      }
 
-    const controller = new AbortController()
-    setOfficialLoading(true)
-    setOfficialError('')
+      officialControllerRef.current?.abort()
+      const controller = new AbortController()
+      officialControllerRef.current = controller
+      const reqId = ++officialReqIdRef.current
 
-    api
-      .getOfficial(controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return
+      const hasDisplayedKeys = officialLoadedRef.current && !officialBlockRef.current
+      const showInitialLoader = mode === 'initial' && !hasDisplayedKeys
+
+      if (showInitialLoader) {
+        setOfficialLoading(true)
+        setOfficialError('')
+      } else if (mode === 'manual') {
+        officialRefreshingRef.current = true
+        setOfficialRefreshing(true)
+        setOfficialError('')
+      }
+
+      try {
+        const res = await api.getOfficial(controller.signal)
+        if (controller.signal.aborted || reqId !== officialReqIdRef.current) return
         if (res.url) setOfficialUrl(res.url)
         setOfficialKeys(Array.isArray(res.keys) ? res.keys : [])
+        officialBlockRef.current = ''
         setOfficialBlock('')
         setOfficialBlockMsg('')
+        officialLoadedRef.current = true
         setOfficialLoaded(true)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
+      } catch (err: unknown) {
+        if (controller.signal.aborted || reqId !== officialReqIdRef.current) return
         if (err instanceof ApiError && (err.status === 401 || err.code === 'bad_token')) {
           return
         }
         const classified = classifyOfficialError(err)
-        setOfficialBlock(classified.kind)
-        setOfficialBlockMsg(classified.message)
-        setOfficialLoaded(true)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setOfficialLoading(false)
-      })
+        if (hasDisplayedKeys) {
+          if (mode === 'silent') {
+            // Keep existing call counts visible without disrupting focus or showing transient errors.
+            return
+          }
+          if (mode === 'manual') {
+            setOfficialError(classified.message)
+            return
+          }
+          if (
+            classified.kind === 'sign_in' ||
+            classified.kind === 'license' ||
+            classified.kind === 'unsupported'
+          ) {
+            officialBlockRef.current = classified.kind
+            setOfficialBlock(classified.kind)
+            setOfficialBlockMsg(classified.message)
+          }
+          return
+        }
+        if (mode !== 'silent') {
+          officialBlockRef.current = classified.kind
+          setOfficialBlock(classified.kind)
+          setOfficialBlockMsg(classified.message)
+          officialLoadedRef.current = true
+          setOfficialLoaded(true)
+        }
+      } finally {
+        if (officialControllerRef.current === controller) {
+          officialControllerRef.current = null
+        }
+        if (showInitialLoader && reqId === officialReqIdRef.current) {
+          setOfficialLoading(false)
+        }
+        if (mode === 'manual' && reqId === officialReqIdRef.current) {
+          officialRefreshingRef.current = false
+          setOfficialRefreshing(false)
+        }
+      }
+    },
+    [api],
+  )
 
-    return () => controller.abort()
-  }, [active, api, officialReloadSeq, open, tab, unsupported])
+  // Load Official API keys on open/tab switch, silently refresh every 10s while visible,
+  // and refresh immediately whenever the window becomes visible again.
+  useEffect(() => {
+    if (!open || !active || unsupported || tab !== 'official') return
+
+    void fetchOfficial('initial')
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchOfficial('silent')
+      }
+    }
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      void fetchOfficial('silent')
+    }, OFFICIAL_POLL_INTERVAL_MS)
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      officialControllerRef.current?.abort()
+      officialControllerRef.current = null
+      officialRefreshingRef.current = false
+      setOfficialRefreshing(false)
+    }
+  }, [active, fetchOfficial, open, tab, unsupported])
 
   // Focus name input when opening the inline create-key form.
   useEffect(() => {
@@ -397,6 +600,7 @@ export function ApiServiceControl({
       return
     }
     setPortError('')
+    setConcurrencyError('')
     setPanelError('')
     setCopied(false)
     setOfficialError('')
@@ -407,10 +611,14 @@ export function ApiServiceControl({
     clearFreshSecret()
     portDirtyRef.current = false
     setPortDraft(String(status.port))
+    if (concurrencyInFlightValRef.current === null && typeof status.concurrency === 'number') {
+      concurrencyDirtyRef.current = false
+      setConcurrencyDraft(String(status.concurrency))
+    }
     setOpen(true)
   }
 
-  // ---------- Local API handlers (unchanged behavior) ----------
+  // ---------- Local API handlers ----------
   const handleToggleSwitch = async () => {
     if (busyRef.current) return
     setPortError('')
@@ -419,9 +627,7 @@ export function ApiServiceControl({
     setBusy(true)
     try {
       const next = status.running ? await api.stopService() : await api.startService()
-      setStatus(next)
-      setPortDraft(String(next.port))
-      portDirtyRef.current = false
+      applyServiceStatus(next, true)
     } catch (err) {
       if (err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required')) {
         return
@@ -461,9 +667,7 @@ export function ApiServiceControl({
     setBusy(true)
     try {
       const next = await api.startService(nextPort)
-      setStatus(next)
-      setPortDraft(String(next.port))
-      portDirtyRef.current = false
+      applyServiceStatus(next, true)
     } catch (err) {
       if (err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required')) {
         return
@@ -506,7 +710,7 @@ export function ApiServiceControl({
     setBusy(true)
     try {
       const next = await api.openServiceDocs()
-      setStatus(next)
+      applyServiceStatus(next)
     } catch (err) {
       if (err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required')) {
         return
@@ -516,6 +720,52 @@ export function ApiServiceControl({
       busyRef.current = false
       setBusy(false)
     }
+  }
+
+  const submitConcurrencyDraft = () => {
+    const prevConfirmed = concurrencyConfirmedRef.current ?? status.concurrency
+    if (prevConfirmed === undefined) return
+    const parsed = parsePositiveIntDraft(concurrencyDraft)
+    if (parsed === null) {
+      clearConcurrencyDebounce()
+      concurrencyDirtyRef.current = false
+      setConcurrencyDraft(String(prevConfirmed))
+      setConcurrencyError(STRINGS.apiServiceConcurrencyInvalid)
+      return
+    }
+    void commitConcurrency(parsed)
+  }
+
+  const handleStepConcurrency = (delta: -1 | 1) => {
+    const prevConfirmed = concurrencyConfirmedRef.current ?? status.concurrency
+    if (prevConfirmed === undefined) return
+    const currentVal = parsePositiveIntDraft(concurrencyDraft) ?? prevConfirmed
+    const nextVal = Math.max(CONCURRENCY_MIN, Math.min(CONCURRENCY_MAX, currentVal + delta))
+    if (nextVal === currentVal && concurrencyPendingValRef.current === null && !concurrencyDirtyRef.current) {
+      return
+    }
+    setConcurrencyError('')
+    setConcurrencyDraft(String(nextVal))
+    concurrencyDirtyRef.current = true
+    concurrencyPendingValRef.current = nextVal
+    if (concurrencyTimerRef.current !== null) {
+      window.clearTimeout(concurrencyTimerRef.current)
+    }
+    // Coalesce rapid +/- taps into a single POST with the final value.
+    concurrencyTimerRef.current = window.setTimeout(() => {
+      concurrencyTimerRef.current = null
+      const finalVal = concurrencyPendingValRef.current
+      concurrencyPendingValRef.current = null
+      if (finalVal !== null) {
+        void commitConcurrency(finalVal)
+      }
+    }, CONCURRENCY_STEP_DEBOUNCE_MS)
+  }
+
+  const handleResetConcurrency = () => {
+    setConcurrencyError('')
+    setConcurrencyDraft(String(CONCURRENCY_DEFAULT))
+    void commitConcurrency(CONCURRENCY_DEFAULT)
   }
 
   // ---------- Official API handlers ----------
@@ -568,9 +818,13 @@ export function ApiServiceControl({
       return
     }
 
+    officialMutatingRef.current = true
+    officialControllerRef.current?.abort()
+    officialReqIdRef.current += 1
     setCreatingKey(true)
     try {
       const created = await api.createOfficialKey(trimmed)
+      officialReqIdRef.current += 1
       setOfficialKeys((prev) => [
         created.record,
         ...prev.filter((item) => item.id !== created.record.id),
@@ -596,18 +850,21 @@ export function ApiServiceControl({
         setCreateOpen(false)
         setCreateError('')
         setOfficialError(err.message || STRINGS.officialApiLimitHint)
-        setOfficialReloadSeq((n) => n + 1)
+        officialMutatingRef.current = false
+        void fetchOfficial('silent')
         return
       }
       const classified = classifyOfficialError(err)
       if (classified.kind === 'sign_in' || classified.kind === 'license') {
         setCreateOpen(false)
+        officialBlockRef.current = classified.kind
         setOfficialBlock(classified.kind)
         setOfficialBlockMsg(classified.message)
         return
       }
       setCreateError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
     } finally {
+      officialMutatingRef.current = false
       setCreatingKey(false)
     }
   }
@@ -636,10 +893,14 @@ export function ApiServiceControl({
 
   const handleConfirmDeleteKey = async (id: string) => {
     if (deletingKeyId) return
+    officialMutatingRef.current = true
+    officialControllerRef.current?.abort()
+    officialReqIdRef.current += 1
     setOfficialError('')
     setDeletingKeyId(id)
     try {
       await api.deleteOfficialKey(id)
+      officialReqIdRef.current += 1
       setOfficialKeys((prev) => prev.filter((item) => item.id !== id))
       setConfirmDeleteId('')
     } catch (err) {
@@ -654,12 +915,14 @@ export function ApiServiceControl({
       const classified = classifyOfficialError(err)
       if (classified.kind === 'sign_in' || classified.kind === 'license') {
         setConfirmDeleteId('')
+        officialBlockRef.current = classified.kind
         setOfficialBlock(classified.kind)
         setOfficialBlockMsg(classified.message)
         return
       }
       setOfficialError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
     } finally {
+      officialMutatingRef.current = false
       setDeletingKeyId('')
     }
   }
@@ -678,6 +941,23 @@ export function ApiServiceControl({
     busy || trimmedPort === '' || (status.running && trimmedPort === String(status.port))
 
   const atKeyLimit = officialKeys.length >= MAX_OFFICIAL_KEYS
+  const hasConcurrency = typeof status.concurrency === 'number'
+  const parsedConcurrency = parsePositiveIntDraft(concurrencyDraft)
+  const effectiveConcurrency = parsedConcurrency ?? status.concurrency ?? CONCURRENCY_DEFAULT
+  const showResetDefault = hasConcurrency && effectiveConcurrency !== CONCURRENCY_DEFAULT
+  const coresCount = typeof status.cores === 'number' && status.cores > 0 ? status.cores : 0
+  const overCoresWarning = hasConcurrency && coresCount > 0 && effectiveConcurrency > coresCount
+  const concurrencyHintText =
+    coresCount > 0
+      ? STRINGS.apiServiceConcurrencyHint(coresCount, platform === 'android')
+      : STRINGS.apiServiceConcurrencyHintNoCores
+  const concurrencyDescribedBy = [
+    'qm-api-concurrency-hint',
+    overCoresWarning ? 'qm-api-concurrency-warn' : '',
+    concurrencyError ? 'qm-api-concurrency-err' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   const rootClass = [
     'qm-api',
@@ -930,7 +1210,7 @@ export function ApiServiceControl({
                               : 'qm-api-primary-btn'
                           }
                           disabled={officialLoading}
-                          onClick={() => setOfficialReloadSeq((n) => n + 1)}
+                          onClick={() => void fetchOfficial('initial')}
                         >
                           {STRINGS.officialApiRetryAction}
                         </button>
@@ -948,10 +1228,25 @@ export function ApiServiceControl({
                   <>
                     <div className="qm-api-keys-sec">
                       <div className="qm-api-sec-head">
-                        <span>{STRINGS.officialApiKeysTitle}</span>
-                        <span className="qm-api-sec-count">
-                          {STRINGS.officialApiKeysCount(officialKeys.length, MAX_OFFICIAL_KEYS)}
-                        </span>
+                        <div className="qm-api-sec-title">
+                          <span>{STRINGS.officialApiKeysTitle}</span>
+                          <span className="qm-api-sec-count">
+                            {STRINGS.officialApiKeysCount(officialKeys.length, MAX_OFFICIAL_KEYS)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className={
+                            officialRefreshing
+                              ? 'qm-api-refresh-btn is-busy'
+                              : 'qm-api-refresh-btn'
+                          }
+                          aria-busy={officialRefreshing || undefined}
+                          onClick={() => void fetchOfficial('manual')}
+                        >
+                          <Glyph name="refresh" size={12} className="qm-api-refresh-icon" />
+                          <span>{STRINGS.officialApiRefreshBtn}</span>
+                        </button>
                       </div>
 
                       {officialKeys.length === 0 ? (
@@ -989,8 +1284,12 @@ export function ApiServiceControl({
                                 </div>
                                 <div className="qm-api-key-meta">
                                   <code className="qm-api-key-mask">{`qmdj-sk-…${item.tail}`}</code>
-                                  <span>{STRINGS.officialApiLastUsed(lastUsedText)}</span>
-                                  <span>{STRINGS.officialApiTotalCalls(item.calls)}</span>
+                                  <span data-field="official-key-calls">
+                                    {STRINGS.officialApiTotalCalls(item.calls)}
+                                  </span>
+                                  <span data-field="official-key-last-used">
+                                    {STRINGS.officialApiLastUsed(lastUsedText)}
+                                  </span>
                                 </div>
 
                                 {confirming && (
@@ -1181,6 +1480,107 @@ export function ApiServiceControl({
                     </p>
                   )}
                 </form>
+
+                {hasConcurrency && (
+                  <div className="qm-api-concurrency-block" data-field="service-concurrency-section">
+                    <div className="qm-api-row qm-api-concurrency-row">
+                      <div className="qm-api-concurrency-label-group">
+                        <label htmlFor="qm-api-concurrency">
+                          {STRINGS.apiServiceConcurrencyLabel}
+                        </label>
+                        <span className="qm-api-unlimited-tag">
+                          {STRINGS.apiServiceUnlimitedNote}
+                        </span>
+                      </div>
+                      <div ref={stepperRef} className="qm-api-stepper">
+                        <button
+                          type="button"
+                          className="qm-api-step-btn"
+                          aria-label={STRINGS.apiServiceConcurrencyDec}
+                          disabled={effectiveConcurrency <= CONCURRENCY_MIN}
+                          onClick={() => handleStepConcurrency(-1)}
+                        >
+                          −
+                        </button>
+                        <input
+                          ref={concurrencyInputRef}
+                          id="qm-api-concurrency"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          spellCheck={false}
+                          maxLength={4}
+                          className={
+                            concurrencyError
+                              ? 'qm-api-concurrency-input is-invalid'
+                              : 'qm-api-concurrency-input'
+                          }
+                          value={concurrencyDraft}
+                          aria-invalid={Boolean(concurrencyError) || undefined}
+                          aria-describedby={concurrencyDescribedBy || undefined}
+                          onChange={(e) => {
+                            setConcurrencyDraft(e.target.value)
+                            concurrencyDirtyRef.current = true
+                            clearConcurrencyDebounce()
+                            if (concurrencyError) setConcurrencyError('')
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              submitConcurrencyDraft()
+                            }
+                          }}
+                          onBlur={(e) => {
+                            if (stepperRef.current?.contains(e.relatedTarget as Node | null)) return
+                            if (concurrencyDirtyRef.current) {
+                              submitConcurrencyDraft()
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="qm-api-step-btn"
+                          aria-label={STRINGS.apiServiceConcurrencyInc}
+                          disabled={effectiveConcurrency >= CONCURRENCY_MAX}
+                          onClick={() => handleStepConcurrency(1)}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="qm-api-concurrency-meta">
+                      <p id="qm-api-concurrency-hint" className="qm-api-concurrency-hint">
+                        {concurrencyHintText}
+                      </p>
+                      {showResetDefault && (
+                        <button
+                          type="button"
+                          className="qm-api-link qm-api-reset-btn"
+                          onClick={handleResetConcurrency}
+                        >
+                          {STRINGS.apiServiceConcurrencyReset}
+                        </button>
+                      )}
+                    </div>
+
+                    {overCoresWarning && (
+                      <p
+                        id="qm-api-concurrency-warn"
+                        className="qm-api-concurrency-warn"
+                        role="status"
+                      >
+                        {STRINGS.apiServiceConcurrencyOverCores}
+                      </p>
+                    )}
+
+                    {concurrencyError && (
+                      <p id="qm-api-concurrency-err" className="qm-api-port-error" role="alert">
+                        {concurrencyError}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div className="qm-api-row">
                   <span>{STRINGS.apiServiceCallsLabel}</span>

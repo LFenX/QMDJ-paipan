@@ -179,6 +179,8 @@ describe('dev account mock covers all client-api.md error codes', () => {
       url: '',
       requests: 0,
       error: '',
+      concurrency: 4,
+      cores: 16,
     })
 
     expect(svc.start({})).toMatchObject({
@@ -210,8 +212,28 @@ describe('dev account mock covers all client-api.md error codes', () => {
     // Stop clears url and retains port
     expect(svc.stop()).toMatchObject({
       status: 200,
-      body: { running: false, port: 9001, url: '', error: '' },
+      body: { running: false, port: 9001, url: '', error: '', concurrency: 4, cores: 16 },
     })
+
+    // Concurrency updates work while stopped and validate 1..256 bounds
+    expect(svc.setConcurrency({ concurrency: 12 })).toMatchObject({
+      status: 200,
+      body: { running: false, concurrency: 12, cores: 16 },
+    })
+    expect(svc.setConcurrency({ concurrency: 0 })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_concurrency' } },
+    })
+    expect(svc.setConcurrency({ concurrency: 257 })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_concurrency' } },
+    })
+    expect(svc.getStatus().concurrency).toBe(12)
+
+    // Old backend compatibility: omit_concurrency drops concurrency and cores
+    svc.applyConfig({ omit_concurrency: true })
+    expect(svc.getStatus().concurrency).toBeUndefined()
+    expect(svc.getStatus().cores).toBeUndefined()
   })
 
   it('simulates license activation error codes and owner-only admin endpoints', () => {
@@ -245,8 +267,16 @@ describe('dev account mock covers all client-api.md error codes', () => {
     })
 
     lic.applyConfig({ owner: true })
+    const listed = lic.listKeys()
+    expect(listed.status).toBe(200)
+    const listedKeys = (listed.body as { keys: Array<{ code?: string; tail: string }> }).keys
+    expect(listedKeys.some((k) => Boolean(k.code) && k.code!.endsWith(k.tail))).toBe(true)
+    expect(listedKeys.some((k) => k.code === '')).toBe(true)
+
     const created = lic.createKey({ label: '测试码', days: 30, max_devices: 2 })
     expect(created.status).toBe(200)
+    const createdBody = created.body as { key: string; record: { code?: string; tail: string } }
+    expect(createdBody.record.code).toBe(createdBody.key)
     const usage = lic.getUsage(7)
     expect(usage.status).toBe(200)
     expect((usage.body as { days: unknown[] }).days).toHaveLength(7)
@@ -296,5 +326,13 @@ describe('dev account mock covers all client-api.md error codes', () => {
       status: 500,
       body: { error: { code: 'open_failed' } },
     })
+
+    // Default seed mode increments call count on subsequent list() refreshes
+    const devSvc = new MockOfficialApiService()
+    const firstList = devSvc.list().body as { keys: Array<{ calls: number; last_used: number }> }
+    expect(firstList.keys[0].calls).toBe(128)
+    const secondList = devSvc.list().body as { keys: Array<{ calls: number; last_used: number }> }
+    expect(secondList.keys[0].calls).toBeGreaterThan(128)
+    expect(secondList.keys[0].last_used).toBeGreaterThan(firstList.keys[0].last_used)
   })
 })

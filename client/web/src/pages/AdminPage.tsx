@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 LFen (https://lfen.ink) — lg-monitor */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
@@ -81,10 +81,12 @@ export function AdminPage({ api, isOwner, platform = 'windows', initialTab = 'ke
   const [newMaxDevices, setNewMaxDevices] = useState<number>(2)
   const [createError, setCreateError] = useState('')
   const [creating, setCreating] = useState(false)
-  const [freshKey, setFreshKey] = useState<{ key: string; label: string } | null>(null)
-  const [copiedFresh, setCopiedFresh] = useState(false)
+  const [highlightedKeyId, setHighlightedKeyId] = useState('')
 
-  // Key row action state
+  // Key row copy & action state
+  const [copiedKeyId, setCopiedKeyId] = useState('')
+  const [copyErrorKeyId, setCopyErrorKeyId] = useState('')
+  const copyTimerRef = useRef<number | null>(null)
   const [expandedKeyId, setExpandedKeyId] = useState<string>('')
   const [extendingKeyId, setExtendingKeyId] = useState<string>('')
   const [extendDaysDraft, setExtendDaysDraft] = useState<string>('30')
@@ -152,6 +154,14 @@ export function AdminPage({ api, isOwner, platform = 'windows', initialTab = 'ke
   )
 
   useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
     if (!isOwner) return
     const controller = new AbortController()
     if (tab === 'keys') {
@@ -187,7 +197,8 @@ export function AdminPage({ api, isOwner, platform = 'windows', initialTab = 'ke
       return (
         item.label.toLowerCase().includes(kw) ||
         item.email.toLowerCase().includes(kw) ||
-        item.tail.toLowerCase().includes(kw)
+        item.tail.toLowerCase().includes(kw) ||
+        (item.code ?? '').toLowerCase().includes(kw)
       )
     })
   }, [filterState, keys, searchQuery])
@@ -225,10 +236,19 @@ export function AdminPage({ api, isOwner, platform = 'windows', initialTab = 'ke
         days: newDays,
         max_devices: newMaxDevices,
       })
-      setFreshKey({ key: res.key, label: res.record.label })
-      setCopiedFresh(false)
+      const createdRecord: AdminKey = {
+        ...res.record,
+        code: res.record.code || res.key,
+      }
       setNewLabel('')
-      setKeys((prev) => [res.record, ...(prev ?? []).filter((k) => k.id !== res.record.id)])
+      setHighlightedKeyId(createdRecord.id)
+      if (filterState !== 'all' && filterState !== 'unused') {
+        setFilterState('all')
+      }
+      if (searchQuery) {
+        setSearchQuery('')
+      }
+      setKeys((prev) => [createdRecord, ...(prev ?? []).filter((k) => k.id !== createdRecord.id)])
     } catch (err) {
       if (
         err instanceof ApiError &&
@@ -242,12 +262,23 @@ export function AdminPage({ api, isOwner, platform = 'windows', initialTab = 'ke
     }
   }
 
-  const handleCopyFresh = () => {
-    if (!freshKey) return
-    void copyText(freshKey.key).then((ok) => {
-      if (ok) {
-        setCopiedFresh(true)
+  const handleCopyKey = (id: string, code: string) => {
+    setCopyErrorKeyId((prev) => (prev === id ? '' : prev))
+    void copyText(code).then((ok) => {
+      if (!ok) {
+        setCopiedKeyId((prev) => (prev === id ? '' : prev))
+        setCopyErrorKeyId(id)
+        return
       }
+      setCopyErrorKeyId((prev) => (prev === id ? '' : prev))
+      setCopiedKeyId(id)
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current)
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedKeyId((prev) => (prev === id ? '' : prev))
+        copyTimerRef.current = null
+      }, 1800)
     })
   }
 
@@ -507,35 +538,6 @@ export function AdminPage({ api, isOwner, platform = 'windows', initialTab = 'ke
                 </button>
               </div>
             </form>
-
-            {freshKey && (
-              <div className="qm-admin-fresh" role="status">
-                <p className="qm-admin-fresh-copy">
-                  {STRINGS.adminFreshPrefix(freshKey.label)}
-                  <strong>{STRINGS.adminFreshOnceWarning}</strong>
-                </p>
-                <div className="qm-admin-fresh-bar">
-                  <code className="qm-admin-fresh-code">{freshKey.key}</code>
-                  <div className="qm-admin-fresh-acts">
-                    <button
-                      type="button"
-                      className="qm-btn small primary"
-                      onClick={handleCopyFresh}
-                    >
-                      <Glyph name={copiedFresh ? 'check' : 'copy'} size={14} />
-                      <span>{copiedFresh ? STRINGS.apiServiceCopied : STRINGS.apiServiceCopy}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="qm-btn small ghost"
-                      onClick={() => setFreshKey(null)}
-                    >
-                      {STRINGS.adminFreshDismiss}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
 
           <div className="qm-card qm-admin-card">
@@ -595,16 +597,57 @@ export function AdminPage({ api, isOwner, platform = 'windows', initialTab = 'ke
                   const isExtending = extendingKeyId === item.id
                   const isConfirmingRevoke = confirmRevokeId === item.id
                   const isKeyBusy = busyKeyId === item.id
+                  const isHighlighted = highlightedKeyId === item.id
+                  const fullCode = (item.code ?? '').trim()
+                  const isCopied = copiedKeyId === item.id
+                  const hasCopyError = copyErrorKeyId === item.id
                   const canExtend = item.state !== 'revoked' && (item.days !== 0 || item.expires_at !== 0)
 
                   return (
-                    <li key={item.id} className="qm-admin-key-item" data-state={item.state}>
+                    <li
+                      key={item.id}
+                      className={isHighlighted ? 'qm-admin-key-item is-fresh' : 'qm-admin-key-item'}
+                      data-state={item.state}
+                      data-fresh={isHighlighted ? 'true' : undefined}
+                    >
                       <div className="qm-admin-key-main">
                         <div className="qm-admin-key-head">
                           <span className={keyStateTagClass(item.state)}>{keyStateLabel(item.state)}</span>
+                          {isHighlighted && (
+                            <span className="qm-tag is-up">{STRINGS.adminKeyFreshBadge}</span>
+                          )}
                           <strong className="qm-admin-key-label">{item.label}</strong>
-                          <code className="qm-admin-key-tail">****-{item.tail}</code>
                         </div>
+
+                        {fullCode ? (
+                          <div className="qm-admin-key-code-block">
+                            <div className="qm-admin-key-code-row">
+                              <code className="qm-admin-key-code" data-field="admin-key-code">
+                                {fullCode}
+                              </code>
+                              <button
+                                type="button"
+                                className="qm-btn small qm-admin-key-copy"
+                                onClick={() => handleCopyKey(item.id, fullCode)}
+                              >
+                                <Glyph name={isCopied ? 'check' : 'copy'} size={13} />
+                                <span>{isCopied ? STRINGS.apiServiceCopied : STRINGS.apiServiceCopy}</span>
+                              </button>
+                            </div>
+                            {hasCopyError && (
+                              <p className="qm-field-error qm-admin-key-copy-error" role="alert">
+                                {STRINGS.adminKeyCopyFailed}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="qm-admin-key-code-row is-legacy">
+                            <code className="qm-admin-key-legacy-tail" data-field="admin-key-legacy-tail">
+                              {`…${item.tail}`}
+                            </code>
+                            <span className="qm-admin-key-legacy-note">{STRINGS.adminKeyLegacyNoCode}</span>
+                          </div>
+                        )}
 
                         <div className="qm-admin-key-meta">
                           <span className="qm-admin-key-user">

@@ -35,6 +35,10 @@ func testKey() string {
 
 func allow(context.Context, string, int) (string, string) { return "record_1", "" }
 
+func apiHandler(c config, keys *keyring, out io.Writer) http.Handler {
+	return newAccountService(c.account, c.proxy).handler(c, keys, out)
+}
+
 func request(method, path, body, key string) *http.Request {
 	r := httptest.NewRequest(method, origin+path, strings.NewReader(body))
 	if key != "" {

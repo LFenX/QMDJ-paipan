@@ -428,6 +428,7 @@ export function App({ token, client: injectedClient }: AppProps) {
                 <PaipanPage
                   api={api}
                   active={activePage === 'paipan'}
+                  platform={platform}
                   onOpenSettings={() => handleNavigate('settings')}
                   onRequireSignIn={() => handleSignInRequired()}
                 />
