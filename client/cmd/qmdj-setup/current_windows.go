@@ -38,3 +38,6 @@ func (c config) installed() *installation {
 func (c config) record(string) error       { return nil }
 func (c config) allowInstall(string) error { return nil }
 func (c config) allowOpen(string) error    { return nil }
+
+func testProgram(string) bool { return false }
+func installID() string       { return "LFenX.QMDJ.Paipan" }

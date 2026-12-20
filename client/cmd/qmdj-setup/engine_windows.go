@@ -57,7 +57,7 @@ func failure(raw string, code int) error {
 	case strings.Contains(log, "error 32:"), strings.Contains(log, "sharing violation"), strings.Contains(log, "qmdj-in-use"):
 		return errors.New("程序文件正在使用，请关闭奇门遁甲排盘后重试。")
 	case strings.Contains(log, "error 112:"), strings.Contains(log, "not enough space"):
-		return errors.New("磁盘空间不足，请先清理空间再重试。")
+		return noSpace
 	case code == 2 || code == 5:
 		return cancelled
 	case code == 7 || code == 8:
@@ -133,8 +133,10 @@ func runEngine(work, dir string, wizard bool, report func(stage)) error {
 	}
 }
 
-func (c config) install(dir string, existing, wizard, closeApp bool, report func(stage), logPath func(string)) (result error) {
-	log, err := attemptLog(filepath.Join(c.local, appFolder, "setup"), time.Now())
+func (i *installer) install(wizard, closeApp bool, report func(stage), logPath func(string)) (result error) {
+	dir := i.Dir
+	existing := i.found != nil && strings.EqualFold(i.found.Dir, dir)
+	log, err := attemptLog(filepath.Join(i.local, appFolder, "setup"), time.Now())
 	if err != nil {
 		return errors.New("无法创建安装日志，请检查当前用户的应用数据目录。")
 	}
@@ -151,18 +153,19 @@ func (c config) install(dir string, existing, wizard, closeApp bool, report func
 		}
 	}()
 	record(stage{0, "正在检查安装位置"})
-	if err = c.allowInstall(dir); err != nil {
+	if i.choiceErr != nil {
+		return i.choiceErr
+	}
+	if err = i.allowInstall(dir); err != nil {
 		return err
 	}
-	// 断电可能只留下程序文件。仅在默认目录修复，不能据此把任意非空路径当成已安装位置。
-	repair := !existing && strings.EqualFold(dir, c.initial) && hasProgram(dir)
-	if err = preflight(dir, existing || repair); err != nil {
+	if err = preflight(dir, existing); err != nil {
 		return err
 	}
 	record(stage{2, "正在检查运行中的程序"})
 	// 用户未确认安装前不关闭应用。后备向导会用 AppMutex 提示用户关闭。
 	if closeApp {
-		if err = webwindow.CloseClient(c.appClass, 10*time.Second); err != nil {
+		if err = webwindow.CloseClient(i.appClass, 10*time.Second); err != nil {
 			return err
 		}
 	}
@@ -171,22 +174,29 @@ func (c config) install(dir string, existing, wizard, closeApp bool, report func
 		return errors.New("无法创建安装临时目录。")
 	}
 	defer cleanup(work)
-	if err = runEngine(work, dir, wizard, record); err != nil {
+	// 应用退出期间，其他进程可能已经占用了选中的目录。
+	if err = available(dir); err != nil {
+		return err
+	}
+	restore, err := preserveProgram(dir, func(msg string) { fmt.Fprintln(log, msg) })
+	if err != nil {
+		return err
+	}
+	err = runEngine(work, dir, wizard, record)
+	if after := restore(err == nil); after != nil {
+		return after
+	}
+	if err != nil {
 		return err
 	}
 	if !hasProgram(dir) {
 		return errors.New("安装后找不到排盘程序，请重新安装。")
 	}
-	if err = c.record(dir); err != nil {
+	if err = i.record(dir); err != nil {
 		return err
 	}
 	record(stage{100, "安装完成"})
 	return nil
-}
-
-func hasProgram(dir string) bool {
-	stat, err := os.Lstat(filepath.Join(dir, "qmdj.exe"))
-	return err == nil && stat.Mode().IsRegular()
 }
 
 func cleanup(work string) {

@@ -32,15 +32,7 @@ func environment() (config, error) {
 		}
 		c.headless = true
 	}
-	if selected := os.Getenv("QMDJ_TEST_INSTALL_DIR"); selected != "" {
-		if err = c.allowInstall(selected); err != nil {
-			return c, err
-		}
-		c.initial, err = pickedDir(selected)
-		if err != nil {
-			return c, err
-		}
-	}
+	c.preset = os.Getenv("QMDJ_TEST_INSTALL_DIR")
 	c.fallback = os.Getenv("QMDJ_TEST_NO_WEBVIEW") == "1"
 	return c, nil
 }
@@ -59,7 +51,10 @@ func (c config) allowInstall(dir string) error {
 	if err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return errors.New("安装测试目录越界")
 	}
-	for part := dir; !strings.EqualFold(part, c.local); part = filepath.Dir(part) {
+	for part := filepath.Clean(dir); !strings.EqualFold(part, c.local); part = filepath.Dir(part) {
+		if filepath.Dir(part) == part {
+			return errors.New("安装测试目录越界")
+		}
 		info, err := os.Lstat(part)
 		if os.IsNotExist(err) {
 			continue
@@ -87,3 +82,10 @@ func (c config) record(dir string) error {
 	data, _ := json.Marshal(installation{Dir: dir, Version: version})
 	return os.WriteFile(filepath.Join(c.local, "fixture-installed.json"), data, 0600)
 }
+
+func testProgram(name string) bool {
+	return name == "github.com/LFenX/QMDJ-paipan/client/internal/api.test" ||
+		name == "github.com/LFenX/QMDJ-paipan/client/cmd/qmdj-setup/testdata" ||
+		name == "github.com/LFenX/QMDJ-paipan/client/cmd/qmdj-setup/testdata/upgrade"
+}
+func installID() string { return "QMDJ-paipan-test-" + fixtureID }
