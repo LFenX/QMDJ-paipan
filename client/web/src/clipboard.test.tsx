@@ -225,13 +225,15 @@ describe('共享剪贴板复制（ui-015）', () => {
     fireEvent.change(labelInput, { target: { value: '安卓复制测试' } })
     fireEvent.click(screen.getByRole('button', { name: STRINGS.adminCreateBtn }))
 
-    const freshCode = await waitFor(() => {
-      const node = container.querySelector('.qm-admin-fresh-code')
+    const { freshRow, freshCode } = await waitFor(() => {
+      const row = container.querySelector('li[data-fresh="true"]') as HTMLElement | null
+      expect(row).not.toBeNull()
+      const node = row!.querySelector('[data-field="admin-key-code"]')
       expect(node?.textContent).toMatch(/^QMDJ-/)
-      return node!.textContent!
+      return { freshRow: row!, freshCode: node!.textContent! }
     })
 
-    const copyBtn = screen.getByRole('button', { name: STRINGS.apiServiceCopy })
+    const copyBtn = within(freshRow).getByRole('button', { name: STRINGS.apiServiceCopy })
     copyBtn.focus()
 
     inClickGesture = true
@@ -243,7 +245,7 @@ describe('共享剪贴板复制（ui-015）', () => {
     expect(writeText).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(copyBtn)
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: STRINGS.apiServiceCopied })).toBeInTheDocument()
+      expect(within(freshRow).getByRole('button', { name: STRINGS.apiServiceCopied })).toBeInTheDocument()
     })
   })
 })

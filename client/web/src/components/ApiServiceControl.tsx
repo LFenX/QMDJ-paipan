@@ -25,6 +25,7 @@ const DEFAULT_STATUS: ApiServiceStatus = {
 }
 
 const POLL_INTERVAL_MS = 2000
+const OFFICIAL_POLL_INTERVAL_MS = 10_000
 const COPY_FEEDBACK_MS = 1800
 
 type OfficialBlockKind = '' | 'offline' | 'sign_in' | 'license' | 'unsupported' | 'error'
@@ -115,13 +116,13 @@ export function ApiServiceControl({
   const [officialUrl, setOfficialUrl] = useState(DEFAULT_OFFICIAL_URL)
   const [officialKeys, setOfficialKeys] = useState<OfficialApiKey[]>([])
   const [officialLoading, setOfficialLoading] = useState(false)
+  const [officialRefreshing, setOfficialRefreshing] = useState(false)
   const [officialLoaded, setOfficialLoaded] = useState(false)
   const [officialBlock, setOfficialBlock] = useState<OfficialBlockKind>('')
   const [officialBlockMsg, setOfficialBlockMsg] = useState('')
   const [officialError, setOfficialError] = useState('')
   const [officialAddrCopied, setOfficialAddrCopied] = useState(false)
   const [openingOfficialDocs, setOpeningOfficialDocs] = useState(false)
-  const [officialReloadSeq, setOfficialReloadSeq] = useState(0)
 
   const [createOpen, setCreateOpen] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
@@ -145,6 +146,12 @@ export function ApiServiceControl({
   const portDirtyRef = useRef(false)
   const copyTimerRef = useRef<number | null>(null)
   const officialAddrCopyTimerRef = useRef<number | null>(null)
+  const officialControllerRef = useRef<AbortController | null>(null)
+  const officialReqIdRef = useRef(0)
+  const officialLoadedRef = useRef(false)
+  const officialBlockRef = useRef<OfficialBlockKind>('')
+  const officialRefreshingRef = useRef(false)
+  const officialMutatingRef = useRef(false)
 
   const clearFreshSecret = useCallback(() => {
     setFreshKey(null)
@@ -307,40 +314,120 @@ export function ApiServiceControl({
     }
   }, [active, api, open, tab, unsupported])
 
-  // Load Official API keys whenever the panel opens or switches to the Official API tab.
-  useEffect(() => {
-    if (!open || !active || unsupported || tab !== 'official') return
+  const fetchOfficial = useCallback(
+    async (mode: 'initial' | 'silent' | 'manual') => {
+      // Avoid racing background silent ticks with active mutations or manual refreshes.
+      if (mode === 'silent' && (officialMutatingRef.current || officialRefreshingRef.current)) {
+        return
+      }
+      if (mode === 'manual' && officialRefreshingRef.current) {
+        return
+      }
 
-    const controller = new AbortController()
-    setOfficialLoading(true)
-    setOfficialError('')
+      officialControllerRef.current?.abort()
+      const controller = new AbortController()
+      officialControllerRef.current = controller
+      const reqId = ++officialReqIdRef.current
 
-    api
-      .getOfficial(controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return
+      const hasDisplayedKeys = officialLoadedRef.current && !officialBlockRef.current
+      const showInitialLoader = mode === 'initial' && !hasDisplayedKeys
+
+      if (showInitialLoader) {
+        setOfficialLoading(true)
+        setOfficialError('')
+      } else if (mode === 'manual') {
+        officialRefreshingRef.current = true
+        setOfficialRefreshing(true)
+        setOfficialError('')
+      }
+
+      try {
+        const res = await api.getOfficial(controller.signal)
+        if (controller.signal.aborted || reqId !== officialReqIdRef.current) return
         if (res.url) setOfficialUrl(res.url)
         setOfficialKeys(Array.isArray(res.keys) ? res.keys : [])
+        officialBlockRef.current = ''
         setOfficialBlock('')
         setOfficialBlockMsg('')
+        officialLoadedRef.current = true
         setOfficialLoaded(true)
-      })
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) return
+      } catch (err: unknown) {
+        if (controller.signal.aborted || reqId !== officialReqIdRef.current) return
         if (err instanceof ApiError && (err.status === 401 || err.code === 'bad_token')) {
           return
         }
         const classified = classifyOfficialError(err)
-        setOfficialBlock(classified.kind)
-        setOfficialBlockMsg(classified.message)
-        setOfficialLoaded(true)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setOfficialLoading(false)
-      })
+        if (hasDisplayedKeys) {
+          if (mode === 'silent') {
+            // Keep existing call counts visible without disrupting focus or showing transient errors.
+            return
+          }
+          if (mode === 'manual') {
+            setOfficialError(classified.message)
+            return
+          }
+          if (
+            classified.kind === 'sign_in' ||
+            classified.kind === 'license' ||
+            classified.kind === 'unsupported'
+          ) {
+            officialBlockRef.current = classified.kind
+            setOfficialBlock(classified.kind)
+            setOfficialBlockMsg(classified.message)
+          }
+          return
+        }
+        if (mode !== 'silent') {
+          officialBlockRef.current = classified.kind
+          setOfficialBlock(classified.kind)
+          setOfficialBlockMsg(classified.message)
+          officialLoadedRef.current = true
+          setOfficialLoaded(true)
+        }
+      } finally {
+        if (officialControllerRef.current === controller) {
+          officialControllerRef.current = null
+        }
+        if (showInitialLoader && reqId === officialReqIdRef.current) {
+          setOfficialLoading(false)
+        }
+        if (mode === 'manual' && reqId === officialReqIdRef.current) {
+          officialRefreshingRef.current = false
+          setOfficialRefreshing(false)
+        }
+      }
+    },
+    [api],
+  )
 
-    return () => controller.abort()
-  }, [active, api, officialReloadSeq, open, tab, unsupported])
+  // Load Official API keys on open/tab switch, silently refresh every 10s while visible,
+  // and refresh immediately whenever the window becomes visible again.
+  useEffect(() => {
+    if (!open || !active || unsupported || tab !== 'official') return
+
+    void fetchOfficial('initial')
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchOfficial('silent')
+      }
+    }
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      void fetchOfficial('silent')
+    }, OFFICIAL_POLL_INTERVAL_MS)
+
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      officialControllerRef.current?.abort()
+      officialControllerRef.current = null
+      officialRefreshingRef.current = false
+      setOfficialRefreshing(false)
+    }
+  }, [active, fetchOfficial, open, tab, unsupported])
 
   // Focus name input when opening the inline create-key form.
   useEffect(() => {
@@ -568,9 +655,13 @@ export function ApiServiceControl({
       return
     }
 
+    officialMutatingRef.current = true
+    officialControllerRef.current?.abort()
+    officialReqIdRef.current += 1
     setCreatingKey(true)
     try {
       const created = await api.createOfficialKey(trimmed)
+      officialReqIdRef.current += 1
       setOfficialKeys((prev) => [
         created.record,
         ...prev.filter((item) => item.id !== created.record.id),
@@ -596,18 +687,21 @@ export function ApiServiceControl({
         setCreateOpen(false)
         setCreateError('')
         setOfficialError(err.message || STRINGS.officialApiLimitHint)
-        setOfficialReloadSeq((n) => n + 1)
+        officialMutatingRef.current = false
+        void fetchOfficial('silent')
         return
       }
       const classified = classifyOfficialError(err)
       if (classified.kind === 'sign_in' || classified.kind === 'license') {
         setCreateOpen(false)
+        officialBlockRef.current = classified.kind
         setOfficialBlock(classified.kind)
         setOfficialBlockMsg(classified.message)
         return
       }
       setCreateError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
     } finally {
+      officialMutatingRef.current = false
       setCreatingKey(false)
     }
   }
@@ -636,10 +730,14 @@ export function ApiServiceControl({
 
   const handleConfirmDeleteKey = async (id: string) => {
     if (deletingKeyId) return
+    officialMutatingRef.current = true
+    officialControllerRef.current?.abort()
+    officialReqIdRef.current += 1
     setOfficialError('')
     setDeletingKeyId(id)
     try {
       await api.deleteOfficialKey(id)
+      officialReqIdRef.current += 1
       setOfficialKeys((prev) => prev.filter((item) => item.id !== id))
       setConfirmDeleteId('')
     } catch (err) {
@@ -654,12 +752,14 @@ export function ApiServiceControl({
       const classified = classifyOfficialError(err)
       if (classified.kind === 'sign_in' || classified.kind === 'license') {
         setConfirmDeleteId('')
+        officialBlockRef.current = classified.kind
         setOfficialBlock(classified.kind)
         setOfficialBlockMsg(classified.message)
         return
       }
       setOfficialError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
     } finally {
+      officialMutatingRef.current = false
       setDeletingKeyId('')
     }
   }
@@ -930,7 +1030,7 @@ export function ApiServiceControl({
                               : 'qm-api-primary-btn'
                           }
                           disabled={officialLoading}
-                          onClick={() => setOfficialReloadSeq((n) => n + 1)}
+                          onClick={() => void fetchOfficial('initial')}
                         >
                           {STRINGS.officialApiRetryAction}
                         </button>
@@ -948,10 +1048,25 @@ export function ApiServiceControl({
                   <>
                     <div className="qm-api-keys-sec">
                       <div className="qm-api-sec-head">
-                        <span>{STRINGS.officialApiKeysTitle}</span>
-                        <span className="qm-api-sec-count">
-                          {STRINGS.officialApiKeysCount(officialKeys.length, MAX_OFFICIAL_KEYS)}
-                        </span>
+                        <div className="qm-api-sec-title">
+                          <span>{STRINGS.officialApiKeysTitle}</span>
+                          <span className="qm-api-sec-count">
+                            {STRINGS.officialApiKeysCount(officialKeys.length, MAX_OFFICIAL_KEYS)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          className={
+                            officialRefreshing
+                              ? 'qm-api-refresh-btn is-busy'
+                              : 'qm-api-refresh-btn'
+                          }
+                          aria-busy={officialRefreshing || undefined}
+                          onClick={() => void fetchOfficial('manual')}
+                        >
+                          <Glyph name="refresh" size={12} className="qm-api-refresh-icon" />
+                          <span>{STRINGS.officialApiRefreshBtn}</span>
+                        </button>
                       </div>
 
                       {officialKeys.length === 0 ? (
@@ -989,8 +1104,12 @@ export function ApiServiceControl({
                                 </div>
                                 <div className="qm-api-key-meta">
                                   <code className="qm-api-key-mask">{`qmdj-sk-…${item.tail}`}</code>
-                                  <span>{STRINGS.officialApiLastUsed(lastUsedText)}</span>
-                                  <span>{STRINGS.officialApiTotalCalls(item.calls)}</span>
+                                  <span data-field="official-key-calls">
+                                    {STRINGS.officialApiTotalCalls(item.calls)}
+                                  </span>
+                                  <span data-field="official-key-last-used">
+                                    {STRINGS.officialApiLastUsed(lastUsedText)}
+                                  </span>
                                 </div>
 
                                 {confirming && (
