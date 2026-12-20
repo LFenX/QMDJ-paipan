@@ -19,7 +19,7 @@ import (
 )
 
 func localService() *Service {
-	return &Service{version: "0.2.0", access: func() string { return "" }, slots: make(chan struct{}, 2)}
+	return &Service{version: "0.2.0", access: func() string { return "" }, config: settings{Concurrency: defaultConcurrency}}
 }
 
 func localHandler() *handler {
@@ -180,8 +180,13 @@ func TestRequestLimits(t *testing.T) {
 	decoded(t, send(h, "PUT", "/health", ""), 405)
 	s := localService()
 	h.Options = s.options("8765")
-	s.slots <- struct{}{}
-	s.slots <- struct{}{}
+	for range defaultConcurrency {
+		finish, err := h.Begin(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer finish(false)
+	}
 	decoded(t, send(h, "GET", "/v1/detail/now", ""), 429)
 }
 
