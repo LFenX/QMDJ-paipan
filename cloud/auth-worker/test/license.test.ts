@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { createDecipheriv, hkdfSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
 import { createSigningKey } from '../dev/license-keygen.ts'
+import { migrateLicenseCode } from '../dev/migrate-license-code.ts'
 import { beijingDay, cleanup } from '../src/cleanup.ts'
 import { randomHex, sha256Hex } from '../src/crypto.ts'
 import { handleRequest } from '../src/index.ts'
@@ -93,6 +95,39 @@ test('已有账号库可重复升级，既有记录和会话原样保留', () =>
   }
 })
 
+test('已有激活码表只加一列，重复执行、响应丢失和新库均保留数据', t => {
+  const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8')
+  for (const mode of ['old', 'new', 'lost']) {
+    const db = new DatabaseSync(':memory:')
+    t.after(() => db.close())
+    db.exec(mode === 'new' ? schema : schema.replace(/,\s+code\s+TEXT NOT NULL DEFAULT ''\n\);/, '\n);'))
+    db.prepare(`INSERT INTO license_keys(id, key_hash, tail, label, days, max_devices, created_at)
+                VALUES (?, ?, ?, ?, 1, 1, ?)`).run('old', randomHex(32), '旧记录', '迁移测试', start)
+    db.exec(schema)
+    let writes = 0
+    const execute = (sql: string) => {
+      if (sql.startsWith('PRAGMA')) {
+        return JSON.stringify([{ success: true, results: db.prepare(sql).all() }])
+      }
+      assert.equal(sql, "ALTER TABLE license_keys ADD COLUMN code TEXT NOT NULL DEFAULT ''")
+      db.exec(sql)
+      writes++
+      if (mode === 'lost') throw new Error('模拟回包丢失')
+      return JSON.stringify([{ success: true, results: [] }])
+    }
+    const before = db.prepare('SELECT * FROM license_keys').get()!
+    assert.equal(migrateLicenseCode(execute), mode === 'old')
+    assert.deepEqual({ ...db.prepare('SELECT * FROM license_keys').get() }, { ...before, code: '' })
+    db.exec("UPDATE license_keys SET code = '已有密文'")
+    assert.equal(migrateLicenseCode(execute), false)
+    assert.equal(db.prepare('SELECT code FROM license_keys').get()!.code, '已有密文')
+    assert.equal(writes, mode === 'new' ? 0 : 1)
+  }
+  for (const reply of ['{}', '[]', '[{"success":true,"results":[]}]', '[{"success":false}]']) {
+    assert.throws(() => migrateLicenseCode(() => reply))
+  }
+})
+
 test('管理接口全部依赖有效会话的邮箱，未配置时无人可管理', async t => {
   const { call, env, check, decode, ids } = await setup(t)
   const routes = [[get, 'admin/keys'], [post, 'admin/keys'], [post, 'admin/keys/a'],
@@ -122,7 +157,7 @@ test('管理接口全部依赖有效会话的邮箱，未配置时无人可管�
   assert.equal((await check(device, owner)).data.state, 'missing')
 })
 
-test('格式错误和不存在的码提示相同，创建后只保留摘要与末五位', async t => {
+test('格式错误和不存在的码提示相同，激活码加密存储并保留摘要与末五位', async t => {
   const { create, call, activate, db } = await setup(t)
   const { key, record } = await create()
   assert.ok(/^QMDJ(?:-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{5}){4}$/.test(key))
@@ -132,9 +167,10 @@ test('格式错误和不存在的码提示相同，创建后只保留摘要与�
   assert.equal(record.expires_at, 0)
   assert.equal(record.activated_at, 0)
   const listing = (await call(owner, get, 'admin/keys')).data
-  assert.deepEqual(listing.keys, [record])
+  assert.ok(record.code === key && JSON.stringify(listing.keys) === JSON.stringify([record]))
   const row = db.raw.prepare('SELECT * FROM license_keys').get()!
   assert.ok(row.key_hash === await sha256Hex(key))
+  assert.ok(typeof row.code === 'string' && row.code.startsWith('v1.') && !JSON.stringify(listing).includes(row.code))
   assert.ok(!JSON.stringify(row).includes(key) && !JSON.stringify(listing).includes(row.key_hash as string))
   const missing = await activate(generateCode())
   assert.equal(missing.error, 'invalid_key')
@@ -148,6 +184,74 @@ test('格式错误和不存在的码提示相同，创建后只保留摘要与�
   }
   const next = await create({ label: '字'.repeat(40) })
   assert.equal((await call(owner, get, 'admin/keys')).data.keys[0].id, next.record.id)
+})
+
+test('每条记录独立加密并绑定编号，单条损坏或机密不可用不影响管理列表', async t => {
+  const { create, db, call, env, change } = await setup(t)
+  const first = await create()
+  const second = await create()
+  const id = first.record.id
+  const read = (id: string) => db.raw.prepare('SELECT code FROM license_keys WHERE id = ?').get(id)!.code as string
+  const list = async () => (await call(owner, get, 'admin/keys')).data.keys
+  const raw = Buffer.from(read(id).slice(3), 'base64')
+  const iv = raw.subarray(0, 12)
+  assert.ok(!iv.equals(Buffer.from(read(second.record.id).slice(3), 'base64').subarray(0, 12)))
+  const key = hkdfSync('sha256', Buffer.from(env.LICENSE_SIGNING_KEY!, 'base64'), Buffer.alloc(0), 'qmdj license code v1', 32)
+  const cipher = createDecipheriv('aes-256-gcm', Buffer.from(key), iv)
+  cipher.setAAD(Buffer.from(id))
+  cipher.setAuthTag(raw.subarray(-16))
+  const plain = Buffer.concat([cipher.update(raw.subarray(12, -16)), cipher.final()])
+  assert.ok(plain.toString() === first.key)
+  for (const action of ['revoke', 'restore', 'extend']) {
+    assert.ok((await change(id, action, 1)).data.code === first.key)
+  }
+  raw[12] ^= 1
+  for (const bad of [read(second.record.id), 'v1.' + raw.toString('base64'), 'v1.%', '']) {
+    db.raw.prepare('UPDATE license_keys SET code = ? WHERE id = ?').run(bad, id)
+    const [b, a] = await list()
+    assert.ok(a.id === id && a.code === '' && b.code === second.key)
+  }
+  createSigningKey(value => {
+    env.LICENSE_SIGNING_KEY = value
+    return true
+  })
+  assert.ok((await list()).every((row: { code: string }) => row.code === ''))
+  env.LICENSE_SIGNING_KEY = undefined
+  assert.ok((await list()).every((row: { code: string }) => row.code === ''))
+  assert.equal((await call(owner, post, 'admin/keys', options)).status, 503)
+  assert.equal((await list()).length, 2)
+})
+
+test('旧码只在设备获准激活后补存一次，普通请求与错误均不返回激活码', async t => {
+  const { create, db, call, activate, check, decode, change } = await setup(t)
+  const { key, record } = await create()
+  const path = 'admin/keys/' + record.id
+  const list = async () => (await call(owner, get, 'admin/keys')).data.keys[0]
+  const read = () => db.raw.prepare('SELECT code FROM license_keys').get()!.code
+  db.raw.prepare("UPDATE license_keys SET code = ''").run()
+  assert.ok((await list()).code === '')
+  await change(record.id, 'revoke')
+  assert.equal((await activate(key)).error, 'key_revoked')
+  assert.ok(read() === '')
+  await change(record.id, 'restore')
+  const active = await activate(' ' + key.toLowerCase() + ' ')
+  const saved = read()
+  assert.ok(saved && saved !== key && (await list()).code === key)
+  assert.equal((await activate(key)).status, 200)
+  assert.ok(read() === saved)
+  for (const who of ['', user]) {
+    for (const [method, route] of [[get, 'admin/keys'], [post, 'admin/keys'], [post, path], [post, path + '/devices/dev-a/remove']]) {
+      const denied = await call(who, method, route, method === post ? { ...options, key, code: key } : undefined)
+      assert.equal(denied.status, who ? 403 : 401)
+      assert.ok(!JSON.stringify(denied.data).includes(key) && !('code' in denied.data))
+    }
+  }
+  for (const data of [active.data, await decode(active.data), (await check()).data,
+    (await call(owner, get, 'admin/usage')).data, (await call(user, get, 'api-keys')).data,
+    (await activate(key, phone)).data, (await activate(key, phone, other)).data]) {
+    assert.ok(!('code' in data) && !JSON.stringify(data).includes(key) && !JSON.stringify(data).includes(saved as string))
+  }
+  assert.ok((await call(owner, post, path + '/devices/dev-a/remove', {})).data.code === key)
 })
 
 test('首次激活才开始计时，收回、恢复、过期与三种延长基准', async t => {

@@ -62,11 +62,25 @@ npm test
 
 七个接口共用账号服务的会话和数据库，路径与字段见[接口约定](../../docs/license.md#云端接口)。管理员权限每次按会话对应的邮箱和 `OWNER_EMAIL` 判断。未配置时没有管理员。本机联调服务使用 `owner@example.com` 作为测试管理员，启动时在内存中生成临时密钥，只显示公钥。重启后需要重新注册，并更换客户端联调公钥。
 
-- 激活每 15 分钟每个账号最多 10 次，每个 IP 最多 60 次。明文激活码只有创建成功时返回一次，库里只存 SHA-256 和末五位。首次激活、绑定账号和检查名额在同一笔事务中完成。
+- 激活每 15 分钟每个账号最多 10 次，每个 IP 最多 60 次。首次激活、绑定账号和检查名额在同一笔事务中完成。
+- D1 保留激活码的 SHA-256 和末五位，`license_keys.code` 存密文。以现有 `LICENSE_SIGNING_KEY` 解码出的 PKCS#8 字节为输入，HKDF-SHA256 用 32 个零字节作盐、`qmdj license code v1` 作 info，派生 AES-256-GCM 密钥。每条使用随机 12 字节 IV，附加数据是记录编号的 UTF-8 字节。密文格式为 `v1.` 加上 IV、密文和 16 字节认证标签拼接后的标准 Base64。
+- 只有管理员的激活码列表、创建和修改响应能返回完整激活码。没有密文或无法解密时，记录的 `code` 为空串。旧码下次成功激活后才补存，普通核对不补存。请保留原签名机密，更换后原密文将无法解密，原客户端也不能验证新许可。
 - 换码后，已登记的其他设备在下次核对时自动转入新码。名额不足时收到 `state = "missing"`、空令牌和 `problem = "激活码的设备数已满"`。被管理员移除的设备不能通过核对重新登记。
 - 延长未激活的码只增加天数，已激活的从原到期时刻延长，过期的从当前时刻延长。永久码不能延长。
 - 许可使用 [Web Crypto 的 Ed25519](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/) 签名。先把 UTF-8 JSON 编成不带填充的 base64url，再签这一段的原文字节。签名也用不带填充的 base64url，两段用一个点连接。客户端公钥是 32 字节原始公钥的标准 base64。时间为 UTC 毫秒，最晚核对时间取签发后七天与到期时刻中较早者。
 - 核对可补传最近 31 个北京日期的累计值。同一账号、设备、日期各项取最大值，多设备合计每天最多 86400 秒。三项中任意一项大于零就算活跃。注册人数包括未激活账号。管理员仅在用户明细中显示。查询和清理都按含今天的 400 天计算。
+
+### 已有许可库增加激活码密文列
+
+仅在仓库主人确认后操作。在本目录按下文准备本地 Wrangler，检查 `wrangler.local.toml` 中的账号和 `qmdj-auth` 绑定。**先迁移，再部署新版 Worker，最后更新客户端。** 已有 `license_keys` 表时，单独重跑 `schema.sql` 不会加列。新库用最新版 `schema.sql` 建表时已包含这一列。
+
+```powershell
+node dev/migrate-license-code.ts --remote
+```
+
+命令通过 `PRAGMA table_info(license_keys)` 核对表结构。缺列时只执行 `ALTER TABLE license_keys ADD COLUMN code TEXT NOT NULL DEFAULT ''`，再复查类型、非空约束和默认值。可以安全重跑。检查未通过时保留原版 Worker，查明原因后重试。无需更改机密或重新生成签名密钥。
+
+旧版 Worker 可继续使用加列后的库，旧客户端会忽略新增的 `code` 字段。回退时恢复原版 Worker，保留新增列和已有密文。官方 API 密钥的展示规则不变。
 
 ### 每次核对写多少行
 
@@ -87,7 +101,7 @@ npm test
 仅在仓库主人确认上线后执行。沿用现有数据库、Worker 配置和机密，无需新建数据库、生成签名密钥或重新配置邮件。
 
 1. 先运行下方的本地验收，记录当前线上 Worker 版本，核对已有的 `wrangler.local.toml` 和 D1 绑定。
-2. 按文末第 2 步执行 `schema.sql`，在原许可库补建 `api_keys` 和账号索引。重复执行保留原有数据。若建表失败，先保持原版本运行。
+2. 按文末第 2 步执行 `schema.sql`，在原许可库补建 `api_keys` 和账号索引，再按[加列说明](#已有许可库增加激活码密文列)核对密文列。重复执行保留原有数据。若升级失败，先保持原版本运行。
 3. 确认建表成功后，只执行文末第 4 步的 `wrangler deploy`。用已激活的测试账号创建、列出密钥，以 `calls=0` 核对，再删除并确认直接核对返回 401。不要把密钥写进命令行、日志或截图。
 4. 如需回退，先暂停官方 API 的对外调用，避免命中已有授权缓存。将账号 Worker 恢复到第 1 步记录的版本，保留新增表和索引。旧代码不读写新表，原账号和许可可继续使用。修复后按第 2、3 步重新验证，再恢复对外调用。
 
@@ -117,6 +131,8 @@ npm run test:wrangler
    ```powershell
    npx wrangler d1 execute qmdj-auth --remote --file=./schema.sql --config wrangler.local.toml
    ```
+
+   已有许可库还须执行[激活码密文列迁移](#已有许可库增加激活码密文列)，核对成功后再继续。
 
 3. 在已忽略的 `wrangler.local.toml` 的 `[vars]` 下保留 `DEV_MODE = "false"`，设置 `OWNER_EMAIL` 和 `MAIL_FROM`。真实地址只放在这份本地配置和 Cloudflare 配置里。首次启用发信时先在 Resend 添加自有域名并按[域名验证说明](https://resend.com/docs/dashboard/domains/introduction)完成验证。
 4. 确认发布后部署 Worker。首次配置发信密钥时由仓库主人通过交互提示输入，已有密钥无需重设。[Cloudflare 的密钥说明](https://developers.cloudflare.com/workers/configuration/secrets/)指出 `wrangler secret put` 会立即发布新版本。

@@ -1,7 +1,7 @@
 import { randomHex, sha256Hex } from './crypto.ts'
-import { DAY, generateCode } from './license-token.ts'
+import { codeKey, DAY, generateCode, openCode, sealCode } from './license-token.ts'
 import { usageReport } from './license-usage.ts'
-import type { Input } from './types.ts'
+import type { Env, Input } from './types.ts'
 import { RequestError } from './types.ts'
 
 export interface Key {
@@ -26,11 +26,12 @@ export function notFound() {
   return new RequestError(404, 'not_found', '找不到指定的接口或记录')
 }
 
-async function keys(db: D1Database, now: number, id?: string) {
+async function keys(env: Env, now: number, id?: string) {
+  const db = env.DB
   // 在同一个快照里取密钥和设备，不读取散列或逐行查设备。
   const [records, bindings] = await db.batch<Record<string, unknown>>([
     db.prepare(
-      `SELECT k.id, tail, label, days, max_devices, COALESCE(u.email, '') AS email,
+      `SELECT k.id, k.code, tail, label, days, max_devices, COALESCE(u.email, '') AS email,
               k.created_at, activated_at, expires_at, revoked_at
        FROM license_keys k LEFT JOIN users u ON u.id = k.user_id
        WHERE ? IS NULL OR k.id = ? ORDER BY k.created_at DESC, k.rowid DESC`,
@@ -47,13 +48,14 @@ async function keys(db: D1Database, now: number, id?: string) {
     devices.push(device)
     byKey.set(String(key_id), devices)
   }
-  return records.results.map(row => {
+  const reader = records.results.some(row => row.code) ? await codeKey(env.LICENSE_SIGNING_KEY).catch(() => null) : null
+  return Promise.all(records.results.map(async ({ code, ...row }) => {
     const key = row as unknown as Key
-    return { ...row, state: state(key, now), devices: byKey.get(key.id) ?? [] }
-  })
+    return { ...row, code: await openCode(reader, key.id, code), state: state(key, now), devices: byKey.get(key.id) ?? [] }
+  }))
 }
 
-async function createKey(db: D1Database, input: Input, now: number) {
+async function createKey(env: Env, input: Input, now: number) {
   const label = typeof input.label === 'string' ? input.label.trim() : ''
   if (!label || Array.from(label).length > 40 || /[\u0000-\u001f\u007f]/.test(label)) {
     throw invalid('请填写 1 至 40 个字的备注')
@@ -67,11 +69,12 @@ async function createKey(db: D1Database, input: Input, now: number) {
   }
   const key = generateCode()
   const id = randomHex(16)
-  await db.prepare(
-    `INSERT INTO license_keys(id, key_hash, tail, label, days, max_devices, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(id, await sha256Hex(key), key.slice(-5), label, days, max_devices, now).run()
-  return { key, record: (await keys(db, now, id))[0] }
+  const code = await sealCode(await codeKey(env.LICENSE_SIGNING_KEY), id, key)
+  await env.DB.prepare(
+    `INSERT INTO license_keys(id, key_hash, tail, label, days, max_devices, created_at, code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(id, await sha256Hex(key), key.slice(-5), label, days, max_devices, now, code).run()
+  return { key, record: (await keys(env, now, id))[0] }
 }
 
 async function changeKey(db: D1Database, id: string, input: Input, now: number) {
@@ -101,7 +104,8 @@ async function changeKey(db: D1Database, id: string, input: Input, now: number) 
   }
 }
 
-export async function adminRequest(db: D1Database, method: string, url: URL, input: Input, now: number, ownerId: string) {
+export async function adminRequest(env: Env, method: string, url: URL, input: Input, now: number, ownerId: string) {
+  const db = env.DB
   if (url.pathname === '/v1/admin/usage' && method === 'GET') {
     const days = url.searchParams.get('days') ?? '30'
     if (!/^\d{1,3}$/.test(days) || Number(days) < 1 || Number(days) > 400) {
@@ -110,8 +114,8 @@ export async function adminRequest(db: D1Database, method: string, url: URL, inp
     return usageReport(db, ownerId, now, Number(days))
   }
   if (url.pathname === '/v1/admin/keys') {
-    if (method === 'GET') return { keys: await keys(db, now) }
-    if (method === 'POST') return createKey(db, input, now)
+    if (method === 'GET') return { keys: await keys(env, now) }
+    if (method === 'POST') return createKey(env, input, now)
   }
   const path = /^\/v1\/admin\/keys\/([a-z0-9_-]+)(?:\/devices\/(dev-[\w-]+)\/remove)?$/i.exec(url.pathname)
   if (!path || method !== 'POST') throw notFound()
@@ -121,7 +125,7 @@ export async function adminRequest(db: D1Database, method: string, url: URL, inp
   } else {
     await changeKey(db, id, input, now)
   }
-  const [record] = await keys(db, now, id)
+  const [record] = await keys(env, now, id)
   if (!record) throw notFound()
   return record
 }
