@@ -61,6 +61,11 @@ jobs:
         working-directory: client/web
       - run: pnpm run build
         working-directory: client/web
+      - name: 自动检查各窗口尺寸的页面布局
+        working-directory: client/web
+        env:
+          LAYOUT_CI: '1'
+        run: pnpm run test:layout
       - run: go test -count=1 -tags webui ./...
       - name: 构建并隔离验证安装和更新
         env:

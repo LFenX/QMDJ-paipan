@@ -836,13 +836,26 @@
   line-height: 1.5;
 }
 
+/* Single visible row: items that do not fit wrap to line 2 and get clipped whole. */
 .qm-echo {
+  flex: 1 1 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
+  align-content: flex-start;
+  gap: 12px 18px;
+  height: 22px;
+  line-height: 22px;
+  overflow: hidden;
   color: var(--muted);
   white-space: nowrap;
   min-width: 0;
+}
+
+.qm-echo > span {
+  flex: 0 0 auto;
+  height: 22px;
+  line-height: 22px;
 }
 
 .qm-echo.is-empty {
@@ -900,12 +913,6 @@
 }
 
 /* ---------- Container-driven compact desktop polish (e.g. 560px min window) ---------- */
-@container (max-width: 780px) {
-  .qm-echo-solar {
-    display: none;
-  }
-}
-
 @container (max-width: 640px) {
   .qm-foot-row {
     gap: 8px;
@@ -913,10 +920,6 @@
 
   .qm-legend {
     gap: 8px;
-  }
-
-  .qm-echo-zodiac {
-    display: none;
   }
 
   .qm-mode-tabs button {
@@ -1308,17 +1311,22 @@
   }
 
   .qm-echo {
+    flex: 0 0 100%;
     width: 100%;
+    height: auto;
+    line-height: 1.5;
+    overflow: visible;
     flex-wrap: wrap;
     gap: 4px 12px;
   }
 
-  .qm-echo-solar {
-    display: none;
+  .qm-echo > span {
+    height: auto;
+    line-height: inherit;
   }
 
-  .qm-echo-zodiac {
-    display: inline;
+  .qm-echo-solar {
+    display: none;
   }
 
   .qm-legend {
@@ -1587,10 +1595,19 @@
   }
 
   .qm-echo {
+    flex: 0 0 100%;
     width: 100%;
+    height: auto;
+    line-height: 1.5;
+    overflow: visible;
     flex-wrap: wrap;
     gap: 4px 10px;
     font-size: 12px;
+  }
+
+  .qm-echo > span {
+    height: auto;
+    line-height: inherit;
   }
 
   .qm-echo-solar {
