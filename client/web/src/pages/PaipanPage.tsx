@@ -116,14 +116,33 @@ export function PaipanPage({
   const [ganzhiNowAvailable, setGanzhiNowAvailable] = useState(true)
 
   const [loadingNow, setLoadingNow] = useState(false)
+  const [pendingSubmit, setPendingSubmit] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [chart, setChart] = useState<PaipanChart | null>(null)
   const [submittedKey, setSubmittedKey] = useState<string | null>(null)
 
+  const currentModeRef = useRef<InputMode>('solar')
+  const submittingRef = useRef(false)
+  const pendingSubmitRef = useRef<{ source: 'initial' | 'manual'; mode: InputMode } | null>(null)
+  const initialNowPendingRef = useRef(true)
+  const initialNowTouchedModesRef = useRef<Set<InputMode>>(new Set())
+  const manualNowSeqRef = useRef(0)
+  const manualNowTargetRef = useRef<InputMode | null>(null)
+  const manualNowControllerRef = useRef<AbortController | null>(null)
+  const mountedRef = useRef(true)
+
   const lunarCacheRef = useRef<Map<number, LunarYearResponse>>(new Map())
   const lunarSeqRef = useRef(0)
   const fetchingLunarYearRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      manualNowControllerRef.current?.abort()
+    }
+  }, [])
 
   const fetchLunarYear = useCallback(
     async (year: number): Promise<LunarYearResponse> => {
@@ -136,107 +155,337 @@ export function PaipanPage({
     [api],
   )
 
+  const executePaipan = useCallback(
+    async (
+      targetMode: InputMode,
+      values: { solar: SolarFormState; lunar: LunarFormState; ganzhi: GanzhiFormState },
+    ) => {
+      if (submittingRef.current) return
+      setError('')
+      setLunarNotice('')
+
+      const snapshotKey =
+        targetMode === 'solar'
+          ? JSON.stringify({ mode: targetMode, solar: values.solar })
+          : targetMode === 'lunar'
+            ? JSON.stringify({ mode: targetMode, lunar: values.lunar })
+            : JSON.stringify({ mode: targetMode, ganzhi: values.ganzhi })
+
+      if (targetMode === 'solar') {
+        const s = values.solar
+        if (!s.year || !s.month || !s.day || s.hour === '' || s.minute === '') {
+          setPendingSubmit(false)
+          setError(STRINGS.paipanIncompleteInput)
+          return
+        }
+        submittingRef.current = true
+        setSubmitting(true)
+        setPendingSubmit(false)
+        try {
+          const result = await api.paipanSolar({
+            year: Number(s.year),
+            month: Number(s.month),
+            day: Number(s.day),
+            hour: Number(s.hour),
+            minute: Number(s.minute),
+          })
+          if (!mountedRef.current) return
+          setChart(result)
+          setSubmittedKey(snapshotKey)
+        } catch (err) {
+          if (!mountedRef.current) return
+          if (!(err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required'))) {
+            setError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
+          }
+        } finally {
+          submittingRef.current = false
+          if (mountedRef.current) setSubmitting(false)
+        }
+        return
+      }
+
+      if (targetMode === 'lunar') {
+        const l = values.lunar
+        const parsedMonth = parseMonthKey(l.monthKey)
+        if (!l.year || !parsedMonth || !l.day || l.hour === '' || l.minute === '') {
+          setPendingSubmit(false)
+          setError(STRINGS.paipanIncompleteInput)
+          return
+        }
+        submittingRef.current = true
+        setSubmitting(true)
+        setPendingSubmit(false)
+        try {
+          const result = await api.paipanLunar({
+            year: Number(l.year),
+            month: parsedMonth.month,
+            day: Number(l.day),
+            is_leap_month: parsedMonth.isLeapMonth,
+            hour: Number(l.hour),
+            minute: Number(l.minute),
+          })
+          if (!mountedRef.current) return
+          setChart(result)
+          setSubmittedKey(snapshotKey)
+        } catch (err) {
+          if (!mountedRef.current) return
+          if (!(err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required'))) {
+            setError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
+          }
+        } finally {
+          submittingRef.current = false
+          if (mountedRef.current) setSubmitting(false)
+        }
+        return
+      }
+
+      const trimmed = {
+        year: values.ganzhi.year.trim(),
+        month: values.ganzhi.month.trim(),
+        day: values.ganzhi.day.trim(),
+        hour: values.ganzhi.hour.trim(),
+        jieqi: values.ganzhi.jieqi.trim(),
+      }
+      if (!trimmed.year || !trimmed.month || !trimmed.day || !trimmed.hour || !trimmed.jieqi) {
+        setPendingSubmit(false)
+        setError(STRINGS.paipanIncompleteInput)
+        return
+      }
+      submittingRef.current = true
+      setSubmitting(true)
+      setPendingSubmit(false)
+      try {
+        const result = await api.paipanGanzhi(trimmed)
+        if (!mountedRef.current) return
+        setChart(result)
+        setSubmittedKey(snapshotKey)
+      } catch (err) {
+        if (!mountedRef.current) return
+        if (!(err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required'))) {
+          setError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
+        }
+      } finally {
+        submittingRef.current = false
+        if (mountedRef.current) setSubmitting(false)
+      }
+    },
+    [api],
+  )
+
+  const cancelManualNow = useCallback(() => {
+    if (manualNowTargetRef.current === null && !manualNowControllerRef.current) return
+    manualNowSeqRef.current += 1
+    manualNowControllerRef.current?.abort()
+    manualNowControllerRef.current = null
+    manualNowTargetRef.current = null
+    setLoadingNow(false)
+  }, [])
+
+  const cancelPendingSubmit = useCallback(() => {
+    if (!pendingSubmitRef.current) return
+    pendingSubmitRef.current = null
+    setPendingSubmit(false)
+  }, [])
+
+  // Any manual input edit or Clear takes precedence over in-flight initial or manual time fills.
+  const markUserInteraction = useCallback(
+    (targetMode: InputMode) => {
+      initialNowTouchedModesRef.current.add(targetMode)
+      if (manualNowTargetRef.current === targetMode) {
+        cancelManualNow()
+      }
+      cancelPendingSubmit()
+    },
+    [cancelManualNow, cancelPendingSubmit],
+  )
+
   const applyNowToMode = useCallback(
     async (targetMode: InputMode, silentErrors = false) => {
+      initialNowTouchedModesRef.current.add(targetMode)
+      manualNowControllerRef.current?.abort()
+      const controller = new AbortController()
+      manualNowControllerRef.current = controller
+      manualNowTargetRef.current = targetMode
+      const seq = ++manualNowSeqRef.current
+
       setLoadingNow(true)
       if (!silentErrors) {
         setError('')
         setLunarNotice('')
       }
       try {
-        const now = await api.getNow()
+        const now = await api.getNow(controller.signal)
+        if (seq !== manualNowSeqRef.current || controller.signal.aborted || !mountedRef.current) return
         setGanzhiNowAvailable(Boolean(now.ganzhi))
 
-        if (targetMode === 'solar') {
-          setSolar({
-            year: String(now.solar.year),
-            month: String(now.solar.month),
-            day: String(now.solar.day),
-            hour: String(now.solar.hour),
-            minute: String(now.solar.minute),
-          })
-          return
-        }
-
-        if (targetMode === 'lunar') {
-          const seq = ++lunarSeqRef.current
-          setLoadingLunar(true)
-          try {
-            const yearData = await fetchLunarYear(now.lunar.year)
-            if (seq !== lunarSeqRef.current) return
-            setLunarYearData(yearData)
-            setLunar({
-              year: String(now.lunar.year),
-              monthKey: monthKeyOf(now.lunar.month, now.lunar.is_leap_month),
-              day: String(now.lunar.day),
-              hour: String(now.lunar.hour),
-              minute: String(now.lunar.minute),
-            })
-          } finally {
-            if (seq === lunarSeqRef.current) setLoadingLunar(false)
-          }
-          return
-        }
-
-        if (now.ganzhi) {
-          setGanzhi({
-            year: now.ganzhi.year,
-            month: now.ganzhi.month,
-            day: now.ganzhi.day,
-            hour: now.ganzhi.hour,
-            jieqi: now.ganzhi.jieqi,
-          })
-        }
-      } catch (err) {
-        if (!silentErrors && !(err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required'))) {
-          setError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
-        }
-      } finally {
-        setLoadingNow(false)
-      }
-    },
-    [api, fetchLunarYear],
-  )
-
-  // Prefill current time from the backend on initial entry without computing dates locally.
-  useEffect(() => {
-    let active = true
-    api
-      .getNow()
-      .then((now) => {
-        if (!active) return
-        setGanzhiNowAvailable(Boolean(now.ganzhi))
-        setSolar({
+        const nextSolar: SolarFormState = {
           year: String(now.solar.year),
           month: String(now.solar.month),
           day: String(now.solar.day),
           hour: String(now.solar.hour),
           minute: String(now.solar.minute),
-        })
-        setLunar({
+        }
+        const nextLunar: LunarFormState = {
           year: String(now.lunar.year),
           monthKey: monthKeyOf(now.lunar.month, now.lunar.is_leap_month),
           day: String(now.lunar.day),
           hour: String(now.lunar.hour),
           minute: String(now.lunar.minute),
-        })
-        if (now.ganzhi) {
-          setGanzhi({
-            year: now.ganzhi.year,
-            month: now.ganzhi.month,
-            day: now.ganzhi.day,
-            hour: now.ganzhi.hour,
-            jieqi: now.ganzhi.jieqi,
+        }
+        const nextGanzhi: GanzhiFormState = now.ganzhi
+          ? {
+              year: now.ganzhi.year,
+              month: now.ganzhi.month,
+              day: now.ganzhi.day,
+              hour: now.ganzhi.hour,
+              jieqi: now.ganzhi.jieqi,
+            }
+          : EMPTY_GANZHI
+
+        if (targetMode === 'solar') {
+          setSolar(nextSolar)
+          setError((prev) => (prev === STRINGS.paipanIncompleteInput ? '' : prev))
+        } else if (targetMode === 'lunar') {
+          const lunarSeq = ++lunarSeqRef.current
+          setLoadingLunar(true)
+          try {
+            const yearData = await fetchLunarYear(now.lunar.year)
+            if (
+              seq !== manualNowSeqRef.current ||
+              lunarSeq !== lunarSeqRef.current ||
+              controller.signal.aborted ||
+              !mountedRef.current
+            ) {
+              return
+            }
+            setLunarYearData(yearData)
+            setLunar(nextLunar)
+            setError((prev) => (prev === STRINGS.paipanIncompleteInput ? '' : prev))
+          } finally {
+            if (lunarSeq === lunarSeqRef.current && mountedRef.current) setLoadingLunar(false)
+          }
+        } else if (now.ganzhi) {
+          setGanzhi(nextGanzhi)
+          setError((prev) => (prev === STRINGS.paipanIncompleteInput ? '' : prev))
+        }
+
+        if (seq !== manualNowSeqRef.current || controller.signal.aborted || !mountedRef.current) return
+        const queued = pendingSubmitRef.current
+        if (queued && queued.source === 'manual' && queued.mode === targetMode) {
+          pendingSubmitRef.current = null
+          manualNowTargetRef.current = null
+          manualNowControllerRef.current = null
+          setLoadingNow(false)
+          await executePaipan(targetMode, {
+            solar: nextSolar,
+            lunar: nextLunar,
+            ganzhi: nextGanzhi,
           })
+          return
+        }
+      } catch (err) {
+        if (seq !== manualNowSeqRef.current || controller.signal.aborted || !mountedRef.current) return
+        if (pendingSubmitRef.current?.source === 'manual') {
+          pendingSubmitRef.current = null
+          setPendingSubmit(false)
+        }
+        if (
+          !silentErrors &&
+          !(err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required'))
+        ) {
+          setError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
+        }
+      } finally {
+        if (seq === manualNowSeqRef.current) {
+          manualNowTargetRef.current = null
+          manualNowControllerRef.current = null
+          if (mountedRef.current) setLoadingNow(false)
+        }
+      }
+    },
+    [api, executePaipan, fetchLunarYear],
+  )
+
+  // Prefill current time from the backend on initial entry without overwriting user edits.
+  useEffect(() => {
+    const controller = new AbortController()
+    initialNowPendingRef.current = true
+    initialNowTouchedModesRef.current = new Set()
+
+    api
+      .getNow(controller.signal)
+      .then((now) => {
+        if (controller.signal.aborted || !mountedRef.current) return
+        initialNowPendingRef.current = false
+        setGanzhiNowAvailable(Boolean(now.ganzhi))
+
+        const touched = initialNowTouchedModesRef.current
+        const nextSolar: SolarFormState = {
+          year: String(now.solar.year),
+          month: String(now.solar.month),
+          day: String(now.solar.day),
+          hour: String(now.solar.hour),
+          minute: String(now.solar.minute),
+        }
+        const nextLunar: LunarFormState = {
+          year: String(now.lunar.year),
+          monthKey: monthKeyOf(now.lunar.month, now.lunar.is_leap_month),
+          day: String(now.lunar.day),
+          hour: String(now.lunar.hour),
+          minute: String(now.lunar.minute),
+        }
+        const nextGanzhi: GanzhiFormState = now.ganzhi
+          ? {
+              year: now.ganzhi.year,
+              month: now.ganzhi.month,
+              day: now.ganzhi.day,
+              hour: now.ganzhi.hour,
+              jieqi: now.ganzhi.jieqi,
+            }
+          : EMPTY_GANZHI
+
+        if (!touched.has('solar')) setSolar(nextSolar)
+        if (!touched.has('lunar')) setLunar(nextLunar)
+        if (!touched.has('ganzhi') && now.ganzhi) setGanzhi(nextGanzhi)
+
+        const activeMode = currentModeRef.current
+        const filledActiveMode =
+          !touched.has(activeMode) && (activeMode !== 'ganzhi' || Boolean(now.ganzhi))
+        if (filledActiveMode) {
+          setError((prev) => (prev === STRINGS.paipanIncompleteInput ? '' : prev))
+        }
+
+        const queued = pendingSubmitRef.current
+        if (queued && queued.source === 'initial') {
+          pendingSubmitRef.current = null
+          if (!touched.has(queued.mode) && currentModeRef.current === queued.mode) {
+            void executePaipan(queued.mode, {
+              solar: nextSolar,
+              lunar: nextLunar,
+              ganzhi: nextGanzhi,
+            })
+          } else {
+            setPendingSubmit(false)
+          }
         }
       })
-      .catch(() => {
-        // Leave inputs ready for manual selection or explicit retry.
+      .catch((err: unknown) => {
+        if (controller.signal.aborted || !mountedRef.current) return
+        initialNowPendingRef.current = false
+        if (pendingSubmitRef.current?.source === 'initial') {
+          pendingSubmitRef.current = null
+          setPendingSubmit(false)
+          if (!(err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required'))) {
+            setError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
+          }
+        }
       })
+
     return () => {
-      active = false
+      controller.abort()
+      initialNowPendingRef.current = false
     }
-  }, [api])
+  }, [api, executePaipan])
 
   // Load lunar month list whenever lunar mode is active and the selected year is not yet loaded.
   useEffect(() => {
@@ -268,6 +517,7 @@ export function PaipanPage({
   }, [fetchLunarYear, lunar.year, lunarYearData?.year, mode])
 
   const handleSolarYearOrMonthChange = (patch: Partial<SolarFormState>) => {
+    markUserInteraction('solar')
     setError('')
     setSolar((prev) => {
       const next = { ...prev, ...patch }
@@ -282,6 +532,7 @@ export function PaipanPage({
   }
 
   const handleLunarYearChange = async (nextYearStr: string) => {
+    markUserInteraction('lunar')
     setError('')
     setLunarNotice('')
     if (!nextYearStr) {
@@ -353,6 +604,7 @@ export function PaipanPage({
   }
 
   const handleLunarMonthChange = (nextMonthKey: string) => {
+    markUserInteraction('lunar')
     setError('')
     setLunarNotice('')
     const option = lunarYearData?.months.find(
@@ -424,97 +676,44 @@ export function PaipanPage({
   const isStale = chart !== null && submittedKey !== null && currentInputKey !== submittedKey
 
   const runPaipan = useCallback(async () => {
-    if (submitting || loadingLunar) return
-    setError('')
-    setLunarNotice('')
+    if (submittingRef.current || pendingSubmitRef.current) return
 
-    const snapshotKey = currentInputKey
-
-    if (mode === 'solar') {
-      if (!solar.year || !solar.month || !solar.day || solar.hour === '' || solar.minute === '') {
-        setError(STRINGS.paipanIncompleteInput)
-        return
-      }
-      setSubmitting(true)
-      try {
-        const result = await api.paipanSolar({
-          year: Number(solar.year),
-          month: Number(solar.month),
-          day: Number(solar.day),
-          hour: Number(solar.hour),
-          minute: Number(solar.minute),
-        })
-        setChart(result)
-        setSubmittedKey(snapshotKey)
-      } catch (err) {
-        if (!(err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required'))) {
-          setError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
-        }
-      } finally {
-        setSubmitting(false)
-      }
+    // Queue submit once if an in-flight time fill for this mode has not finished yet.
+    if (manualNowTargetRef.current === mode) {
+      setError('')
+      setLunarNotice('')
+      pendingSubmitRef.current = { source: 'manual', mode }
+      setPendingSubmit(true)
+      return
+    }
+    if (initialNowPendingRef.current && !initialNowTouchedModesRef.current.has(mode)) {
+      setError('')
+      setLunarNotice('')
+      pendingSubmitRef.current = { source: 'initial', mode }
+      setPendingSubmit(true)
       return
     }
 
-    if (mode === 'lunar') {
-      const parsedMonth = parseMonthKey(lunar.monthKey)
-      if (!lunar.year || !parsedMonth || !lunar.day || lunar.hour === '' || lunar.minute === '') {
-        setError(STRINGS.paipanIncompleteInput)
-        return
-      }
-      setSubmitting(true)
-      try {
-        const result = await api.paipanLunar({
-          year: Number(lunar.year),
-          month: parsedMonth.month,
-          day: Number(lunar.day),
-          is_leap_month: parsedMonth.isLeapMonth,
-          hour: Number(lunar.hour),
-          minute: Number(lunar.minute),
-        })
-        setChart(result)
-        setSubmittedKey(snapshotKey)
-      } catch (err) {
-        if (!(err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required'))) {
-          setError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
-        }
-      } finally {
-        setSubmitting(false)
-      }
-      return
-    }
-
-    const trimmed = {
-      year: ganzhi.year.trim(),
-      month: ganzhi.month.trim(),
-      day: ganzhi.day.trim(),
-      hour: ganzhi.hour.trim(),
-      jieqi: ganzhi.jieqi.trim(),
-    }
-    if (!trimmed.year || !trimmed.month || !trimmed.day || !trimmed.hour || !trimmed.jieqi) {
-      setError(STRINGS.paipanIncompleteInput)
-      return
-    }
-    setSubmitting(true)
-    try {
-      const result = await api.paipanGanzhi(trimmed)
-      setChart(result)
-      setSubmittedKey(snapshotKey)
-    } catch (err) {
-      if (!(err instanceof ApiError && (err.code === 'bad_token' || err.code === 'sign_in_required'))) {
-        setError(err instanceof Error ? err.message : STRINGS.genericNetworkError)
-      }
-    } finally {
-      setSubmitting(false)
-    }
-  }, [api, currentInputKey, ganzhi, loadingLunar, lunar, mode, solar, submitting])
+    if (mode === 'lunar' && loadingLunar) return
+    await executePaipan(mode, { solar, lunar, ganzhi })
+  }, [executePaipan, ganzhi, loadingLunar, lunar, mode, solar])
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     void runPaipan()
   }
 
+  const handleModeSwitch = (nextMode: InputMode) => {
+    if (nextMode === mode) return
+    cancelPendingSubmit()
+    cancelManualNow()
+    currentModeRef.current = nextMode
+    setMode(nextMode)
+    setError('')
+  }
+
   const handleClear = () => {
+    markUserInteraction(mode)
     setError('')
     setLunarNotice('')
     setChart(null)
@@ -522,6 +721,9 @@ export function PaipanPage({
     if (mode === 'solar') {
       setSolar(EMPTY_SOLAR)
     } else if (mode === 'lunar') {
+      lunarSeqRef.current += 1
+      fetchingLunarYearRef.current = null
+      setLoadingLunar(false)
       setLunar(EMPTY_LUNAR)
       setLunarYearData(null)
     } else {
@@ -530,8 +732,11 @@ export function PaipanPage({
   }
 
   const isCompact = useIsCompactPaipan()
+  const isBusySubmitting = submitting || pendingSubmit
+  const submitDisabled =
+    isBusySubmitting || (mode === 'lunar' && loadingLunar && manualNowTargetRef.current !== 'lunar')
   const nowButtonDisabled =
-    loadingNow || submitting || (mode === 'ganzhi' && !ganzhiNowAvailable)
+    loadingNow || isBusySubmitting || (mode === 'ganzhi' && !ganzhiNowAvailable)
   const shichen =
     mode === 'solar'
       ? hourToShichen(solar.hour)
@@ -559,10 +764,7 @@ export function PaipanPage({
               type="button"
               role="tab"
               aria-selected={mode === 'solar'}
-              onClick={() => {
-                setMode('solar')
-                setError('')
-              }}
+              onClick={() => handleModeSwitch('solar')}
             >
               {STRINGS.paipanModeSolar}
             </button>
@@ -570,10 +772,7 @@ export function PaipanPage({
               type="button"
               role="tab"
               aria-selected={mode === 'lunar'}
-              onClick={() => {
-                setMode('lunar')
-                setError('')
-              }}
+              onClick={() => handleModeSwitch('lunar')}
             >
               {STRINGS.paipanModeLunar}
             </button>
@@ -581,10 +780,7 @@ export function PaipanPage({
               type="button"
               role="tab"
               aria-selected={mode === 'ganzhi'}
-              onClick={() => {
-                setMode('ganzhi')
-                setError('')
-              }}
+              onClick={() => handleModeSwitch('ganzhi')}
             >
               {STRINGS.paipanModeGanzhi}
             </button>
@@ -648,6 +844,7 @@ export function PaipanPage({
                 value={solar.day}
                 options={solarDayOptions}
                 onChange={(val) => {
+                  markUserInteraction('solar')
                   setError('')
                   setSolar((prev) => ({ ...prev, day: val }))
                 }}
@@ -666,6 +863,7 @@ export function PaipanPage({
                 value={solar.hour}
                 options={HOUR_SELECT_OPTIONS}
                 onChange={(val) => {
+                  markUserInteraction('solar')
                   setError('')
                   setSolar((prev) => ({ ...prev, hour: val }))
                 }}
@@ -680,6 +878,7 @@ export function PaipanPage({
                 value={solar.minute}
                 options={MINUTE_SELECT_OPTIONS}
                 onChange={(val) => {
+                  markUserInteraction('solar')
                   setError('')
                   setSolar((prev) => ({ ...prev, minute: val }))
                 }}
@@ -723,6 +922,7 @@ export function PaipanPage({
                 options={lunarDayOptions}
                 disabled={loadingLunar || !selectedLunarMonth}
                 onChange={(val) => {
+                  markUserInteraction('lunar')
                   setError('')
                   setLunar((prev) => ({ ...prev, day: val }))
                 }}
@@ -741,6 +941,7 @@ export function PaipanPage({
                 value={lunar.hour}
                 options={HOUR_SELECT_OPTIONS}
                 onChange={(val) => {
+                  markUserInteraction('lunar')
                   setError('')
                   setLunar((prev) => ({ ...prev, hour: val }))
                 }}
@@ -755,6 +956,7 @@ export function PaipanPage({
                 value={lunar.minute}
                 options={MINUTE_SELECT_OPTIONS}
                 onChange={(val) => {
+                  markUserInteraction('lunar')
                   setError('')
                   setLunar((prev) => ({ ...prev, minute: val }))
                 }}
@@ -778,6 +980,7 @@ export function PaipanPage({
                 options={SIXTY_JIAZI}
                 allowCustomValue
                 onChange={(val) => {
+                  markUserInteraction('ganzhi')
                   setError('')
                   setGanzhi((prev) => ({ ...prev, year: val }))
                 }}
@@ -791,6 +994,7 @@ export function PaipanPage({
                 options={SIXTY_JIAZI}
                 allowCustomValue
                 onChange={(val) => {
+                  markUserInteraction('ganzhi')
                   setError('')
                   setGanzhi((prev) => ({ ...prev, month: val }))
                 }}
@@ -804,6 +1008,7 @@ export function PaipanPage({
                 options={SIXTY_JIAZI}
                 allowCustomValue
                 onChange={(val) => {
+                  markUserInteraction('ganzhi')
                   setError('')
                   setGanzhi((prev) => ({ ...prev, day: val }))
                 }}
@@ -819,6 +1024,7 @@ export function PaipanPage({
                 options={SIXTY_JIAZI}
                 allowCustomValue
                 onChange={(val) => {
+                  markUserInteraction('ganzhi')
                   setError('')
                   setGanzhi((prev) => ({ ...prev, hour: val }))
                 }}
@@ -834,6 +1040,7 @@ export function PaipanPage({
                 options={SOLAR_TERMS}
                 allowCustomValue
                 onChange={(val) => {
+                  markUserInteraction('ganzhi')
                   setError('')
                   setGanzhi((prev) => ({ ...prev, jieqi: val }))
                 }}
@@ -851,9 +1058,9 @@ export function PaipanPage({
             <button
               type="submit"
               className="qm-go-btn"
-              disabled={submitting || loadingLunar}
+              disabled={submitDisabled}
             >
-              {submitting ? STRINGS.paipanBtnSubmitting : STRINGS.paipanBtnSubmit}
+              {isBusySubmitting ? STRINGS.paipanBtnSubmitting : STRINGS.paipanBtnSubmit}
             </button>
           )}
         </div>
@@ -886,9 +1093,9 @@ export function PaipanPage({
             <button
               type="submit"
               className="qm-go-btn"
-              disabled={submitting || loadingLunar}
+              disabled={submitDisabled}
             >
-              {submitting ? STRINGS.paipanBtnSubmitting : STRINGS.paipanBtnSubmit}
+              {isBusySubmitting ? STRINGS.paipanBtnSubmitting : STRINGS.paipanBtnSubmit}
             </button>
           </div>
         )}
@@ -897,7 +1104,7 @@ export function PaipanPage({
       <PaipanBoard
         chart={chart}
         stale={isStale}
-        submitting={submitting}
+        submitting={isBusySubmitting}
         error={error}
         lunarNotice={mode === 'lunar' ? lunarNotice : ''}
         onRefreshStale={() => void runPaipan()}
