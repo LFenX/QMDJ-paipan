@@ -34,7 +34,7 @@ article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-heigh
 .say{padding:40px clamp(20px,3.2vw,56px) 60px;min-width:0}
 .say>*{max-width:72ch}
 .show{background:var(--code);color:var(--codetext);padding:40px clamp(16px,2.2vw,36px) 60px;min-width:0}
-.show>div{position:sticky;top:24px;display:grid;gap:16px}
+.show>div{position:sticky;top:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 article.full{grid-template-columns:minmax(0,1fr)}
 article.full .say>*{max-width:none}
 h1{margin:0 0 10px;font:600 29px/1.35 var(--serif)}
@@ -72,8 +72,20 @@ pre{margin:0;padding:14px 16px;overflow:auto;max-height:min(62vh,560px);font:13p
 .board>div:not(:nth-child(3n)){border-right-width:1px}
 .board>div:nth-child(-n+6){border-bottom-width:1px}
 .board span:nth-child(even){text-align:right}
-.board .god{color:#c4b5fd}.board .star{color:#80c4ef}.board .heaven{color:#f29a7a}.board .door{color:#6fe39a}
+:is(.board,.legend) .god{color:#c4b5fd}:is(.board,.legend) .star{color:#80c4ef}:is(.board,.legend) .heaven{color:#f29a7a}:is(.board,.legend) .door{color:#6fe39a}
 .board .name{font-family:var(--sans);font-weight:600}
+.board small{margin-left:3px;font:11px var(--sans)}
+/* 调试结果画成的九宫 */
+.drawn{margin:18px 0 0}
+.drawn figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;width:min(100%,430px);margin:0 auto 10px;font-size:13px;color:var(--codemute)}
+.drawn figcaption b{font:600 17px/1.5 var(--serif);color:var(--codetext)}
+.pager{display:flex;align-items:center;gap:8px;margin-left:auto}
+.pager i{font-style:normal}
+.pager button{height:30px;padding:0 10px;border:1px solid var(--codeline);border-radius:8px;background:none;color:var(--codetext);font-size:13px}
+.pager button:disabled{opacity:.4;cursor:default}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:10px 0 0;font-size:13px;color:var(--codetext)}
+.tip{margin:12px 2px 0;font-size:13.5px;color:var(--codemute)}
+@media(min-width:1081px){.drew pre{max-height:max(150px,calc(100vh - 650px))}}
 /* 在线调试 */
 .field{display:grid;gap:6px;margin:0 0 16px}
 .field label{font-size:14px;color:var(--text2)}
@@ -85,9 +97,10 @@ pre{margin:0;padding:14px 16px;overflow:auto;max-height:min(62vh,560px);font:13p
 .get{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
 .get span{color:var(--muted);font-size:14px}
 .get .go{display:inline-flex;align-items:center;height:44px;border-radius:10px;text-decoration:none}
-.go{background:var(--accent);border-color:transparent;color:#fff;font-weight:600;padding:0 28px}
+:is(.get,.actions) .go{background:var(--accent);border-color:transparent;color:#fff;font-weight:600;padding:0 28px}
+:is(.get,.actions) .go:hover{filter:brightness(1.06)}
 .actions button:disabled{opacity:.55;cursor:default}
-@media(prefers-color-scheme:dark){.go{color:#1c1c1a}}
+@media(prefers-color-scheme:dark){:is(.get,.actions) .go{color:#1c1c1a}}
 .search{width:min(100%,420px);height:42px;border:1px solid var(--line2);border-radius:10px;background:var(--card);padding:0 14px}
 .values td:nth-child(1),.values td:nth-child(4){font:13px/1.6 var(--mono);overflow-wrap:anywhere}
 .values td:nth-child(1){color:var(--ink);width:30%}
@@ -195,22 +208,66 @@ const pick=$('#tryPath'),body=$('#tryBody'),out=$('#tryOut'),state=$('#tryState'
 function load(){body.value=pretty(examples[pick.value])}
 pick.onchange=$('#tryReset').onclick=load;load();
 for(const a of $$('[data-try]'))a.onclick=()=>{pick.value=a.dataset.try;load()};
+// 把返回结果画成九宫。两类接口的字段写法不同，先统一
+const word=v=>v&&typeof v==='object'?v.text:v||'';
+function chartOf(r){
+  const list=r&&r.palaces;
+  if(!Array.isArray(list)||list.length!==9||!list.every(p=>p&&p.palace&&p.star&&Array.isArray(p.earth)&&Array.isArray(p.heaven)&&'god'in p&&'door'in p&&p.row>=0&&p.col>=0))return null;
+  const t=r.pillars,ju=r.dingju,q=r.jieqi||ju&&ju.jieqi,when=t?[word(t.year)+'年',word(t.month)+'月',word(t.day)+'日',word(t.hour)+'时']:[];
+  if(q)when.push(q);
+  const yuan=r.yuan||ju&&ju.yuan;
+  if(yuan)when.push(yuan);
+  return {ju:ju?ju.ju_name:r.ju?r.dun+r.ju.palace+'局':'九宫',when:when.join(' '),
+    palaces:[...list].sort((a,b)=>a.row-b.row||a.col-b.col).map(p=>[['god',[word(p.god)]],['star',[word(p.star)]],['heaven',p.heaven.map(word)],['',p.earth.map(word)],['door',[word(p.door)],p.is_zhishi||p.door&&p.door.is_zhishi],['name',[p.palace]]])};
+}
+let charts=[],at=0;
+function draw(){
+  const c=charts[at];
+  $('#tryJu').textContent=c.ju;$('#tryWhen').textContent=c.when;
+  $('#tryPager').hidden=charts.length<2;$('#tryCount').textContent=(at+1)+' / '+charts.length;
+  $('#tryPrev').disabled=at===0;$('#tryNext').disabled=at===charts.length-1;
+  const grid=$('#tryGrid');grid.textContent='';
+  grid.setAttribute('aria-label',c.ju+' '+c.when+'。'+c.palaces.map(p=>p[5][1][0]+'：'+p.slice(0,5).map(x=>x[1].join('、')).filter(Boolean).join(' ')).join('；'));
+  for(const palace of c.palaces){
+    const cell=document.createElement('div');
+    for(const [name,words,chief] of palace){
+      const s=document.createElement('span');s.className=name;
+      words.forEach((w,i)=>{if(i)s.append(document.createElement('br'));s.append(w)});
+      if(chief){const m=document.createElement('small');m.textContent='使';s.append(m)}
+      cell.append(s);
+    }
+    grid.append(cell);
+  }
+}
+$('#tryPrev').onclick=()=>{at--;draw()};
+$('#tryNext').onclick=()=>{at++;draw()};
+function show(data){
+  const all=data&&Array.isArray(data.results)?data.results.map(x=>x.data):[data];
+  charts=data?all.map(chartOf).filter(Boolean):[];at=0;
+  $('#tryBoard').hidden=!charts.length;
+  $('#try').classList.toggle('drew',charts.length>0);
+  const tip=$('#tryTip');
+  tip.hidden=!data||charts.length>0||pick.value.includes('/calendar/');
+  tip.textContent='返回里没有完整的九宫，画不出盘。去掉请求里的 fields 再发送一次就能看到。';
+  if(charts.length)draw();
+}
 async function run(){
   if(send.disabled)return;
   const secret=key.value.trim();
   if(!secret){state.textContent='请先填写密钥';key.focus();return}
   try{JSON.parse(body.value)}catch(e){state.textContent='请求内容不是正确的 JSON';body.focus();return}
-  send.disabled=true;state.textContent='正在请求';
+  send.disabled=true;send.textContent='发送中';state.textContent='正在请求';
   const from=performance.now();
   try{
     const r=await fetch(pick.value,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+secret},body:body.value});
-    let text=await r.text();
-    try{text=pretty(JSON.parse(text))}catch(e){}
+    let text=await r.text(),data=null;
+    try{data=JSON.parse(text);text=pretty(data)}catch(e){}
     const left=r.headers.get('X-RateLimit-Remaining');
     state.textContent=r.status+(r.ok?' 成功':' 出错')+'，'+Math.round(performance.now()-from)+' 毫秒'+(left===null?'':'，本分钟还可调用 '+left+' 次');
     if(text.length>200000)out.textContent=text;else paint(out,text);
+    out.scrollTop=0;show(r.ok?data:null);
   }catch(e){state.textContent='没有连上服务器，请检查网络后再试'}
-  send.disabled=false;
+  send.disabled=false;send.textContent='发送';
 }
 send.onclick=run;
 for(const x of [body,key])x.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey||x===key)){e.preventDefault();run()}});
