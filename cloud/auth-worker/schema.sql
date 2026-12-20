@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS license_keys (
   created_at   INTEGER NOT NULL,
   activated_at INTEGER NOT NULL DEFAULT 0,
   expires_at   INTEGER NOT NULL DEFAULT 0,
-  revoked_at   INTEGER NOT NULL DEFAULT 0
+  revoked_at   INTEGER NOT NULL DEFAULT 0,
+  code         TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_license_keys_user ON license_keys (user_id);
