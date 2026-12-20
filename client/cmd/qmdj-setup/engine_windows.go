@@ -178,7 +178,7 @@ func (i *installer) install(wizard, closeApp bool, report func(stage), logPath f
 	if err = available(dir); err != nil {
 		return err
 	}
-	restore, err := preserveProgram(dir)
+	restore, err := preserveProgram(dir, func(msg string) { fmt.Fprintln(log, msg) })
 	if err != nil {
 		return err
 	}

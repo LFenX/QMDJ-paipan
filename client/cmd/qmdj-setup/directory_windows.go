@@ -121,7 +121,10 @@ func actualDir(raw string) (string, error) {
 }
 
 func hasProgram(dir string) bool {
-	path := filepath.Join(dir, "qmdj.exe")
+	return isProgramFile(filepath.Join(dir, "qmdj.exe"))
+}
+
+func isProgramFile(path string) bool {
 	fi, err := os.Lstat(path)
 	if err != nil || !fi.Mode().IsRegular() {
 		return false
@@ -191,7 +194,7 @@ func available(dir string) error {
 				return occupied
 			}
 		default:
-			if !program {
+			if !program && !isBackup(filepath.Join(dir, item.Name())) {
 				return occupied
 			}
 		}

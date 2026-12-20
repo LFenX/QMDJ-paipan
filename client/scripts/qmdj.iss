@@ -101,3 +101,76 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then MarkStage('finish');
 end;
+
+
+{ 卸载时已没有安装器进程。只读取 Windows Go 程序 .data 起始的内联 buildinfo，
+  不执行目录中的程序，也不凭通配符删除文件。 }
+function ReadWordAt(const Data: AnsiString; P: Integer): Integer;
+begin
+  Result := Ord(Data[P]) + Ord(Data[P+1]) * 256;
+end;
+
+function IsBackupProgram(const FileName: String): Boolean;
+var
+  Data: AnsiString;
+  P, I, Sections, At, N: Integer;
+  Main: String;
+begin
+  Result := False;
+  if not LoadStringFromFile(FileName, Data) then Exit;
+  N := Length(Data);
+  if (N < 512) or (Copy(Data, 1, 2) <> 'MZ') then Exit;
+  P := ReadWordAt(Data, 61) + 1;
+  if (P + 24 > N) or (Copy(Data, P, 4) <> 'PE'#0#0) then Exit;
+  Sections := ReadWordAt(Data, P+6);
+  P := P + 24 + ReadWordAt(Data, P+20);
+  for I := 1 to Sections do begin
+    if P + 40 > N then Exit;
+    if Copy(Data, P, 6) = '.data'#0 then begin
+      if ReadWordAt(Data, P+22) >= 1024 then Exit;
+      At := ReadWordAt(Data, P+20) + ReadWordAt(Data, P+22) * 65536 + 1;
+      if (At < 1) or (At > N - 256) then Exit;
+      if (Ord(Data[At]) <> 255) or (Copy(Data, At+1, 15) <> ' Go buildinf:'#8#2) then Exit;
+      { 版本号后面是变长模块长度、16 字节固定前缀和主包路径。 }
+      At := At + 32;
+      if Ord(Data[At]) >= 128 then Exit;
+      At := At + 1 + Ord(Data[At]);
+      for P := 0 to 4 do begin
+        At := At + 1;
+        if Ord(Data[At-1]) < 128 then Break;
+      end;
+      Main := 'path'#9'github.com/LFenX/QMDJ-paipan/client/cmd/qmdj'#10;
+      Result := Copy(Data, At+16, Length(Main)) = Main;
+      Exit;
+    end;
+    P := P + 40;
+  end;
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  Item: TFindRec;
+  Folder: String;
+  I: Integer;
+  Valid: Boolean;
+begin
+  if Step <> usUninstall then Exit;
+  Folder := AddBackslash(ExpandConstant('{app}'));
+  if FindFirst(Folder + '.qmdj-????????.bak', Item) then begin
+    try
+      repeat
+        { 跳过目录、重解析点和大小异常的文件。 }
+        Valid := (Length(Item.Name) = 18) and (Copy(Item.Name, 1, 6) = '.qmdj-') and
+          (Copy(Item.Name, 15, 4) = '.bak') and ((Item.Attributes and $410) = 0) and
+          (Item.SizeHigh = 0) and (Item.SizeLow <= 67108864);
+        if Valid then begin
+          for I := 7 to 14 do
+            if Pos(Item.Name[I], 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567') = 0 then Valid := False;
+          if Valid and IsBackupProgram(Folder + Item.Name) then DeleteFile(Folder + Item.Name);
+        end;
+      until not FindNext(Item);
+    finally
+      FindClose(Item);
+    end;
+  end;
+end;

@@ -82,7 +82,7 @@ function Invoke-QmdjPathCase([string]$Label, [string]$Choice, [string]$Folder = 
         try { Invoke-QmdjTestPackage $next @('--silent') $false }
         finally { $env:QMDJ_TEST_DISK_FULL = $null }
         Assert-QmdjInstalled $Folder $upgradeHash
-        if (Get-ChildItem -Force -LiteralPath $Folder -Filter '.old-*') { throw '失败后遗留备份。' }
+        if (Get-ChildItem -Force -LiteralPath $Folder -Filter '.qmdj-*.bak') { throw '失败后遗留备份。' }
     }
     $env:QMDJ_TEST_INSTALL_DIR = Join-Path $testRoot '不应使用'
     Invoke-QmdjTestPackage $installed @('--upgrade')
@@ -158,13 +158,25 @@ try {
     $probeHash = (Get-FileHash -LiteralPath $inputFile -Algorithm SHA256).Hash
     $next = New-QmdjTestInstaller '0.2.0' $probeHash
     $env:QMDJ_TEST_INSTALL_DIR = Join-Path $testRoot '不应使用'
+    # 真实主包和不同名备份混放，验证清理时同时检查名称和主包。
+    $stale = Join-Path $program '.qmdj-ABCDEFG2.bak'
+    $lookalike = Join-Path $program '.qmdj-ABCDEFG3.bak'
+    $personal = Join-Path $program '.qmdj-mybackup.bak'
+    Copy-Item -LiteralPath $payload -Destination $stale
     Invoke-QmdjTestPackage $next @('--silent','--update')
+    if (Test-Path -LiteralPath $stale) { throw '更新未清理旧版备份。' }
+    Copy-Item -LiteralPath $payload -Destination $stale
+    Copy-Item -LiteralPath $payload -Destination $personal
+    Copy-Item -LiteralPath (Join-Path $program 'unins000.exe') -Destination $lookalike
+    $otherHash = (Get-FileHash -LiteralPath $lookalike).Hash
     Assert-QmdjInstalled $program $probeHash
     $opened = Join-Path $program 'opened.txt'
     if (-not (Test-Path -LiteralPath $opened)) { throw '更新后没有自动启动。' }
     Invoke-QmdjTestPackage $old @('--silent') $false
     Assert-QmdjInstalled $program $probeHash
     Invoke-QmdjUninstall $program
+    if ((Test-Path -LiteralPath $stale) -or (Get-FileHash -LiteralPath $personal).Hash -ne $hash -or
+        (Get-FileHash -LiteralPath $lookalike).Hash -ne $otherHash) { throw '卸载没有准确识别本程序备份。' }
     if (-not (Test-Path -LiteralPath $opened)) { throw '卸载删除了不属于安装包的文件。' }
     Write-Host '保留位置升级、自动打开、拒绝降级、卸载保留数据通过。'
 
