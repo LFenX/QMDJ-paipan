@@ -34,8 +34,13 @@ export function TopBar({
   const signedIn = Boolean(account?.signed_in)
   const showUpdate = Boolean(updates && isActionableUpdate(updates.status))
 
+  const showBanner = Boolean(signedIn && account && (showUpdate || account.offline))
+
   return (
-    <header className="qm-topbar" aria-label={STRINGS.topBarAria}>
+    <header
+      className={showBanner ? 'qm-topbar has-banner' : 'qm-topbar'}
+      aria-label={STRINGS.topBarAria}
+    >
       <strong className="qm-wordmark">{STRINGS.appName}</strong>
 
       <nav className={isOwner ? 'qm-tb-nav has-admin' : 'qm-tb-nav'} aria-label={STRINGS.mainNavAria}>
