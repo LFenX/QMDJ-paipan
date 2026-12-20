@@ -189,6 +189,9 @@ type response struct {
 	id     string
 }
 
+// ResponseController 需要穿过日志包装器设置单次下载的写入期限。
+func (w *response) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (w *response) WriteHeader(code int) {
 	if w.status == 0 {
 		w.status = code
@@ -216,6 +219,7 @@ func apiHandler(c config, keys *keyring, out io.Writer) http.Handler {
 	handler := chartapi.NewHandler(chartapi.Options{
 		Version: version, Origin: c.origin, Policy: chartapi.PagePolicy + "; img-src 'self' data:", Bearer: true,
 		PublicGET: map[string]http.HandlerFunc{
+			legacyPath:              c.legacy.serve,
 			"/download":             download.redirect,
 			"/favicon.ico":          icon("image/x-icon", favicon),
 			"/apple-touch-icon.png": icon("image/png", touchIcon),

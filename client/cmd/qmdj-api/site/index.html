@@ -34,7 +34,7 @@ article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-heigh
 .say{padding:40px clamp(20px,3.2vw,56px) 60px;min-width:0}
 .say>*{max-width:72ch}
 .show{background:var(--code);color:var(--codetext);padding:40px clamp(16px,2.2vw,36px) 60px;min-width:0}
-.show>div{position:sticky;top:24px;display:grid;gap:16px}
+.show>div{position:sticky;top:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 article.full{grid-template-columns:minmax(0,1fr)}
 article.full .say>*{max-width:none}
 h1{margin:0 0 10px;font:600 29px/1.35 var(--serif)}
@@ -72,8 +72,20 @@ pre{margin:0;padding:14px 16px;overflow:auto;max-height:min(62vh,560px);font:13p
 .board>div:not(:nth-child(3n)){border-right-width:1px}
 .board>div:nth-child(-n+6){border-bottom-width:1px}
 .board span:nth-child(even){text-align:right}
-.board .god{color:#c4b5fd}.board .star{color:#80c4ef}.board .heaven{color:#f29a7a}.board .door{color:#6fe39a}
+:is(.board,.legend) .god{color:#c4b5fd}:is(.board,.legend) .star{color:#80c4ef}:is(.board,.legend) .heaven{color:#f29a7a}:is(.board,.legend) .door{color:#6fe39a}
 .board .name{font-family:var(--sans);font-weight:600}
+.board small{margin-left:3px;font:11px var(--sans)}
+/* 调试结果画成的九宫 */
+.drawn{margin:18px 0 0}
+.drawn figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;width:min(100%,430px);margin:0 auto 10px;font-size:13px;color:var(--codemute)}
+.drawn figcaption b{font:600 17px/1.5 var(--serif);color:var(--codetext)}
+.pager{display:flex;align-items:center;gap:8px;margin-left:auto}
+.pager i{font-style:normal}
+.pager button{height:30px;padding:0 10px;border:1px solid var(--codeline);border-radius:8px;background:none;color:var(--codetext);font-size:13px}
+.pager button:disabled{opacity:.4;cursor:default}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;margin:10px 0 0;font-size:13px;color:var(--codetext)}
+.tip{margin:12px 2px 0;font-size:13.5px;color:var(--codemute)}
+@media(min-width:1081px){.drew pre{max-height:max(150px,calc(100vh - 650px))}}
 /* 在线调试 */
 .field{display:grid;gap:6px;margin:0 0 16px}
 .field label{font-size:14px;color:var(--text2)}
@@ -85,9 +97,10 @@ pre{margin:0;padding:14px 16px;overflow:auto;max-height:min(62vh,560px);font:13p
 .get{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
 .get span{color:var(--muted);font-size:14px}
 .get .go{display:inline-flex;align-items:center;height:44px;border-radius:10px;text-decoration:none}
-.go{background:var(--accent);border-color:transparent;color:#fff;font-weight:600;padding:0 28px}
+:is(.get,.actions) .go{background:var(--accent);border-color:transparent;color:#fff;font-weight:600;padding:0 28px}
+:is(.get,.actions) .go:hover{filter:brightness(1.06)}
 .actions button:disabled{opacity:.55;cursor:default}
-@media(prefers-color-scheme:dark){.go{color:#1c1c1a}}
+@media(prefers-color-scheme:dark){:is(.get,.actions) .go{color:#1c1c1a}}
 .search{width:min(100%,420px);height:42px;border:1px solid var(--line2);border-radius:10px;background:var(--card);padding:0 14px}
 .values td:nth-child(1),.values td:nth-child(4){font:13px/1.6 var(--mono);overflow-wrap:anywhere}
 .values td:nth-child(1){color:var(--ink);width:30%}
@@ -164,7 +177,7 @@ print(result)</pre><pre data-code="curl" hidden>curl https://qmdj.lfen.ink/v1/pa
       "minute": 30
   }),
 });
-console.log(await response.json());</pre></div><div class="board" role="img" aria-label="用返回结果画出的九宫"><div><span class="god">六合</span><span class="star">天禽</span><span class="heaven">丁</span><span>甲子戊</span><span class="door">开</span><span class="name">巽四</span></div><div><span class="god">太阴</span><span class="star">天蓬</span><span class="heaven">丙</span><span>甲辰壬</span><span class="door">休</span><span class="name">离九</span></div><div><span class="god">螣蛇</span><span class="star">天冲</span><span class="heaven">甲午辛</span><span>甲申庚<br>乙</span><span class="door">生</span><span class="name">坤二</span></div><div><span class="god">白虎</span><span class="star">天辅</span><span class="heaven">甲申庚<br>乙</span><span>甲戌己</span><span class="door">惊</span><span class="name">震三</span></div><div><span class="god"></span><span class="star">天心</span><span class="heaven"></span><span>乙</span><span class="door"></span><span class="name">中五</span></div><div><span class="god">值符</span><span class="star">天任</span><span class="heaven">甲寅癸</span><span>丁</span><span class="door">伤</span><span class="name">兑七</span></div><div><span class="god">玄武</span><span class="star">天英</span><span class="heaven">甲辰壬</span><span>甲寅癸</span><span class="door">死</span><span class="name">艮八</span></div><div><span class="god">九地</span><span class="star">天芮</span><span class="heaven">甲子戊</span><span>甲午辛</span><span class="door">景</span><span class="name">坎一</span></div><div><span class="god">九天</span><span class="star">天柱</span><span class="heaven">甲戌己</span><span>丙</span><span class="door">杜</span><span class="name">乾六</span></div></div></div></div></article>
+console.log(await response.json());</pre></div><div class="board" role="img" aria-label="用返回结果画出的九宫"><div><span class="god">六合</span><span class="star">天禽</span><span class="heaven">丁</span><span>甲子戊</span><span class="door">开</span><span class="name">巽四</span></div><div><span class="god">太阴</span><span class="star">天蓬</span><span class="heaven">丙</span><span>甲辰壬</span><span class="door">休</span><span class="name">离九</span></div><div><span class="god">螣蛇</span><span class="star">天冲</span><span class="heaven">甲午辛</span><span>甲申庚<br>乙</span><span class="door">生<small>使</small></span><span class="name">坤二</span></div><div><span class="god">白虎</span><span class="star">天辅</span><span class="heaven">甲申庚<br>乙</span><span>甲戌己</span><span class="door">惊</span><span class="name">震三</span></div><div><span class="god"></span><span class="star">天心</span><span class="heaven"></span><span>乙</span><span class="door"></span><span class="name">中五</span></div><div><span class="god">值符</span><span class="star">天任</span><span class="heaven">甲寅癸</span><span>丁</span><span class="door">伤</span><span class="name">兑七</span></div><div><span class="god">玄武</span><span class="star">天英</span><span class="heaven">甲辰壬</span><span>甲寅癸</span><span class="door">死</span><span class="name">艮八</span></div><div><span class="god">九地</span><span class="star">天芮</span><span class="heaven">甲子戊</span><span>甲午辛</span><span class="door">景</span><span class="name">坎一</span></div><div><span class="god">九天</span><span class="star">天柱</span><span class="heaven">甲戌己</span><span>丙</span><span class="door">杜</span><span class="name">乾六</span></div></div></div></div></article>
 <article id="download" class=full><div class="say"><h1>下载客户端</h1><p class="lead">排盘、创建密钥都在客户端里。这里下载的始终是最新版。</p><p class="get"><a class="go" href="/download">下载 Windows 客户端</a><span>Windows 10 或 11（64 位），约 11 MB</span></p><h3>安装</h3><ol><li>打开下载好的文件，按提示安装，不需要管理员权限。</li><li>用邮箱注册并登录。</li><li>填入激活码，就可以排盘了。激活码由软件作者发放。</li></ol><p class="note">如果 Windows 提示“已保护你的电脑”，点“更多信息”，再点“仍要运行”。出现这个提示，是因为安装包还没有数字签名。</p><p>只想要排盘函数，或想用原来的旧客户端，请看 <a href="#legacy">旧版和 Python 文件</a>。</p><h3>更新</h3><p>有新版本时客户端会提醒，点一下就能更新，不用再来这里下载。登录状态和设置都会保留。</p><h3>想先了解排盘</h3><p><a href="/guide">排盘规则图解</a> 把每一步都做成了动画，不装客户端也能看。</p><div class="next"><a href="#start">上一页：快速开始</a><a href="#legacy">下一页：旧版和 Python 文件</a></div></div></article>
 <article id="legacy"><div class="say"><h1>旧版和 Python 文件</h1><p class="lead">一个压缩包，里面有排盘函数、旧客户端的源码和旧客户端程序。</p><p class="get"><a class="go" href="/download/qmdj-legacy.zip">下载压缩包</a><span>ZIP，约 20 MB。不用登录，不用激活，断网也能用</span></p><div class="wrap"><table><tr><th>文件</th><th>是什么</th><th>怎么用</th></tr><tr><td><code>qmdj_paipan.py</code></td><td>排盘函数。输入时间，返回整张盘</td><td>放到自己的程序旁边调用。要有 Python 3.9 以上，不用装别的</td></tr><tr><td><code>SpaDigiX.exe</code></td><td>旧客户端</td><td>先解压，再双击打开。Windows 10 或 11（64 位）</td></tr><tr><td><code>SpaDigiX.py</code></td><td>旧客户端的源码，界面和计算都在这一个文件里</td><td><code>pip install PyQt6 pywin32</code> 后用 Python 运行</td></tr><tr><td><code>使用说明.txt</code></td><td>上面三个文件的用法</td><td></td></tr></table></div><h3>和原来的旧版相比</h3><ul><li>农历可以选闰月，“获取当前时间”也能正确填入闰月。</li><li>交节当天按交节的时刻区分前后，精确到分。</li><li>不存在的日期会给出提示，不会闪退。</li><li>打开就能用，不用登录。窗口缩小时文字不会被挡住。</li></ul><p>旧版不再加新功能。新功能都在 <a href="#download">新客户端</a> 里，两者排出来的盘相同。</p><div class="next"><a href="#download">上一页：下载客户端</a><a href="#key">下一页：密钥</a></div></div><div class="show"><div><div class="block"><div class="bar"><span>调用排盘函数</span><span class="grow"></span><button data-copy>复制</button></div><pre>from qmdj_paipan import paipan_solar, paipan_lunar
 
@@ -209,7 +222,7 @@ print(result)</pre><pre data-code="curl" hidden>curl https://qmdj.lfen.ink/v1/de
   }),
 });
 console.log(await response.json());</pre></div><div class="block"><div class="bar"><span>返回</span><span class="grow"></span><button data-copy>复制</button></div><pre data-json>{"key": "阴遁4局-丁巳"}</pre></div></div></div></article>
-<article id="try"><div class="say"><h1>在线调试</h1><p class="lead">填上密钥，直接在这里发请求。</p><div class="field"><label for="tryKey">密钥</label><input id="tryKey" type="password" autocomplete="off" spellcheck="false" placeholder="qmdj-sk-…"><small>只用于这个页面的请求，不会保存，刷新后要重新填。</small></div><div class="field"><label for="tryPath">接口</label><select id="tryPath"><option>/v1/paipan/solar</option><option>/v1/paipan/lunar</option><option>/v1/paipan/ganzhi</option><option>/v1/paipan/now</option><option>/v1/detail/solar</option><option>/v1/detail/lunar</option><option>/v1/detail/ganzhi</option><option>/v1/detail/now</option><option>/v1/batch</option><option>/v1/range</option><option>/v1/calendar/day</option><option>/v1/calendar/lunar-year</option><option>/v1/calendar/jieqi</option></select></div><div class="field"><label for="tryBody">请求内容</label><textarea id="tryBody" spellcheck="false"></textarea></div><div class="actions"><button class="go" id="trySend">发送</button><button id="tryReset">恢复示例</button></div><div class="next"><a href="#choose">上一页：官方还是本机</a><a href="#paipan">下一页：排盘</a></div></div><div class="show"><div><div class="block"><div class="bar"><span id="tryState" role="status">还没有发送</span><span class="grow"></span><button data-copy>复制</button></div><pre id="tryOut">结果会显示在这里。</pre></div></div></div></article>
+<article id="try"><div class="say"><h1>在线调试</h1><p class="lead">填上密钥，直接在这里发请求。</p><div class="field"><label for="tryKey">密钥</label><input id="tryKey" type="password" autocomplete="off" spellcheck="false" placeholder="qmdj-sk-…"><small>只用于这个页面的请求，不会保存，刷新后要重新填。</small></div><div class="field"><label for="tryPath">接口</label><select id="tryPath"><option>/v1/paipan/solar</option><option>/v1/paipan/lunar</option><option>/v1/paipan/ganzhi</option><option>/v1/paipan/now</option><option>/v1/detail/solar</option><option>/v1/detail/lunar</option><option>/v1/detail/ganzhi</option><option>/v1/detail/now</option><option>/v1/batch</option><option>/v1/range</option><option>/v1/calendar/day</option><option>/v1/calendar/lunar-year</option><option>/v1/calendar/jieqi</option></select></div><div class="field"><label for="tryBody">请求内容</label><textarea id="tryBody" spellcheck="false"></textarea></div><div class="actions"><button class="go" id="trySend">发送</button><button id="tryReset">恢复示例</button></div><div class="next"><a href="#choose">上一页：官方还是本机</a><a href="#paipan">下一页：排盘</a></div></div><div class="show"><div><div class="block"><div class="bar"><span id="tryState" role="status">还没有发送</span><span class="grow"></span><button data-copy>复制</button></div><pre id="tryOut">结果会显示在这里。</pre></div><p class="tip" id="tryTip" hidden></p><figure class="drawn" id="tryBoard" hidden><figcaption><b id="tryJu"></b><span id="tryWhen"></span><span class="pager" id="tryPager" hidden><button id="tryPrev" aria-label="上一张">上一张</button><i id="tryCount"></i><button id="tryNext" aria-label="下一张">下一张</button></span></figcaption><div class="board" id="tryGrid" role="img"></div><p class="legend"><span class="god">八神</span><span class="star">九星</span><span class="heaven">天盘</span><span>地盘</span><span class="door">八门</span><span class="name">宫</span></p></figure></div></div></article>
 <article id="paipan"><div class="say"><h1>排盘</h1><p class="lead">给一个时间，返回排好的九宫。</p><h3>按公历</h3><div class="route"><b>POST 或 GET</b><span>/v1/paipan/solar</span></div><div class="wrap"><table><tr><th>参数</th><th>类型</th><th>说明</th></tr><tr><td><code>year</code> <code>month</code> <code>day</code></td><td>整数</td><td><span class="need">必填。</span>公历日期，1900-02-01 到 2100-12-31</td></tr><tr><td><code>hour</code></td><td>整数</td><td>时，0 到 23，不填为 0</td></tr><tr><td><code>minute</code></td><td>整数</td><td>分，0 到 59，不填为 0。交节当天用它判断在交节之前还是之后</td></tr></table></div><h3>按农历</h3><div class="route"><b>POST 或 GET</b><span>/v1/paipan/lunar</span></div><p>参数相同，日期写农历，再加一项：</p><div class="wrap"><table><tr><th>参数</th><th>类型</th><th>说明</th></tr><tr><td><code>is_leap_month</code></td><td>布尔</td><td>是不是闰月，不填为 <code>false</code>。闰六月写 <code>"month": 6, "is_leap_month": true</code></td></tr></table></div><h3>按干支</h3><div class="route"><b>POST 或 GET</b><span>/v1/paipan/ganzhi</span></div><p>直接给四柱和节气：</p><div class="wrap"><table><tr><th>参数</th><th>类型</th><th>说明</th></tr><tr><td><code>year</code> <code>month</code> <code>day</code> <code>hour</code></td><td>文字</td><td><span class="need">必填。</span>四柱，例如 <code>丙午</code>。不检查四柱之间是否对得上</td></tr><tr><td><code>jieqi</code></td><td>文字</td><td><span class="need">必填。</span>节气，例如 <code>大雪</code></td></tr></table></div><p>没有对应的日期，所以返回里的 <code>solar</code>、<code>lunar</code> 是 <code>null</code>。</p><h3>按现在的时间</h3><div class="route"><b>POST 或 GET</b><span>/v1/paipan/now</span></div><p>不用参数，按请求到达时的北京时间排盘。</p><h3>返回</h3><div class="wrap"><table><tr><th>值</th><th>说明</th></tr><tr><td><code>board_key</code></td><td>这张盘的唯一标识：遁、局数、时柱</td></tr><tr><td><code>pillars</code></td><td>年、月、日、时四柱</td></tr><tr><td><code>jieqi</code> <code>dun</code> <code>yuan</code> <code>ju</code></td><td>节气、遁、元、局</td></tr><tr><td><code>xunshou</code> <code>zhifu</code> <code>zhishi</code></td><td>旬首、值符星、值使门，后两者带有所落的宫</td></tr><tr><td><code>palaces</code></td><td>九宫，按宫号 1 到 9。<code>row</code>、<code>col</code> 是画图时的行和列，从 0 起，上南下北</td></tr><tr><td><code>god</code> <code>star</code> <code>door</code></td><td>八神、九星、八门。中五没有神和门，是空文字</td></tr><tr><td><code>earth</code> <code>heaven</code></td><td>地盘、天盘。坤二与中五寄在一起，所以有两项；中五的天盘为空</td></tr></table></div><div class="next"><a href="#try">上一页：在线调试</a><a href="#detail">下一页：每一步的计算值</a></div></div><div class="show"><div><div class="block"><div class="bar tabs"><button data-lang="python" aria-selected="true">Python</button><button data-lang="curl" aria-selected="false">curl</button><button data-lang="js" aria-selected="false">JavaScript</button><span class="grow"></span><a href="#try" data-try="/v1/paipan/solar">在线调试</a><button data-copy>复制</button></div><pre data-code="python"># call 函数见“快速开始”
 result = call("/v1/paipan/solar", {
     "year": 2026, "month": 12, "day": 20, "hour": 10,
@@ -651,27 +664,71 @@ function pretty(v,pad=''){
   return a+'\n'+inner+parts.join(',\n'+inner)+'\n'+pad+z;
 }
 // 在线调试。密钥只留在输入框里，不保存
-const examples={"/v1/paipan/solar": {"year": 2026, "month": 12, "day": 20, "hour": 10, "minute": 30}, "/v1/paipan/lunar": {"year": 2025, "month": 6, "day": 8, "is_leap_month": true, "hour": 10}, "/v1/paipan/ganzhi": {"year": "丙午", "month": "庚子", "day": "戊辰", "hour": "丁巳", "jieqi": "大雪"}, "/v1/paipan/now": {}, "/v1/detail/solar": {"year": 2026, "month": 12, "day": 20, "hour": 10, "minute": 30, "fields": ["key", "dingju.ju_name", "bamen.path", "palaces[].star.text"]}, "/v1/detail/lunar": {"year": 2025, "month": 6, "day": 8, "is_leap_month": true, "hour": 10}, "/v1/detail/ganzhi": {"year": "丙午", "month": "庚子", "day": "戊辰", "hour": "丁巳", "jieqi": "大雪"}, "/v1/detail/now": {"fields": ["key", "dingju.ju_name", "bamen.path", "palaces[].star.text"]}, "/v1/batch": {"items": [{"type": "solar", "year": 2026, "month": 12, "day": 20, "hour": 10, "minute": 30}, {"type": "ganzhi", "year": "丙午", "month": "庚子", "day": "戊辰", "hour": "丁巳", "jieqi": "大雪"}, {"type": "solar", "year": 2023, "month": 2, "day": 30}], "fields": ["key"]}, "/v1/range": {"start": {"year": 2026, "month": 12, "day": 20}, "end": {"year": 2026, "month": 12, "day": 20, "hour": 6}, "every_minutes": 120, "fields": ["key"]}, "/v1/calendar/day": {"type": "solar", "year": 2026, "month": 12, "day": 20}, "/v1/calendar/lunar-year": {"year": 2025}, "/v1/calendar/jieqi": {"year": 2026}};
+const examples={"/v1/paipan/solar": {"year": 2026, "month": 12, "day": 20, "hour": 10, "minute": 30}, "/v1/paipan/lunar": {"year": 2025, "month": 6, "day": 8, "is_leap_month": true, "hour": 10}, "/v1/paipan/ganzhi": {"year": "丙午", "month": "庚子", "day": "戊辰", "hour": "丁巳", "jieqi": "大雪"}, "/v1/paipan/now": {}, "/v1/detail/solar": {"year": 2026, "month": 12, "day": 20, "hour": 10, "minute": 30}, "/v1/detail/lunar": {"year": 2025, "month": 6, "day": 8, "is_leap_month": true, "hour": 10}, "/v1/detail/ganzhi": {"year": "丙午", "month": "庚子", "day": "戊辰", "hour": "丁巳", "jieqi": "大雪"}, "/v1/detail/now": {}, "/v1/batch": {"items": [{"type": "solar", "year": 2026, "month": 12, "day": 20, "hour": 10, "minute": 30}, {"type": "ganzhi", "year": "丙午", "month": "庚子", "day": "戊辰", "hour": "丁巳", "jieqi": "大雪"}, {"type": "solar", "year": 2023, "month": 2, "day": 30}]}, "/v1/range": {"start": {"year": 2026, "month": 12, "day": 20}, "end": {"year": 2026, "month": 12, "day": 20, "hour": 6}, "every_minutes": 120}, "/v1/calendar/day": {"type": "solar", "year": 2026, "month": 12, "day": 20}, "/v1/calendar/lunar-year": {"year": 2025}, "/v1/calendar/jieqi": {"year": 2026}};
 const pick=$('#tryPath'),body=$('#tryBody'),out=$('#tryOut'),state=$('#tryState'),send=$('#trySend'),key=$('#tryKey');
 function load(){body.value=pretty(examples[pick.value])}
 pick.onchange=$('#tryReset').onclick=load;load();
 for(const a of $$('[data-try]'))a.onclick=()=>{pick.value=a.dataset.try;load()};
+// 把返回结果画成九宫。两类接口的字段写法不同，先统一
+const word=v=>v&&typeof v==='object'?v.text:v||'';
+function chartOf(r){
+  const list=r&&r.palaces;
+  if(!Array.isArray(list)||list.length!==9||!list.every(p=>p&&p.palace&&p.star&&Array.isArray(p.earth)&&Array.isArray(p.heaven)&&'god'in p&&'door'in p&&p.row>=0&&p.col>=0))return null;
+  const t=r.pillars,ju=r.dingju,q=r.jieqi||ju&&ju.jieqi,when=t?[word(t.year)+'年',word(t.month)+'月',word(t.day)+'日',word(t.hour)+'时']:[];
+  if(q)when.push(q);
+  const yuan=r.yuan||ju&&ju.yuan;
+  if(yuan)when.push(yuan);
+  return {ju:ju?ju.ju_name:r.ju?r.dun+r.ju.palace+'局':'九宫',when:when.join(' '),
+    palaces:[...list].sort((a,b)=>a.row-b.row||a.col-b.col).map(p=>[['god',[word(p.god)]],['star',[word(p.star)]],['heaven',p.heaven.map(word)],['',p.earth.map(word)],['door',[word(p.door)],p.is_zhishi||p.door&&p.door.is_zhishi],['name',[p.palace]]])};
+}
+let charts=[],at=0;
+function draw(){
+  const c=charts[at];
+  $('#tryJu').textContent=c.ju;$('#tryWhen').textContent=c.when;
+  $('#tryPager').hidden=charts.length<2;$('#tryCount').textContent=(at+1)+' / '+charts.length;
+  $('#tryPrev').disabled=at===0;$('#tryNext').disabled=at===charts.length-1;
+  const grid=$('#tryGrid');grid.textContent='';
+  grid.setAttribute('aria-label',c.ju+' '+c.when+'。'+c.palaces.map(p=>p[5][1][0]+'：'+p.slice(0,5).map(x=>x[1].join('、')).filter(Boolean).join(' ')).join('；'));
+  for(const palace of c.palaces){
+    const cell=document.createElement('div');
+    for(const [name,words,chief] of palace){
+      const s=document.createElement('span');s.className=name;
+      words.forEach((w,i)=>{if(i)s.append(document.createElement('br'));s.append(w)});
+      if(chief){const m=document.createElement('small');m.textContent='使';s.append(m)}
+      cell.append(s);
+    }
+    grid.append(cell);
+  }
+}
+$('#tryPrev').onclick=()=>{at--;draw()};
+$('#tryNext').onclick=()=>{at++;draw()};
+function show(data){
+  const all=data&&Array.isArray(data.results)?data.results.map(x=>x.data):[data];
+  charts=data?all.map(chartOf).filter(Boolean):[];at=0;
+  $('#tryBoard').hidden=!charts.length;
+  $('#try').classList.toggle('drew',charts.length>0);
+  const tip=$('#tryTip');
+  tip.hidden=!data||charts.length>0||pick.value.includes('/calendar/');
+  tip.textContent='返回里没有完整的九宫，画不出盘。去掉请求里的 fields 再发送一次就能看到。';
+  if(charts.length)draw();
+}
 async function run(){
   if(send.disabled)return;
   const secret=key.value.trim();
   if(!secret){state.textContent='请先填写密钥';key.focus();return}
   try{JSON.parse(body.value)}catch(e){state.textContent='请求内容不是正确的 JSON';body.focus();return}
-  send.disabled=true;state.textContent='正在请求';
+  send.disabled=true;send.textContent='发送中';state.textContent='正在请求';
   const from=performance.now();
   try{
     const r=await fetch(pick.value,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+secret},body:body.value});
-    let text=await r.text();
-    try{text=pretty(JSON.parse(text))}catch(e){}
+    let text=await r.text(),data=null;
+    try{data=JSON.parse(text);text=pretty(data)}catch(e){}
     const left=r.headers.get('X-RateLimit-Remaining');
     state.textContent=r.status+(r.ok?' 成功':' 出错')+'，'+Math.round(performance.now()-from)+' 毫秒'+(left===null?'':'，本分钟还可调用 '+left+' 次');
     if(text.length>200000)out.textContent=text;else paint(out,text);
+    out.scrollTop=0;show(r.ok?data:null);
   }catch(e){state.textContent='没有连上服务器，请检查网络后再试'}
-  send.disabled=false;
+  send.disabled=false;send.textContent='发送';
 }
 send.onclick=run;
 for(const x of [body,key])x.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey||x===key)){e.preventDefault();run()}});
