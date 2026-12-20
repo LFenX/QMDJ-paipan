@@ -33,35 +33,56 @@ type accountService struct {
 	slots  chan struct{}
 }
 
-func newAccountService(base string) *accountService {
+func newAccountService(base, proxy string) *accountService {
 	const parallel = 32
 	dialer := &net.Dialer{Timeout: attemptLimit, KeepAlive: 30 * time.Second}
+	tr := &http.Transport{
+		Proxy: http.ProxyFromEnvironment, DialContext: dialer.DialContext, ForceAttemptHTTP2: true,
+		TLSHandshakeTimeout: attemptLimit, ResponseHeaderTimeout: 5 * time.Second,
+		MaxConnsPerHost: parallel, MaxIdleConnsPerHost: 8, IdleConnTimeout: 90 * time.Second,
+	}
+	if proxy != "" {
+		installBackup(tr, proxy)
+	}
 	return &accountService{
 		base: base, slots: make(chan struct{}, parallel),
 		client: http.Client{
 			// 连接可由预热和后续核对复用；密钥不能随重定向发往另一地址。
-			Transport: &http.Transport{
-				Proxy: http.ProxyFromEnvironment, DialContext: dialer.DialContext, ForceAttemptHTTP2: true,
-				TLSHandshakeTimeout: attemptLimit, ResponseHeaderTimeout: attemptLimit,
-				MaxConnsPerHost: parallel, MaxIdleConnsPerHost: 8, IdleConnTimeout: 90 * time.Second,
-			},
+			Transport:     tr,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}
 }
 
-func (a *accountService) warm(ctx context.Context) {
+func (a *accountService) keepWarm(ctx context.Context) {
+	tick := time.NewTicker(45 * time.Second)
+	defer tick.Stop()
+	for {
+		if !a.warm(ctx) && ctx.Err() == nil {
+			a.warm(ctx)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func (a *accountService) warm(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, attemptLimit)
 	defer cancel()
 	// 只需连通账号服务，不需要登录、核对密钥或触发下载。
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, a.base+"/", nil)
 	if err != nil {
-		return
+		return false
 	}
 	resp, err := a.client.Do(req)
-	if err == nil {
-		resp.Body.Close()
+	if err != nil {
+		return false
 	}
+	resp.Body.Close()
+	return !resp.Close
 }
 
 type checkResult struct {

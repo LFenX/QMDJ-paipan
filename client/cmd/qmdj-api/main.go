@@ -31,6 +31,7 @@ var version = "dev"
 
 type config struct {
 	listen, origin, account string
+	proxy                   string
 	logPath                 string
 	legacy                  *legacyArchive
 	stop                    bool
@@ -56,6 +57,11 @@ func parseConfig(args []string) (config, error) {
 	fs.StringVar(&c.origin, "origin", chartapi.OfficialURL, "对外服务地址")
 	fs.StringVar(&c.account, "account", "https://qmdj-auth.lfen.ink", "账号服务地址")
 	fs.StringVar(&c.logPath, "log", "", "访问日志文件")
+	var proxyURL *string
+	fs.Func("proxy", "备用回环 HTTP 代理", func(raw string) error {
+		proxyURL = &raw
+		return nil
+	})
 	var archivePath *string
 	fs.Func("legacy", "旧版 ZIP 文件路径", func(path string) error {
 		archivePath = &path
@@ -63,7 +69,7 @@ func parseConfig(args []string) (config, error) {
 	})
 	fs.BoolVar(&c.stop, "stop", false, "通知正在运行的服务正常停止")
 	if fs.Parse(args) != nil || fs.NArg() != 0 {
-		return c, errors.New("用法：qmdj-api --listen 回环地址:端口 [--origin 服务地址] [--account 账号服务地址] [--log 文件] [--legacy 旧版ZIP文件] [--stop]")
+		return c, errors.New("用法：qmdj-api --listen 回环地址:端口 [--origin 服务地址] [--account 账号服务地址] [--proxy 回环HTTP代理] [--log 文件] [--legacy 旧版ZIP文件] [--stop]")
 	}
 	addr, err := netip.ParseAddrPort(c.listen)
 	if err != nil || !addr.Addr().IsLoopback() || addr.Addr().Zone() != "" {
@@ -74,6 +80,9 @@ func parseConfig(args []string) (config, error) {
 		return c, err
 	}
 	c.account, err = endpoint(c.account)
+	if err == nil && proxyURL != nil {
+		c.proxy, err = proxyAddress(*proxyURL)
+	}
 	if err == nil && archivePath != nil && !c.stop {
 		c.legacy, err = loadLegacy(*archivePath)
 	}
@@ -122,12 +131,11 @@ func run(args []string, out io.Writer) error {
 }
 
 func serve(ctx context.Context, ln net.Listener, c config, out io.Writer) error {
-	account := newAccountService(c.account)
+	account := newAccountService(c.account, c.proxy)
 	defer account.client.CloseIdleConnections()
-	go account.warm(ctx)
 	keys := newKeyring(account.check)
 	c.listen = ln.Addr().String()
-	handler := apiHandler(c, keys, out)
+	handler := account.handler(c, keys, out)
 	server := &http.Server{
 		Handler: handler, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
@@ -135,6 +143,7 @@ func serve(ctx context.Context, ln net.Listener, c config, out io.Writer) error 
 	}
 	background, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	go account.keepWarm(background)
 	stopped := make(chan struct{})
 	go func() { defer close(stopped); keys.reportLoop(background) }()
 	done := make(chan error, 1)

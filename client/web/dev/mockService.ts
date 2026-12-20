@@ -1,5 +1,8 @@
 import type { ApiServiceStatus } from '../src/api/types.ts'
 
+export const DEFAULT_LOCAL_CONCURRENCY = 4
+export const DEFAULT_LOCAL_CORES = 16
+
 export interface MockServiceConfigPatch {
   reset?: boolean
   running?: boolean
@@ -8,6 +11,10 @@ export interface MockServiceConfigPatch {
   error?: string
   busy_ports?: number[]
   open_failed?: boolean
+  concurrency?: number
+  cores?: number
+  omit_concurrency?: boolean
+  concurrency_error?: { status?: number; code?: string; message?: string } | null
 }
 
 export interface MockServiceResult {
@@ -19,6 +26,10 @@ function validPort(port: number): boolean {
   return Number.isInteger(port) && port >= 1024 && port <= 65535
 }
 
+function validConcurrency(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= 256
+}
+
 export class MockApiService {
   private running = false
   private port = 8765
@@ -26,16 +37,25 @@ export class MockApiService {
   private error = ''
   private busyPorts = new Set<number>()
   private openFailed = false
+  private concurrency = DEFAULT_LOCAL_CONCURRENCY
+  private cores = DEFAULT_LOCAL_CORES
+  private omitConcurrency = false
+  private concurrencyError: { status: number; code: string; message: string } | null = null
   public openCount = 0
 
   getStatus(): ApiServiceStatus {
-    return {
+    const base: ApiServiceStatus = {
       running: this.running,
       port: this.port,
       url: this.running ? `http://127.0.0.1:${this.port}` : '',
       requests: this.requests,
       error: this.error,
     }
+    if (!this.omitConcurrency) {
+      base.concurrency = this.concurrency
+      base.cores = this.cores
+    }
+    return base
   }
 
   applyConfig(patch: MockServiceConfigPatch): ApiServiceStatus {
@@ -46,6 +66,10 @@ export class MockApiService {
       this.error = ''
       this.busyPorts.clear()
       this.openFailed = false
+      this.concurrency = DEFAULT_LOCAL_CONCURRENCY
+      this.cores = DEFAULT_LOCAL_CORES
+      this.omitConcurrency = false
+      this.concurrencyError = null
       this.openCount = 0
     }
     if (typeof patch.running === 'boolean') this.running = patch.running
@@ -58,6 +82,24 @@ export class MockApiService {
       this.busyPorts = new Set(patch.busy_ports.filter((p) => typeof p === 'number' && Number.isInteger(p)))
     }
     if (typeof patch.open_failed === 'boolean') this.openFailed = patch.open_failed
+    if (typeof patch.concurrency === 'number' && validConcurrency(patch.concurrency)) {
+      this.concurrency = patch.concurrency
+    }
+    if (typeof patch.cores === 'number' && Number.isInteger(patch.cores) && patch.cores > 0) {
+      this.cores = patch.cores
+    }
+    if (typeof patch.omit_concurrency === 'boolean') {
+      this.omitConcurrency = patch.omit_concurrency
+    }
+    if (patch.concurrency_error === null) {
+      this.concurrencyError = null
+    } else if (patch.concurrency_error && typeof patch.concurrency_error === 'object') {
+      this.concurrencyError = {
+        status: patch.concurrency_error.status ?? 500,
+        code: patch.concurrency_error.code ?? 'storage_error',
+        message: patch.concurrency_error.message ?? '无法保存同时计算设置，请稍后重试',
+      }
+    }
     return this.getStatus()
   }
 
@@ -110,6 +152,33 @@ export class MockApiService {
       }
       this.openCount += 1
     }
+    return { status: 200, body: this.getStatus() }
+  }
+
+  setConcurrency(body: Record<string, unknown>): MockServiceResult {
+    if (this.concurrencyError) {
+      return {
+        status: this.concurrencyError.status,
+        body: {
+          error: {
+            code: this.concurrencyError.code,
+            message: this.concurrencyError.message,
+          },
+        },
+      }
+    }
+    if (typeof body.concurrency !== 'number' || !validConcurrency(body.concurrency)) {
+      return {
+        status: 400,
+        body: {
+          error: {
+            code: 'invalid_concurrency',
+            message: '同时计算数必须是 1 到 256 的整数',
+          },
+        },
+      }
+    }
+    this.concurrency = body.concurrency
     return { status: 200, body: this.getStatus() }
   }
 }

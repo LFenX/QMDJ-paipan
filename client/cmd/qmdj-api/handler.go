@@ -219,14 +219,15 @@ func document(title string, content []byte) chartapi.Page {
 	return chartapi.Page{Content: content, Summary: title, ETag: contentTag(content)}
 }
 
-func apiHandler(c config, keys *keyring, out io.Writer) http.Handler {
+func (a *accountService) handler(c config, keys *keyring, out io.Writer) http.Handler {
 	base, _ := url.Parse(c.origin)
-	download := &latestDownload{account: c.account, now: time.Now}
+	download := &latestDownload{account: a, now: time.Now}
 	handler := chartapi.NewHandler(chartapi.Options{
 		Version: version, Origin: c.origin, Policy: chartapi.PagePolicy + "; img-src 'self' data:", Bearer: true,
 		PublicGET: map[string]http.HandlerFunc{
 			legacyPath:              c.legacy.serve,
 			"/download":             download.redirect,
+			"/download/android":     download.android,
 			"/favicon.ico":          icon("image/x-icon", favicon),
 			"/apple-touch-icon.png": icon("image/png", touchIcon),
 		},

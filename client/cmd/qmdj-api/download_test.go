@@ -72,7 +72,7 @@ func TestPublicDownload(t *testing.T) {
 	if json.Unmarshal(send(h, request("GET", "/openapi.json", "", "")).Body.Bytes(), &doc) != nil {
 		t.Fatal("接口说明异常")
 	}
-	for _, path := range []string{"/download", "/favicon.ico", "/apple-touch-icon.png"} {
+	for _, path := range []string{"/download", "/download/android", "/favicon.ico", "/apple-touch-icon.png"} {
 		if _, ok := doc.Paths[path]; ok {
 			t.Fatal("文档站资源不应加入 OpenAPI")
 		}
@@ -97,7 +97,7 @@ func TestRefreshDownloadVersion(t *testing.T) {
 	}))
 	defer account.Close()
 	now := time.Now()
-	d := &latestDownload{account: account.URL, now: func() time.Time { return now }}
+	d := &latestDownload{account: newAccountService(account.URL, ""), now: func() time.Time { return now }}
 	for _, tc := range []struct {
 		advance time.Duration
 		version string
@@ -164,7 +164,7 @@ func TestConcurrentDownloads(t *testing.T) {
 		io.WriteString(w, `{"version":"12.34.56"}`)
 	}))
 	defer account.Close()
-	d := &latestDownload{account: account.URL, now: time.Now}
+	d := &latestDownload{account: newAccountService(account.URL, ""), now: time.Now}
 	var wg sync.WaitGroup
 	for range 32 {
 		wg.Go(func() {

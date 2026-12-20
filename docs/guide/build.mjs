@@ -170,7 +170,7 @@ const PARTS = [
       <p>遇到不懂的词，看<a href="#words">名词解释</a>。目录里可以直接跳到任何一步。</p>
       <p class="go"><a href="#read">先看懂一张盘</a><a href="#s1">直接看第 1 步</a><a href="#try">换个时间试试</a></p>
       <h3>直接用软件排盘</h3>
-      <p>客户端输入时间就能出盘，用的是同一套规则。下载的始终是最新版，<a href="${API_DOCS}#download">安装说明在这里</a>。</p>
+      <p>客户端输入时间就能出盘，用的是同一套规则。下载的始终是最新版，<a href="${API_DOCS}#download">安卓版和安装说明在这里</a>。</p>
       <p class="go"><a href="${API_DOCS}download">下载 Windows 客户端</a></p>
     </div>
     ${figure(D.fullBoard(sample), `例子的完整结果。${BOARD_KEY}`, 'result')}

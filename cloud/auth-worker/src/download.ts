@@ -69,7 +69,7 @@ export async function download(request: Request, get: typeof fetch = fetch): Pro
         if (sums) return await manifest(upstream)
         const output = new Headers({
           ...noStore,
-          'Content-Type': 'application/octet-stream',
+          'Content-Type': platform ? 'application/vnd.android.package-archive' : 'application/octet-stream',
           'Content-Disposition': `attachment; filename="${name}"`,
         })
         const size = upstream.headers.get('Content-Length')
