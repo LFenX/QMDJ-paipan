@@ -56,7 +56,7 @@ func TestDestination(t *testing.T) {
 	if dir, err = pickedDir(root); err != nil || dir != filepath.Join(root, appFolder) {
 		t.Fatal("nonempty", dir, err)
 	}
-	if !errors.Is(preflight(root, false), occupied) || preflight(root, true) != nil {
+	if !errors.Is(preflight(root, false), occupied) || !errors.Is(preflight(root, true), occupied) {
 		t.Fatal("original path")
 	}
 	if preflight(filepath.Join(root, "notes.txt", appFolder), false) == nil {

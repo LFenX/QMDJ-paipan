@@ -41,6 +41,9 @@ function Assert-QmdjInstalled([string]$Folder, [string]$Expected) {
         throw '安装文件与原程序不一致。'
     }
     if (-not (Test-Path -LiteralPath $shortcut -PathType Leaf)) { throw '未创建测试快捷方式。' }
+    $shell = New-Object -ComObject WScript.Shell
+    $target = $shell.CreateShortcut($shortcut).TargetPath
+    if ($target -ne (Join-Path $Folder 'qmdj.exe')) { throw '快捷方式目标错误。' }
 }
 
 function Invoke-QmdjUninstall([string]$Folder) {
@@ -65,7 +68,9 @@ try {
     [void][IO.Directory]::CreateDirectory($program)
     $unrelated = Join-Path $program '其他文件.txt'
     [IO.File]::WriteAllText($unrelated, 'fixture')
-    Invoke-QmdjTestPackage $old @('--silent') $false
+    Invoke-QmdjTestPackage $old
+    Assert-QmdjInstalled ($program + '-2') $hash
+    Invoke-QmdjUninstall ($program + '-2')
     if ((Test-Path -LiteralPath (Join-Path $program 'qmdj.exe')) -or [IO.File]::ReadAllText($unrelated) -ne 'fixture') {
         throw '没有排盘程序时不应覆盖原有目录。'
     }
@@ -76,7 +81,6 @@ try {
     }
     $record = Join-Path $testRoot 'fixture-installed.json'
     Remove-Item -LiteralPath $record
-    [IO.File]::WriteAllText((Join-Path $program 'qmdj.exe'), 'incomplete')
     [IO.File]::WriteAllText($unrelated, 'fixture')
     Invoke-QmdjTestPackage $old
     Assert-QmdjInstalled $program $hash
@@ -86,7 +90,7 @@ try {
     Write-Host '首次安装、覆盖、无登记修复和拒绝覆盖无关文件通过。'
 
     # 只有测试专用的小程序能在更新后自动打开，以免访问真实客户端。
-    go -C $root build -tags setupfixture -trimpath -ldflags '-s -w -H windowsgui' -o $inputFile ./cmd/qmdj-setup/testdata/open.go
+    go -C $root build -tags setupfixture -trimpath -ldflags '-s -w -H windowsgui' -o $inputFile ./cmd/qmdj-setup/testdata
     if ($LASTEXITCODE -ne 0) { throw '测试用程序编译失败。' }
     $probeHash = (Get-FileHash -LiteralPath $inputFile -Algorithm SHA256).Hash
     $next = New-QmdjTestInstaller '0.2.0' $probeHash
@@ -107,7 +111,9 @@ try {
     $other = Join-Path $conflict '说明.txt'
     [IO.File]::WriteAllText($other,'fixture')
     $env:QMDJ_TEST_INSTALL_DIR = $parent
-    Invoke-QmdjTestPackage $old @('--silent') $false
+    Invoke-QmdjTestPackage $old
+    Assert-QmdjInstalled ($conflict + '-2') $hash
+    Invoke-QmdjUninstall ($conflict + '-2')
     if (Test-Path -LiteralPath (Join-Path $conflict 'qmdj.exe')) { throw '预检失败后仍写入程序文件。' }
     $custom = Join-Path $testRoot '测试 位置'
     [void][IO.Directory]::CreateDirectory($custom)

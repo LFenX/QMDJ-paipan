@@ -57,7 +57,7 @@ func failure(raw string, code int) error {
 	case strings.Contains(log, "error 32:"), strings.Contains(log, "sharing violation"), strings.Contains(log, "qmdj-in-use"):
 		return errors.New("程序文件正在使用，请关闭奇门遁甲排盘后重试。")
 	case strings.Contains(log, "error 112:"), strings.Contains(log, "not enough space"):
-		return errors.New("磁盘空间不足，请先清理空间再重试。")
+		return noSpace
 	case code == 2 || code == 5:
 		return cancelled
 	case code == 7 || code == 8:
@@ -154,9 +154,7 @@ func (c config) install(dir string, existing, wizard, closeApp bool, report func
 	if err = c.allowInstall(dir); err != nil {
 		return err
 	}
-	// 断电可能只留下程序文件。仅在默认目录修复，不能据此把任意非空路径当成已安装位置。
-	repair := !existing && strings.EqualFold(dir, c.initial) && hasProgram(dir)
-	if err = preflight(dir, existing || repair); err != nil {
+	if err = preflight(dir, existing); err != nil {
 		return err
 	}
 	record(stage{2, "正在检查运行中的程序"})
@@ -182,11 +180,6 @@ func (c config) install(dir string, existing, wizard, closeApp bool, report func
 	}
 	record(stage{100, "安装完成"})
 	return nil
-}
-
-func hasProgram(dir string) bool {
-	stat, err := os.Lstat(filepath.Join(dir, "qmdj.exe"))
-	return err == nil && stat.Mode().IsRegular()
 }
 
 func cleanup(work string) {
