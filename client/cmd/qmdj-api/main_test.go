@@ -73,7 +73,7 @@ func TestAccountContract(t *testing.T) {
 			w.WriteHeader(tc.status)
 			io.WriteString(w, tc.body)
 		}))
-		id, code := accountCheck(server.URL)(t.Context(), key, 12)
+		id, code := newAccountService(server.URL).check(t.Context(), key, 12)
 		server.Close()
 		if id != tc.id || code != tc.code || forwarded.Load() {
 			t.Fatalf("核对响应处理不符，状态码 %d", tc.status)
@@ -86,6 +86,10 @@ func TestShutdownWaitsAndReports(t *testing.T) {
 	var reported atomic.Int32
 	started, release := make(chan struct{}), make(chan struct{})
 	account := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		var body struct{ Calls int }
 		if r.Header.Get("Authorization") != "Bearer "+key || json.NewDecoder(r.Body).Decode(&body) != nil {
 			t.Error("补报凭据或参数错误")

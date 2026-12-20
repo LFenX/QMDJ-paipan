@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -118,9 +119,15 @@ func (k *keyring) begin(w http.ResponseWriter, r *http.Request, public bool) (fu
 	rate(h, 0, 0)
 	ip, key := sourceIP(r), bearer(r)
 	digest := sha256.Sum256([]byte(key))
+	// 共用一个截止时间，包括等待同一密钥的在途核对以及断线重试。
+	ctx, cancel := context.WithTimeout(r.Context(), checkBudget)
+	defer cancel()
 	for {
 		if err := r.Context().Err(); err != nil {
 			return nil, err
+		}
+		if ctx.Err() != nil {
+			return nil, failure(unavailable)
 		}
 		k.mu.Lock()
 		now := k.now()
@@ -137,19 +144,19 @@ func (k *keyring) begin(w http.ResponseWriter, r *http.Request, public bool) (fu
 			k.mu.Unlock()
 			return nil, failure(unavailable)
 		}
-		if done := e.checking; done != nil {
+		// 缓存仍有效时，后台上报不应让新请求排队。
+		if done := e.checking; done != nil && !now.Before(e.until) {
 			k.mu.Unlock()
 			select {
-			case <-r.Context().Done():
-				return nil, r.Context().Err()
+			case <-ctx.Done():
 			case <-done:
-				continue
 			}
+			continue
 		}
 		if !now.Before(e.until) {
-			v := e.start(key)
+			v := e.start(key, now, false)
 			k.mu.Unlock()
-			k.verify(r.Context(), v)
+			k.verify(ctx, v)
 			continue
 		}
 		defer k.mu.Unlock()
@@ -188,6 +195,9 @@ type response struct {
 	id     string
 }
 
+// ResponseController 需要穿过日志包装器设置单次下载的写入期限。
+func (w *response) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (w *response) WriteHeader(code int) {
 	if w.status == 0 {
 		w.status = code
@@ -215,6 +225,7 @@ func apiHandler(c config, keys *keyring, out io.Writer) http.Handler {
 	handler := chartapi.NewHandler(chartapi.Options{
 		Version: version, Origin: c.origin, Policy: chartapi.PagePolicy + "; img-src 'self' data:", Bearer: true,
 		PublicGET: map[string]http.HandlerFunc{
+			legacyPath:              c.legacy.serve,
 			"/download":             download.redirect,
 			"/favicon.ico":          icon("image/x-icon", favicon),
 			"/apple-touch-icon.png": icon("image/png", touchIcon),

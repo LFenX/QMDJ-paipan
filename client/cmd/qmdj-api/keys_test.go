@@ -45,7 +45,8 @@ func TestKeyExpiryAndOutage(t *testing.T) {
 	call(6*time.Minute, testKey(), 503, unavailable)
 	call(time.Hour-time.Nanosecond, key, 200, "")
 	call(time.Hour, key, 503, unavailable)
-	if !reflect.DeepEqual(calls, []int{0, 2, 0, 3, 4}) {
+	// 上次失败后仅过了 1 纳秒，权限仍要核对，但未到 15 秒不能重复上报。
+	if !reflect.DeepEqual(calls, []int{0, 2, 0, 3, 0}) {
 		t.Fatal("故障时丢失计数或延长了缓存", calls)
 	}
 	code = ""

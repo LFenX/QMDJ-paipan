@@ -141,7 +141,7 @@ def board(chart):
     for p in (cells[row, col] for row in range(3) for col in range(3)):
         html += (f'<div><span class="god">{p["god"]}</span><span class="star">{p["star"]}</span>'
                  f'<span class="heaven">{"<br>".join(p["heaven"])}</span><span>{"<br>".join(p["earth"])}</span>'
-                 f'<span class="door">{p["door"]}</span><span class="name">{p["palace"]}</span></div>')
+                 f'<span class="door">{p["door"]}{"<small>使</small>" if p["is_zhishi"] else ""}</span><span class="name">{p["palace"]}</span></div>')
     return f'<div class="board" role="img" aria-label="用返回结果画出的九宫">{html}</div>'
 
 
@@ -275,7 +275,8 @@ def content():
         ("开始", "choose", "官方还是本机", "两种 API 的接口和返回值完全相同，只是计算的地方不同。",
          table(("", "官方 API", "本机 API"), [
              ("地址", f"<code>{ORIGIN}</code>", "<code>http://127.0.0.1:8765</code>"), ("能从哪里调用", "任何能上网的地方", "只有开着客户端的这台电脑"),
-             ("密钥", "要", "不要"), ("客户端", "不用开着", "要开着并登录"), ("次数", "每个密钥每分钟 60 次", "不限")])
+             ("密钥", "要", "不要"), ("客户端", "不用开着", "要开着并登录"), ("次数", "每个密钥每分钟 60 次", "不限"),
+             ("同时请求", "每个密钥最多 2 个", "默认 4 个，可以在客户端的 API 服务面板里调高")])
          + "<p>要在服务器、手机或别的电脑上用，选官方 API。数据量很大、没有网络，或不想让时间离开自己的电脑，选本机 API。</p>"
          "<p>写好的程序从一种换到另一种，只要改地址，再加上或去掉密钥那一行。</p>"
          '<p class="note">官方 API 不保存你发来的时间和计算结果，只统计每个密钥的调用次数。</p>',
@@ -288,7 +289,12 @@ def content():
          '<div class="field"><label for="tryBody">请求内容</label><textarea id="tryBody" spellcheck="false"></textarea></div>'
          '<div class="actions"><button class="go" id="trySend">发送</button><button id="tryReset">恢复示例</button></div>',
          '<div class="block"><div class="bar"><span id="tryState" role="status">还没有发送</span><span class="grow"></span><button data-copy>复制</button></div>'
-         '<pre id="tryOut">结果会显示在这里。</pre></div>'),
+         '<pre id="tryOut">结果会显示在这里。</pre></div>'
+         '<p class="tip" id="tryTip" hidden></p>'
+         '<figure class="drawn" id="tryBoard" hidden><figcaption><b id="tryJu"></b><span id="tryWhen"></span>'
+         '<span class="pager" id="tryPager" hidden><button id="tryPrev" aria-label="上一张">上一张</button><i id="tryCount"></i><button id="tryNext" aria-label="下一张">下一张</button></span></figcaption>'
+         '<div class="board" id="tryGrid" role="img"></div>'
+         '<p class="legend"><span class="god">八神</span><span class="star">九星</span><span class="heaven">天盘</span><span>地盘</span><span class="door">八门</span><span class="name">宫</span></p></figure>'),
 
         ("接口", "paipan", "排盘", "给一个时间，返回排好的九宫。",
          "<h3>按公历</h3>" + route("/v1/paipan/solar") + table(PARAMS, TIME)
@@ -372,10 +378,11 @@ def content():
          '<input class="search" id="find" type="search" placeholder="搜索路径或含义，例如：旬首" aria-label="搜索计算值">'
          f'<p id="none" hidden>没有找到。换一个词试试，例如“五行”。</p>{catalog}', None),
     ]
+    whole = lambda body: {k: v for k, v in body.items() if k != "fields"}  # 取全部值才画得出九宫
     examples = {
         "/v1/paipan/solar": SOLAR, "/v1/paipan/lunar": LUNAR, "/v1/paipan/ganzhi": GANZHI, "/v1/paipan/now": {},
-        "/v1/detail/solar": {**SOLAR, "fields": some}, "/v1/detail/lunar": LUNAR, "/v1/detail/ganzhi": GANZHI, "/v1/detail/now": {"fields": some},
-        "/v1/batch": batch, "/v1/range": span, "/v1/calendar/day": {"type": "solar", **day},
+        "/v1/detail/solar": SOLAR, "/v1/detail/lunar": LUNAR, "/v1/detail/ganzhi": GANZHI, "/v1/detail/now": {},
+        "/v1/batch": whole(batch), "/v1/range": whole(span), "/v1/calendar/day": {"type": "solar", **day},
         "/v1/calendar/lunar-year": {"year": 2025}, "/v1/calendar/jieqi": {"year": 2026},
     }
     return pages, examples
