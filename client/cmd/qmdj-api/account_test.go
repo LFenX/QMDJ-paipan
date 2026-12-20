@@ -18,7 +18,7 @@ func TestCheckDeadlineCoversProxyAndWait(t *testing.T) {
 	key := testKey()
 	for _, waiting := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
-			a := newAccountService(origin)
+			a := newAccountService(origin, "")
 			var tries atomic.Int32
 			a.client.Transport.(*http.Transport).Proxy = func(*http.Request) (*url.URL, error) {
 				tries.Add(1)
@@ -83,7 +83,7 @@ func TestRetryOnlySafeFailures(t *testing.T) {
 				io.WriteString(w, `{"id":"record"}`)
 			}))
 			defer s.Close()
-			a := newAccountService(s.URL)
+			a := newAccountService(s.URL, "")
 			tr := a.client.Transport.(*http.Transport)
 			dial := tr.DialContext
 			tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -125,7 +125,7 @@ func TestWarmReusesConnectionWithoutCredential(t *testing.T) {
 		io.WriteString(w, `{"id":"record"}`)
 	}))
 	defer s.Close()
-	a := newAccountService(s.URL)
+	a := newAccountService(s.URL, "")
 	a.warm(t.Context())
 	if _, code := a.check(t.Context(), testKey(), 0); code != "" {
 		t.Fatal(code)
