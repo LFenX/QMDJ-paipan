@@ -321,6 +321,11 @@ export function createDevMockPlugin(): Plugin {
             sendJson(res, out.status, out.body)
             return
           }
+          if (action === 'concurrency') {
+            const out = mockApiService.setConcurrency(parsed.value)
+            sendJson(res, out.status, out.body)
+            return
+          }
         }
 
         if (pathname === '/api/official' && method === 'GET') {

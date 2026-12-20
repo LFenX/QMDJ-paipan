@@ -428,6 +428,11 @@ async function run() {
     const startTime = Date.now()
 
     if (!onlyOther) {
+      // Warm up the Python paipan proxy before parallel workers query /api/calendar/now and /api/paipan/*.
+      await fetch(`${baseUrl}/api/calendar/now`, {
+        headers: { Authorization: `Bearer ${DEV_TOKEN}` },
+      })
+
       // Three input modes x (common year & leap month) using deterministic backend paipan results.
       const boardCases = [
         { label: '平年', solar: { year: 2025, month: 12, day: 28, hour: 23, minute: 58 } },
@@ -449,9 +454,13 @@ async function run() {
           await openAll({}, async (page) => {
             await page.getByRole('tab', { name: mode, exact: true }).first().click()
             await page.waitForTimeout(100)
-            if (mode !== '干支') {
-              await page.getByRole('button', { name: '当前时间' }).click()
-              await page.waitForTimeout(200)
+            const nowBtn = page.getByRole('button', { name: '当前时间' })
+            if (await nowBtn.isEnabled()) {
+              await Promise.all([
+                page.waitForResponse((res) => res.url().includes('/api/calendar/now') && res.ok()),
+                nowBtn.click(),
+              ])
+              await page.waitForTimeout(80)
             }
             await page.locator('.qm-go-btn').click()
             await page.waitForSelector('[data-field="ju-name"]')
@@ -553,12 +562,16 @@ async function run() {
         await page.unroute('**/api/official/keys')
       }
 
-      // 4. Local API off & on
-      for (const [label, running] of [
-        ['关', false],
-        ['开', true],
-      ]) {
-        await openAll({ service: { reset: true, running, port: 8765, requests: running ? 42 : 0 } }, async (page) => {
+      // 4. Local API off, on, concurrency > cores warning, max 256, and legacy omit_concurrency
+      const localApiCases = [
+        ['关', { running: false, port: 8765, requests: 0, concurrency: 4, cores: 16 }],
+        ['开', { running: true, port: 8765, requests: 42, concurrency: 4, cores: 16 }],
+        ['超核心数', { running: true, port: 8765, requests: 42, concurrency: 24, cores: 16 }],
+        ['极值256', { running: true, port: 8765, requests: 1280, concurrency: 256, cores: 16 }],
+        ['旧后端无并发', { running: true, port: 8765, requests: 12, omit_concurrency: true }],
+      ]
+      for (const [label, servicePatch] of localApiCases) {
+        await openAll({ service: { reset: true, ...servicePatch } }, async (page) => {
           await page.getByRole('button', { name: /API 服务/ }).first().click()
           await page.waitForSelector('#qm-api-panel')
           await page.getByRole('tab', { name: '本机 API' }).click()

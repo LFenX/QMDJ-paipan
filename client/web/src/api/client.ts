@@ -186,6 +186,14 @@ export class ApiClient {
     })
   }
 
+  setServiceConcurrency(concurrency: number, signal?: AbortSignal): Promise<ApiServiceStatus> {
+    return this.request<ApiServiceStatus>('/service/concurrency', {
+      method: 'POST',
+      body: JSON.stringify({ concurrency }),
+      signal,
+    })
+  }
+
   getOfficial(signal?: AbortSignal): Promise<OfficialApiResponse> {
     return this.request<OfficialApiResponse>('/official', { signal }, { suppressAuthCallbacks: true })
   }
