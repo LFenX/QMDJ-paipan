@@ -673,3 +673,310 @@ describe('PaipanPage interactions', () => {
     expect(screen.getByText(STRINGS.paipanEmptyTitle)).toBeInTheDocument()
   })
 })
+
+type TestMode = 'solar' | 'lunar' | 'ganzhi'
+type TestTrigger = 'initial' | 'manual'
+
+const DELAYED_NOW_PAYLOAD = {
+  solar: { year: 2025, month: 8, day: 1, hour: 10, minute: 35 },
+  lunar: { year: 2025, month: 6, day: 8, is_leap_month: true, hour: 10, minute: 35 },
+  ganzhi: { year: '乙巳', month: '癸未', day: '壬寅', hour: '乙巳', jieqi: '大暑' },
+}
+
+const MODE_TAB_LABEL: Record<TestMode, string> = {
+  solar: STRINGS.paipanModeSolar,
+  lunar: STRINGS.paipanModeLunar,
+  ganzhi: STRINGS.paipanModeGanzhi,
+}
+
+const OTHER_MODE: Record<TestMode, TestMode> = {
+  solar: 'lunar',
+  lunar: 'ganzhi',
+  ganzhi: 'solar',
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function createControlledPaipanHarness() {
+  const nowQueue: Array<ReturnType<typeof createDeferred<Response>>> = []
+  let autoResolveNow = false
+  const paipanCalls: Array<{ url: string; body: Record<string, unknown> }> = []
+
+  const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input)
+    if (url === '/api/calendar/now') {
+      if (autoResolveNow) {
+        return jsonResponse(DELAYED_NOW_PAYLOAD)
+      }
+      const d = createDeferred<Response>()
+      nowQueue.push(d)
+      return d.promise
+    }
+    if (url.startsWith('/api/calendar/lunar-year?year=')) {
+      const year = Number(new URL(url, 'http://127.0.0.1').searchParams.get('year'))
+      return jsonResponse(getLunarYear(year))
+    }
+    if (url.startsWith('/api/paipan/')) {
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
+      paipanCalls.push({ url, body })
+      return jsonResponse(SAMPLE_CHART)
+    }
+    return jsonResponse({ error: { code: 'not_found', message: '未找到' } }, 404)
+  })
+
+  return {
+    api: new ApiClient({ token: 'tok', fetcher }),
+    nowQueue,
+    paipanCalls,
+    setAutoResolveNow: (v: boolean) => {
+      autoResolveNow = v
+    },
+  }
+}
+
+async function prepareTrigger(
+  user: ReturnType<typeof userEvent.setup>,
+  harness: ReturnType<typeof createControlledPaipanHarness>,
+  mode: TestMode,
+  trigger: TestTrigger,
+) {
+  if (trigger === 'initial') {
+    const view = render(<PaipanPage api={harness.api} />)
+    if (mode !== 'solar') {
+      await user.click(screen.getByRole('tab', { name: MODE_TAB_LABEL[mode] }))
+    }
+    await waitFor(() => {
+      expect(harness.nowQueue.length).toBeGreaterThanOrEqual(1)
+    })
+    return { view, pendingNow: harness.nowQueue[harness.nowQueue.length - 1] }
+  }
+
+  // For manual "当前时间" click: let initial fill finish, switch mode, clear inputs, then click "当前时间"
+  harness.setAutoResolveNow(true)
+  const view = render(<PaipanPage api={harness.api} />)
+  await waitFor(() => {
+    expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })).toHaveValue('2025')
+  })
+  if (mode !== 'solar') {
+    await user.click(screen.getByRole('tab', { name: MODE_TAB_LABEL[mode] }))
+    if (mode === 'lunar') {
+      await waitFor(() => {
+        expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldMonth })).toHaveValue('闰六')
+      })
+    }
+  }
+  await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnClear }))
+  harness.setAutoResolveNow(false)
+  await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnNow }))
+  await waitFor(() => {
+    expect(harness.nowQueue.length).toBeGreaterThanOrEqual(1)
+  })
+  return { view, pendingNow: harness.nowQueue[harness.nowQueue.length - 1] }
+}
+
+async function editFirstFieldInMode(user: ReturnType<typeof userEvent.setup>, mode: TestMode): Promise<{
+  getCombo: () => HTMLElement
+  expectedValue: string
+}> {
+  if (mode === 'solar') {
+    const combo = screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })
+    await user.click(combo)
+    await user.clear(combo)
+    await user.type(combo, '2020')
+    await user.keyboard('{Enter}')
+    return {
+      getCombo: () => screen.getByRole('combobox', { name: STRINGS.paipanFieldYear }),
+      expectedValue: '2020',
+    }
+  }
+  if (mode === 'lunar') {
+    const combo = screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })
+    await user.click(combo)
+    await user.clear(combo)
+    await user.type(combo, '2020')
+    await user.keyboard('{Enter}')
+    return {
+      getCombo: () => screen.getByRole('combobox', { name: STRINGS.paipanFieldYear }),
+      expectedValue: '2020',
+    }
+  }
+  const combo = screen.getByRole('combobox', { name: STRINGS.paipanFieldYearPillar })
+  await user.click(combo)
+  await user.clear(combo)
+  await user.type(combo, '甲子')
+  await user.keyboard('{Enter}')
+  return {
+    getCombo: () => screen.getByRole('combobox', { name: STRINGS.paipanFieldYearPillar }),
+    expectedValue: '甲子',
+  }
+}
+
+describe('PaipanPage delayed /api/calendar/now queue and cancellation (ui-021)', () => {
+  const matrix: Array<[TestMode, TestTrigger]> = [
+    ['solar', 'initial'],
+    ['solar', 'manual'],
+    ['lunar', 'initial'],
+    ['lunar', 'manual'],
+    ['ganzhi', 'initial'],
+    ['ganzhi', 'manual'],
+  ]
+
+  it.each(matrix)(
+    '%s (%s): queues submit while /api/calendar/now is delayed, ignores rapid repeat clicks, shows busy state, and runs paipan once on fill',
+    async (mode, trigger) => {
+      const user = userEvent.setup()
+      const harness = createControlledPaipanHarness()
+      const { view, pendingNow } = await prepareTrigger(user, harness, mode, trigger)
+
+      const submitBtn = screen.getByRole('button', { name: STRINGS.paipanBtnSubmit })
+      // Rapid double-click + form submit while time fetch is still pending
+      fireEvent.click(submitBtn)
+      fireEvent.click(submitBtn)
+      fireEvent.submit(submitBtn.closest('form')!)
+
+      expect(screen.queryByRole('alert')).toBeNull()
+      const busyBtn = screen.getByRole('button', { name: STRINGS.paipanBtnSubmitting })
+      expect(busyBtn).toBeDisabled()
+      expect(harness.paipanCalls).toHaveLength(0)
+
+      // Resolve delayed /api/calendar/now -> auto-runs paipan exactly once
+      pendingNow.resolve(jsonResponse(DELAYED_NOW_PAYLOAD))
+      await waitFor(() => {
+        expect(view.container.querySelector('[data-field="ju-name"]')).toHaveTextContent('阴遁中五局')
+      })
+      expect(harness.paipanCalls).toHaveLength(1)
+      expect(harness.paipanCalls[0].url).toBe(`/api/paipan/${mode}`)
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit })).toBeEnabled()
+    },
+  )
+
+  it.each(matrix)(
+    '%s (%s): keeps fetch error and restores submit button when /api/calendar/now fails during wait',
+    async (mode, trigger) => {
+      const user = userEvent.setup()
+      const harness = createControlledPaipanHarness()
+      const { pendingNow } = await prepareTrigger(user, harness, mode, trigger)
+
+      await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
+      expect(screen.getByRole('button', { name: STRINGS.paipanBtnSubmitting })).toBeDisabled()
+
+      pendingNow.resolve(
+        jsonResponse({ error: { code: 'bad_request', message: '获取当前时间失败' } }, 500),
+      )
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent('获取当前时间失败')
+      })
+      expect(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit })).toBeEnabled()
+      expect(harness.paipanCalls).toHaveLength(0)
+    },
+  )
+
+  it.each(matrix)(
+    '%s (%s): user editing an input during wait cancels auto-paipan and blocks late /api/calendar/now from overwriting',
+    async (mode, trigger) => {
+      const user = userEvent.setup()
+      const harness = createControlledPaipanHarness()
+      const { pendingNow } = await prepareTrigger(user, harness, mode, trigger)
+
+      await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
+      expect(screen.getByRole('button', { name: STRINGS.paipanBtnSubmitting })).toBeDisabled()
+
+      const { getCombo, expectedValue } = await editFirstFieldInMode(user, mode)
+      expect(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit })).toBeEnabled()
+
+      pendingNow.resolve(jsonResponse(DELAYED_NOW_PAYLOAD))
+      await new Promise((r) => setTimeout(r, 40))
+
+      expect(getCombo()).toHaveValue(expectedValue)
+      expect(harness.paipanCalls).toHaveLength(0)
+    },
+  )
+
+  it.each(matrix)(
+    '%s (%s): clicking Clear during wait cancels auto-paipan and prevents late /api/calendar/now from refilling',
+    async (mode, trigger) => {
+      const user = userEvent.setup()
+      const harness = createControlledPaipanHarness()
+      const { pendingNow } = await prepareTrigger(user, harness, mode, trigger)
+
+      await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
+      expect(screen.getByRole('button', { name: STRINGS.paipanBtnSubmitting })).toBeDisabled()
+
+      await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnClear }))
+      expect(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit })).toBeEnabled()
+
+      pendingNow.resolve(jsonResponse(DELAYED_NOW_PAYLOAD))
+      await new Promise((r) => setTimeout(r, 40))
+
+      const firstLabel = mode === 'ganzhi' ? STRINGS.paipanFieldYearPillar : STRINGS.paipanFieldYear
+      expect(screen.getByRole('combobox', { name: firstLabel })).toHaveValue('')
+      expect(harness.paipanCalls).toHaveLength(0)
+    },
+  )
+
+  it.each(matrix)(
+    '%s (%s): switching input mode during wait cancels queued auto-paipan',
+    async (mode, trigger) => {
+      const user = userEvent.setup()
+      const harness = createControlledPaipanHarness()
+      const { pendingNow } = await prepareTrigger(user, harness, mode, trigger)
+
+      await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
+      expect(screen.getByRole('button', { name: STRINGS.paipanBtnSubmitting })).toBeDisabled()
+
+      await user.click(screen.getByRole('tab', { name: MODE_TAB_LABEL[OTHER_MODE[mode]] }))
+      expect(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit })).toBeEnabled()
+
+      pendingNow.resolve(jsonResponse(DELAYED_NOW_PAYLOAD))
+      await new Promise((r) => setTimeout(r, 40))
+
+      expect(harness.paipanCalls).toHaveLength(0)
+      if (trigger === 'manual') {
+        // Switching back confirms the cancelled manual now did not overwrite the original cleared mode
+        await user.click(screen.getByRole('tab', { name: MODE_TAB_LABEL[mode] }))
+        const firstLabel = mode === 'ganzhi' ? STRINGS.paipanFieldYearPillar : STRINGS.paipanFieldYear
+        expect(screen.getByRole('combobox', { name: firstLabel })).toHaveValue('')
+      }
+    },
+  )
+
+  it('auto-clears incomplete-input error once current time finishes filling', async () => {
+    const user = userEvent.setup()
+    const harness = createControlledPaipanHarness()
+    harness.setAutoResolveNow(true)
+    render(<PaipanPage api={harness.api} />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })).toHaveValue('2025')
+    })
+
+    // Clear and click Submit -> incomplete error shows
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnClear }))
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnSubmit }))
+    expect(screen.getByRole('alert')).toHaveTextContent(STRINGS.paipanIncompleteInput)
+
+    // Clicking "当前时间" (delayed) clears the incomplete error and populates time cleanly
+    harness.setAutoResolveNow(false)
+    await user.click(screen.getByRole('button', { name: STRINGS.paipanBtnNow }))
+    await waitFor(() => {
+      expect(harness.nowQueue.length).toBe(1)
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    harness.nowQueue[0].resolve(jsonResponse(DELAYED_NOW_PAYLOAD))
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: STRINGS.paipanFieldYear })).toHaveValue('2025')
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})

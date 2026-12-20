@@ -11,6 +11,7 @@ const args = new Set(process.argv.slice(2))
 const isCi = args.has('--ci') || process.env.LAYOUT_CI === '1'
 const onlyBoard = args.has('--board-only')
 const onlyOther = args.has('--other-only')
+const nowDelayMs = Number(process.env.LAYOUT_NOW_DELAY_MS || '0')
 
 const WIN10_FONT_CSS = `:root{--sans:'Segoe UI','Microsoft YaHei UI',sans-serif!important;--serif:Georgia,'SimSun',serif!important;--mono:Consolas,'Microsoft YaHei UI',monospace!important}`
 const DAY_MS = 86_400_000
@@ -378,6 +379,12 @@ async function run() {
       })
       const page = await ctx.newPage()
       page.on('pageerror', (err) => pageErrors.push(`[${spec.tag}] ${err.message}`))
+      if (nowDelayMs > 0) {
+        await page.route('**/api/calendar/now', async (route) => {
+          await new Promise((r) => setTimeout(r, nowDelayMs))
+          await route.continue()
+        })
+      }
       await page.addInitScript(() => {
         if (window.location.origin === 'null') return
         window.localStorage.setItem('qmdj-theme', 'light')
@@ -427,6 +434,13 @@ async function run() {
 
     const startTime = Date.now()
 
+    const waitForModeInputsFilled = async (page) => {
+      await page.waitForFunction(() => {
+        const inputs = [...document.querySelectorAll('.qm-segs input.qm-field-input')]
+        return inputs.length === 5 && inputs.every((el) => el.value.trim().length > 0)
+      })
+    }
+
     if (!onlyOther) {
       // Three input modes x (common year & leap month) using deterministic backend paipan results.
       const boardCases = [
@@ -448,11 +462,7 @@ async function run() {
         for (const mode of ['公历', '农历', '干支']) {
           await openAll({}, async (page) => {
             await page.getByRole('tab', { name: mode, exact: true }).first().click()
-            await page.waitForTimeout(100)
-            if (mode !== '干支') {
-              await page.getByRole('button', { name: '当前时间' }).click()
-              await page.waitForTimeout(200)
-            }
+            await waitForModeInputsFilled(page)
             await page.locator('.qm-go-btn').click()
             await page.waitForSelector('[data-field="ju-name"]')
           })
