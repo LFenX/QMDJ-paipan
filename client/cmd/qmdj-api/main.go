@@ -114,7 +114,8 @@ func run(args []string, out io.Writer) error {
 
 func serve(ctx context.Context, ln net.Listener, c config, out io.Writer) error {
 	keys := newKeyring(accountCheck(c.account))
-	handler := apiHandler(c.origin, ln.Addr().String(), keys, out)
+	c.listen = ln.Addr().String()
+	handler := apiHandler(c, keys, out)
 	server := &http.Server{
 		Handler: handler, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
