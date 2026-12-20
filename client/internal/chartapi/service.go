@@ -25,7 +25,10 @@ var page []byte
 
 const OfficialURL = "https://qmdj.lfen.ink"
 
-const defaultConcurrency = 4
+const (
+	defaultConcurrency = 4
+	maxConcurrency     = 256
+)
 
 func (s *Service) OpenOfficial() error {
 	// 官方说明页不依赖本机监听器，也不能由窗口指定任意网址。
@@ -106,7 +109,7 @@ func New(version, path string, access func() string, open func(string) error) *S
 }
 
 func validPort(port int) bool     { return port >= 1024 && port <= 65535 }
-func validConcurrency(n int) bool { return n >= 1 && n <= 256 }
+func validConcurrency(n int) bool { return n >= 1 && n <= maxConcurrency }
 
 func (s *Service) save(cfg settings) error {
 	if s.config == cfg {
@@ -217,7 +220,11 @@ func (s *Service) options(port string) Options {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			if n := s.config.Concurrency; s.inFlight >= n {
-				return nil, problem("busy", "同时计算的请求超过 "+strconv.Itoa(n)+" 个，可以在客户端的 API 服务面板里调高")
+				hint := "可以在客户端的 API 服务面板里调高"
+				if n == maxConcurrency {
+					hint = "请减少同时发送的请求或稍后重试"
+				}
+				return nil, problem("busy", "同时计算的请求超过 "+strconv.Itoa(n)+" 个，"+hint)
 			}
 			s.inFlight++
 			return s.finish, nil
