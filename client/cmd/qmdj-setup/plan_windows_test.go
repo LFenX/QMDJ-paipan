@@ -40,7 +40,7 @@ func TestDestination(t *testing.T) {
 		t.Fatal(dir, err)
 	}
 	dir, err := pickedDir(root)
-	if err != nil || dir != root || preflight(dir, false) != nil {
+	if err != nil || !sameDir(dir, root) || preflight(dir, false) != nil {
 		t.Fatal("empty", err)
 	}
 	nested := filepath.Join(root, "中文 空格", appFolder)
@@ -53,7 +53,7 @@ func TestDestination(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "notes.txt"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if dir, err = pickedDir(root); err != nil || dir != filepath.Join(root, appFolder) {
+	if dir, err = pickedDir(root); err != nil || !sameDestination(dir, filepath.Join(root, appFolder)) {
 		t.Fatal("nonempty", dir, err)
 	}
 	if !errors.Is(preflight(root, false), occupied) || !errors.Is(preflight(root, true), occupied) {

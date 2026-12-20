@@ -11,6 +11,17 @@ import (
 	"unicode/utf16"
 )
 
+// 托管 Windows 的 TEMP 可能含有 8.3 别名，安装器会展开为实际路径。
+func sameDir(a, b string) bool {
+	left, err := os.Stat(a)
+	right, other := os.Stat(b)
+	return err == nil && other == nil && left.IsDir() && right.IsDir() && os.SameFile(left, right)
+}
+
+func sameDestination(a, b string) bool {
+	return filepath.Base(a) == filepath.Base(b) && sameDir(filepath.Dir(a), filepath.Dir(b))
+}
+
 func TestRejectBadPathsAtSelection(t *testing.T) {
 	for _, part := range []string{"CON", "aux.txt", "PrN", "NUL.", "conin$", "Lpt3.a", "COM1", "COM¹", "NUL .txt", "bad ", "bad.", "bad\tname", "bad?", "C:", ".."} {
 		path := "D:\\" + part + "\\测试位置"
@@ -49,7 +60,7 @@ func TestSelectSiblingAndProtectOtherFiles(t *testing.T) {
 	}
 	for _, raw := range []string{root, conflict, conflict + "\\"} {
 		dir, err := pickedDir(raw)
-		if err != nil || dir != conflict+"-3" {
+		if err != nil || !sameDestination(dir, conflict+"-3") {
 			t.Fatal(dir, err)
 		}
 		if err := preflight(dir, false); err != nil {
@@ -90,7 +101,7 @@ func TestRetryKeepsChoice(t *testing.T) {
 			t.Fatal("无效位置不能安装")
 		}
 		i.message(0, "default")
-		if i.Dir != initial || i.Error != "" {
+		if !sameDestination(i.Dir, initial) || i.Error != "" {
 			t.Fatal(i.Dir, i.Error)
 		}
 	}
