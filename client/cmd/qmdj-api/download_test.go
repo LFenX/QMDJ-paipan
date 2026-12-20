@@ -97,7 +97,7 @@ func TestRefreshDownloadVersion(t *testing.T) {
 	}))
 	defer account.Close()
 	now := time.Now()
-	d := &latestDownload{account: account.URL, now: func() time.Time { return now }}
+	d := &latestDownload{account: newAccountService(account.URL, ""), now: func() time.Time { return now }}
 	for _, tc := range []struct {
 		advance time.Duration
 		version string
@@ -164,7 +164,7 @@ func TestConcurrentDownloads(t *testing.T) {
 		io.WriteString(w, `{"version":"12.34.56"}`)
 	}))
 	defer account.Close()
-	d := &latestDownload{account: account.URL, now: time.Now}
+	d := &latestDownload{account: newAccountService(account.URL, ""), now: time.Now}
 	var wg sync.WaitGroup
 	for range 32 {
 		wg.Go(func() {

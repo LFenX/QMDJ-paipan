@@ -15,7 +15,7 @@ const fallbackDownload = "https://github.com/LFenX/QMDJ-paipan/releases/latest"
 var releaseVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 
 type latestDownload struct {
-	account string
+	account *accountService
 	now     func() time.Time
 
 	mu         sync.Mutex
@@ -58,12 +58,17 @@ func (d *latestDownload) target(ctx context.Context) string {
 	if version == "" {
 		return fallbackDownload
 	}
-	return d.account + "/download/v" + version
+	return d.account.base + "/download/v" + version
 }
 
 func (d *latestDownload) latest() (string, bool) {
-	client := http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := client.Get(d.account + "/download/latest")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.account.base+"/download/latest", nil)
+	if err != nil {
+		return "", false
+	}
+	res, err := d.account.client.Do(req)
 	if err != nil {
 		return "", false
 	}
