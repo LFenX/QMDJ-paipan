@@ -47,6 +47,10 @@ function createServiceHarness(
       const out = mock.open()
       return jsonResponse(out.body, out.status)
     }
+    if (url === '/api/service/concurrency' && method === 'POST') {
+      const out = mock.setConcurrency(body ?? {})
+      return jsonResponse(out.body, out.status)
+    }
     if (url === '/api/official' && method === 'GET') {
       const out = official.list()
       return jsonResponse(out.body, out.status)
@@ -341,6 +345,159 @@ describe('ApiServiceControl (local API tab preserved)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button')).toBeNull()
     })
+  })
+
+  it('adjusts local concurrency via Enter, blur, and Reset Default even when stopped, warns above cores, and hides on Official tab or old backends (ui-020)', async () => {
+    const user = userEvent.setup()
+    window.localStorage.setItem(API_TAB_STORAGE_KEY, 'local')
+    const { api, calls, mock } = createServiceHarness({
+      running: false,
+      port: 8765,
+      concurrency: 4,
+      cores: 16,
+    })
+    const view = render(<ApiServiceControl api={api} />)
+
+    await user.click(await screen.findByRole('button', { name: STRINGS.apiServiceBtnAria('stopped') }))
+    const panel = screen.getByRole('dialog', { name: STRINGS.apiServiceTitle })
+
+    // Default value 4: shows label, unlimited note, cores hint; hides Reset Default and >cores warning
+    const input = within(panel).getByLabelText(STRINGS.apiServiceConcurrencyLabel)
+    expect(input).toHaveValue('4')
+    expect(within(panel).getByText(STRINGS.apiServiceUnlimitedNote)).toBeInTheDocument()
+    expect(within(panel).getByText(STRINGS.apiServiceConcurrencyHint(16, false))).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: STRINGS.apiServiceConcurrencyReset })).toBeNull()
+    expect(within(panel).queryByText(STRINGS.apiServiceConcurrencyOverCores)).toBeNull()
+
+    // Official tab does NOT show local concurrency control
+    await user.click(within(panel).getByRole('tab', { name: STRINGS.apiTabOfficial }))
+    expect(within(panel).queryByLabelText(STRINGS.apiServiceConcurrencyLabel)).toBeNull()
+    expect(within(panel).queryByText(STRINGS.apiServiceUnlimitedNote)).toBeNull()
+    await user.click(within(panel).getByRole('tab', { name: STRINGS.apiTabLocal }))
+
+    // Enter saves immediately even while service is stopped (no service restart)
+    const input2 = within(panel).getByLabelText(STRINGS.apiServiceConcurrencyLabel)
+    await user.clear(input2)
+    await user.type(input2, '12{Enter}')
+    await waitFor(() => {
+      expect(calls.filter((c) => c.url === '/api/service/concurrency')).toHaveLength(1)
+    })
+    expect(calls.filter((c) => c.url === '/api/service/concurrency')[0].body).toEqual({ concurrency: 12 })
+    expect(calls.filter((c) => c.url === '/api/service/start')).toHaveLength(0)
+    expect(within(panel).getByRole('button', { name: STRINGS.apiServiceConcurrencyReset })).toBeInTheDocument()
+
+    // Blur saves value above cores (> 16), allows saving, and shows memory/speed warning
+    await user.clear(input2)
+    await user.type(input2, '24')
+    fireEvent.blur(input2)
+    await waitFor(() => {
+      expect(calls.filter((c) => c.url === '/api/service/concurrency')).toHaveLength(2)
+    })
+    expect(calls.filter((c) => c.url === '/api/service/concurrency')[1].body).toEqual({ concurrency: 24 })
+    expect(within(panel).getByText(STRINGS.apiServiceConcurrencyOverCores)).toBeInTheDocument()
+
+    // Server error shows server Chinese message and reverts input back to previous value (24)
+    mock.applyConfig({
+      concurrency_error: { status: 500, code: 'storage_error', message: '配置写入失败，请稍后重试' },
+    })
+    await user.clear(input2)
+    await user.type(input2, '8{Enter}')
+    await waitFor(() => {
+      expect(within(panel).getByRole('alert')).toHaveTextContent('配置写入失败，请稍后重试')
+    })
+    expect(input2).toHaveValue('24')
+
+    // Clear error and click Reset Default -> saves 4 and hides Reset Default + warning
+    mock.applyConfig({ concurrency_error: null })
+    await user.click(within(panel).getByRole('button', { name: STRINGS.apiServiceConcurrencyReset }))
+    await waitFor(() => {
+      expect(input2).toHaveValue('4')
+    })
+    expect(within(panel).queryByRole('button', { name: STRINGS.apiServiceConcurrencyReset })).toBeNull()
+    expect(within(panel).queryByText(STRINGS.apiServiceConcurrencyOverCores)).toBeNull()
+    view.unmount()
+
+    // Android wording uses "这台设备"
+    const androidHarness = createServiceHarness({ running: false, concurrency: 4, cores: 8 })
+    const androidView = render(<ApiServiceControl api={androidHarness.api} platform="android" />)
+    await user.click(await screen.findByRole('button', { name: STRINGS.apiServiceBtnAria('stopped') }))
+    const androidPanel = screen.getByRole('dialog', { name: STRINGS.apiServiceTitle })
+    expect(within(androidPanel).getByText(STRINGS.apiServiceConcurrencyHint(8, true))).toBeInTheDocument()
+    androidView.unmount()
+
+    // Old backend omitting concurrency hides the entire section
+    const oldHarness = createServiceHarness({ running: true, port: 8765, omit_concurrency: true })
+    render(<ApiServiceControl api={oldHarness.api} />)
+    await user.click(await screen.findByRole('button', { name: STRINGS.apiServiceBtnAria('running') }))
+    const oldPanel = screen.getByRole('dialog', { name: STRINGS.apiServiceTitle })
+    expect(within(oldPanel).queryByLabelText(STRINGS.apiServiceConcurrencyLabel)).toBeNull()
+    expect(oldPanel.querySelector('[data-field="service-concurrency-section"]')).toBeNull()
+  })
+
+  it('debounces rapid +/- stepper clicks into a single POST with only the final concurrency value (ui-020)', async () => {
+    vi.useFakeTimers()
+    try {
+      window.localStorage.setItem(API_TAB_STORAGE_KEY, 'local')
+      const { api, calls } = createServiceHarness({
+        running: true,
+        port: 8765,
+        concurrency: 4,
+        cores: 16,
+      })
+      render(<ApiServiceControl api={api} />)
+
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: STRINGS.apiServiceBtnAria('running') }))
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      const panel = screen.getByRole('dialog', { name: STRINGS.apiServiceTitle })
+      const incBtn = within(panel).getByRole('button', { name: STRINGS.apiServiceConcurrencyInc })
+      const decBtn = within(panel).getByRole('button', { name: STRINGS.apiServiceConcurrencyDec })
+      const input = within(panel).getByLabelText(STRINGS.apiServiceConcurrencyLabel)
+
+      // Rapid clicks: 4 -> 5 -> 6 -> 7 -> 8 -> 7
+      fireEvent.click(incBtn)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60)
+      })
+      fireEvent.click(incBtn)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60)
+      })
+      fireEvent.click(incBtn)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60)
+      })
+      fireEvent.click(incBtn)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60)
+      })
+      fireEvent.click(decBtn)
+
+      expect(input).toHaveValue('7')
+      // Still debouncing: zero POST requests sent so far
+      expect(calls.filter((c) => c.url === '/api/service/concurrency')).toHaveLength(0)
+
+      // After debounce settles, exactly ONE POST is sent with concurrency: 7
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300)
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      const posts = calls.filter((c) => c.url === '/api/service/concurrency')
+      expect(posts).toHaveLength(1)
+      expect(posts[0].body).toEqual({ concurrency: 7 })
+      expect(input).toHaveValue('7')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

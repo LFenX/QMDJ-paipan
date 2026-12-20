@@ -179,6 +179,8 @@ describe('dev account mock covers all client-api.md error codes', () => {
       url: '',
       requests: 0,
       error: '',
+      concurrency: 4,
+      cores: 16,
     })
 
     expect(svc.start({})).toMatchObject({
@@ -210,8 +212,28 @@ describe('dev account mock covers all client-api.md error codes', () => {
     // Stop clears url and retains port
     expect(svc.stop()).toMatchObject({
       status: 200,
-      body: { running: false, port: 9001, url: '', error: '' },
+      body: { running: false, port: 9001, url: '', error: '', concurrency: 4, cores: 16 },
     })
+
+    // Concurrency updates work while stopped and validate 1..256 bounds
+    expect(svc.setConcurrency({ concurrency: 12 })).toMatchObject({
+      status: 200,
+      body: { running: false, concurrency: 12, cores: 16 },
+    })
+    expect(svc.setConcurrency({ concurrency: 0 })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_concurrency' } },
+    })
+    expect(svc.setConcurrency({ concurrency: 257 })).toMatchObject({
+      status: 400,
+      body: { error: { code: 'invalid_concurrency' } },
+    })
+    expect(svc.getStatus().concurrency).toBe(12)
+
+    // Old backend compatibility: omit_concurrency drops concurrency and cores
+    svc.applyConfig({ omit_concurrency: true })
+    expect(svc.getStatus().concurrency).toBeUndefined()
+    expect(svc.getStatus().cores).toBeUndefined()
   })
 
   it('simulates license activation error codes and owner-only admin endpoints', () => {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { ApiClient } from '../api/client'
-import type { LunarMonthOption, LunarYearResponse, PaipanChart } from '../api/types'
+import type { AppPlatform, LunarMonthOption, LunarYearResponse, PaipanChart } from '../api/types'
 import { ApiServiceControl } from '../components/ApiServiceControl'
 import { FilterSelect, useIsCompactPaipan } from '../components/FilterSelect'
 import type { FilterSelectOption } from '../components/FilterSelect'
@@ -93,11 +93,18 @@ function parseMonthKey(key: string): { month: number; isLeapMonth: boolean } | n
 export interface PaipanPageProps {
   api: ApiClient
   active?: boolean
+  platform?: AppPlatform
   onOpenSettings?: () => void
   onRequireSignIn?: () => void
 }
 
-export function PaipanPage({ api, active = true, onOpenSettings, onRequireSignIn }: PaipanPageProps) {
+export function PaipanPage({
+  api,
+  active = true,
+  platform = 'windows',
+  onOpenSettings,
+  onRequireSignIn,
+}: PaipanPageProps) {
   const [mode, setMode] = useState<InputMode>('solar')
   const [solar, setSolar] = useState<SolarFormState>(EMPTY_SOLAR)
   const [lunar, setLunar] = useState<LunarFormState>(EMPTY_LUNAR)
@@ -1107,6 +1114,7 @@ export function PaipanPage({ api, active = true, onOpenSettings, onRequireSignIn
           <ApiServiceControl
             api={api}
             active={active}
+            platform={platform}
             onOpenSettings={onOpenSettings}
             onRequireSignIn={onRequireSignIn}
           />
