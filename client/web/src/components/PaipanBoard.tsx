@@ -389,18 +389,19 @@ export function PaipanBoard({
       </div>
 
       <div className="qm-foot-row">
+        {/* Flex-wrap clips wrapped items from the end first: zodiac -> solar -> lunar. */}
         <div
           className={hasEcho ? 'qm-echo' : 'qm-echo is-empty'}
           aria-hidden={!hasEcho || undefined}
         >
-          {solarEcho && (
-            <span className="qm-echo-solar">
-              {STRINGS.paipanSummarySolar} <b>{solarEcho}</b>
-            </span>
-          )}
           {chart?.lunar?.text && (
             <span className="qm-echo-lunar">
               {STRINGS.paipanSummaryLunar} <b>{chart.lunar.text}</b>
+            </span>
+          )}
+          {solarEcho && (
+            <span className="qm-echo-solar">
+              {STRINGS.paipanSummarySolar} <b>{solarEcho}</b>
             </span>
           )}
           {zodiacLine && (
