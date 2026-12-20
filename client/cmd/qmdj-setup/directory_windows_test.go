@@ -109,7 +109,7 @@ func TestRetryKeepsChoice(t *testing.T) {
 
 func TestHostedSystemDriveRoot(t *testing.T) {
 	// 只在 GitHub 临时机器上对系统盘做实际试写。绝不尝试写入固定名称的安装目录。
-	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
+	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("QMDJ_RUNNER") != "github-hosted" {
 		t.Skip("仅在托管 Windows 测试机上验证系统盘根目录")
 	}
 	const root = "C:\\"

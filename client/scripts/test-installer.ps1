@@ -118,6 +118,10 @@ try {
     $env:CGO_ENABLED = '0'
     $env:QMDJ_TEST_DISK_FULL = $null
     $env:QMDJ_TEST_INSTALL_DIR = $null
+    if ($env:GITHUB_ACTIONS -eq 'true' -and $env:QMDJ_RUNNER -eq 'github-hosted') {
+        go -C $root test -count=1 -v -run '^TestHostedSystemDriveRoot$' ./cmd/qmdj-setup
+        if ($LASTEXITCODE -ne 0) { throw '系统盘根目录试写失败。' }
+    }
     [void][IO.Directory]::CreateDirectory($profile)
     [void][IO.Directory]::CreateDirectory((Split-Path $inputFile -Parent))
     [IO.File]::WriteAllText($marker, '{"width":987}')
@@ -315,8 +319,9 @@ try {
         $hr = [SetupCloudFolder]::Create($cloud)
         if ($hr -ne 0) { throw ('创建测试云文件夹失败（{0:x8}）。' -f $hr) }
         try {
-            if (-not (Get-Item -LiteralPath $cloud).Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) { throw '没有生成重解析点。' }
-            Invoke-QmdjPathCase '云文件重解析点' $cloud
+            $hr = [SetupCloudFolder]::CreateFolder($cloud, '本地占位目录')
+            if ($hr -ne 0) { throw ('创建云文件重解析点失败（{0:x8}）。' -f $hr) }
+            Invoke-QmdjPathCase '云文件重解析点' (Join-Path $cloud '本地占位目录')
         }
         finally {
             if ([SetupCloudFolder]::CfUnregisterSyncRoot($cloud) -ne 0) { throw '未能解除测试云文件夹的登记。' }

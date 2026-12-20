@@ -25,6 +25,35 @@ public static class SetupCloudFolder
     [DllImport("cldapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     public static extern int CfUnregisterSyncRoot(string path);
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct Placeholder {
+        public string Name;
+        public long CreationTime, LastAccessTime, LastWriteTime, ChangeTime;
+        public int Attributes;
+        public long Size;
+        public IntPtr Identity;
+        public int IdentitySize, Flags, Result;
+        public long Usn;
+    }
+
+    [DllImport("cldapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int CfCreatePlaceholders(string path, ref Placeholder item, int count, int flags, out int processed);
+
+    public static int CreateFolder(string path, string name) {
+        // 同步根本身不一定显示重解析标志，显式创建完全在本地的目录占位符并检查系统返回值。
+        var item = new Placeholder { Name = name, Attributes = (int)System.IO.FileAttributes.Directory, Flags = 1 };
+        item.CreationTime = item.LastAccessTime = item.LastWriteTime = item.ChangeTime = DateTime.UtcNow.ToFileTimeUtc();
+        item.Identity = Marshal.StringToHGlobalUni(name);
+        item.IdentitySize = name.Length * 2;
+        try {
+            int processed;
+            int result = CfCreatePlaceholders(path, ref item, 1, 0, out processed);
+            if (result != 0) return result;
+            return processed == 1 ? item.Result : -1;
+        }
+        finally { Marshal.FreeHGlobal(item.Identity); }
+    }
+
     public static int Create(string path) {
         var info = new Registration { Size = Marshal.SizeOf(typeof(Registration)), Name = "QMDJ Setup Test", Version = "1", Id = Guid.NewGuid() };
         var policy = new Policies { Size = Marshal.SizeOf(typeof(Policies)), Hydration = 2, Population = 2 };
