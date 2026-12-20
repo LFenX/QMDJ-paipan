@@ -45,7 +45,8 @@ func pathError(err error) error {
 }
 
 func validatePath(raw string) error {
-	if !filepath.IsAbs(raw) || len(filepath.VolumeName(raw)) != 2 || strings.ContainsAny(raw[2:], "<>:\"|?*") {
+	if !filepath.IsAbs(raw) || len(filepath.VolumeName(raw)) != 2 ||
+		!(raw[0] >= 'A' && raw[0] <= 'Z' || raw[0] >= 'a' && raw[0] <= 'z') || strings.ContainsAny(raw[2:], "<>:\"|?*") {
 		return invalidDir
 	}
 	for _, r := range raw {
@@ -110,6 +111,10 @@ func actualDir(raw string) (string, error) {
 	tail, err := filepath.Rel(parent, path)
 	if err != nil {
 		return "", invalidDir
+	}
+	// 临时目录有时仅大小写与磁盘记录不同，应保留调用方选中的拼写。
+	if strings.EqualFold(resolved, parent) {
+		return path, nil
 	}
 	resolved = filepath.Join(resolved, tail)
 	return resolved, validatePath(resolved)

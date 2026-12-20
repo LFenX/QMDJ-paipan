@@ -61,6 +61,8 @@ ConfirmUninstall=确定要卸载 %1 吗？%n%n程序和开始菜单快捷方式�
 [Files]
 #ifdef TestRoot
 Source: "{#TestRoot}\input\qmdj.exe"; DestDir: "{app}"; Flags: ignoreversion; BeforeInstall: MarkStage('program')
+; 复制主程序后触发引擎真实的文件复制失败和回滚，避免填满测试机磁盘。
+Source: "{#TestRoot}\missing.fixture"; DestDir: "{app}"; Flags: external ignoreversion; ExternalSize: 1; Check: SimulateFull; BeforeInstall: MarkStage('full')
 #else
 Source: "..\build\qmdj.exe"; DestDir: "{app}"; Flags: ignoreversion; BeforeInstall: MarkStage('program')
 #endif
@@ -74,9 +76,19 @@ Name: "{userprograms}\{#ProductName}"; Filename: "{app}\qmdj.exe"; IconFilename:
 #endif
 
 [Code]
+#ifdef TestRoot
+function SimulateFull: Boolean;
+begin
+  Result := GetEnv('QMDJ_TEST_DISK_FULL') = '1';
+end;
+#endif
+
 procedure MarkStage(Name: String);
 begin
   Log('qmdj-stage: ' + Name);
+#ifdef TestRoot
+  if Name = 'full' then Log('Error 112:');
+#endif
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

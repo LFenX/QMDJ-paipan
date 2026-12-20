@@ -105,11 +105,7 @@ func (i *installer) open() error {
 }
 
 func (i *installer) run(wizard bool) error {
-	if i.choiceErr != nil {
-		return i.choiceErr
-	}
-	existing := i.found != nil && strings.EqualFold(i.found.Dir, i.Dir)
-	return i.install(i.Dir, existing, wizard, !wizard || i.opt.update, func(s stage) {
+	return i.install(wizard, !wizard || i.opt.update, func(s stage) {
 		i.mu.Lock()
 		i.stage = s
 		i.mu.Unlock()

@@ -85,6 +85,7 @@ func (c config) record(dir string) error {
 
 func testProgram(name string) bool {
 	return name == "github.com/LFenX/QMDJ-paipan/client/internal/api.test" ||
-		name == "github.com/LFenX/QMDJ-paipan/client/cmd/qmdj-setup/testdata"
+		name == "github.com/LFenX/QMDJ-paipan/client/cmd/qmdj-setup/testdata" ||
+		name == "github.com/LFenX/QMDJ-paipan/client/cmd/qmdj-setup/testdata/upgrade"
 }
 func installID() string { return "QMDJ-paipan-test-" + fixtureID }

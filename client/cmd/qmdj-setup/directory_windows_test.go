@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"os"
@@ -92,6 +93,28 @@ func TestRetryKeepsChoice(t *testing.T) {
 		if i.Dir != initial || i.Error != "" {
 			t.Fatal(i.Dir, i.Error)
 		}
+	}
+}
+
+func TestHostedSystemDriveRoot(t *testing.T) {
+	// 只在 GitHub 临时机器上对系统盘做实际试写。绝不尝试写入固定名称的安装目录。
+	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
+		t.Skip("仅在托管 Windows 测试机上验证系统盘根目录")
+	}
+	const root = "C:\\"
+	dest, err := pickedDir(root)
+	if err != nil || !strings.EqualFold(filepath.Dir(dest), root) || !appName.MatchString(filepath.Base(dest)) {
+		t.Fatal(dest, err)
+	}
+	unique := filepath.Join(root, "QMDJ-paipan-test-"+rand.Text())
+	if _, err := os.Lstat(unique); !os.IsNotExist(err) {
+		t.Fatal("测试位置已被占用")
+	}
+	if err := preflight(unique, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(unique); !os.IsNotExist(err) {
+		t.Fatal("根目录遗留了试写文件夹")
 	}
 }
 
