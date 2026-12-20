@@ -222,7 +222,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 		return s.licenseRoute(w, r)
 	}
 	switch r.Method + " " + r.URL.Path {
-	case "GET /api/service", "POST /api/service/start", "POST /api/service/stop", "POST /api/service/open":
+	case "GET /api/service", "POST /api/service/start", "POST /api/service/stop", "POST /api/service/open", "POST /api/service/concurrency":
 		if s.service == nil {
 			break
 		}
@@ -230,6 +230,15 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) (any, error) {
 			return s.service.Action("status", nil)
 		}
 		action := strings.TrimPrefix(r.URL.Path, "/api/service/")
+		if action == "concurrency" {
+			var in struct {
+				Concurrency int `json:"concurrency"`
+			}
+			if err := decode(w, r, &in, fields{required: "concurrency"}); err != nil {
+				return s.service.Action(action, nil)
+			}
+			return s.service.Action(action, &in.Concurrency)
+		}
 		var in struct {
 			Port *int `json:"port"`
 		}

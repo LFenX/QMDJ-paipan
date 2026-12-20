@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -64,9 +65,29 @@ func TestServiceWindow(t *testing.T) {
 	}
 	s.service = create()
 	expect(t, send(s, "service/start", "{}"), 403, "sign_in_required")
+	setLimit := func(n int) map[string]any {
+		t.Helper()
+		st := expect(t, send(s, "service/concurrency", map[string]int{"concurrency": n}), 200, "")
+		if st["concurrency"] != float64(n) || st["cores"] != float64(runtime.NumCPU()) {
+			t.Fatal("同时计算数或逻辑处理器数不符")
+		}
+		return st
+	}
+	expect(t, send(s, "service/concurrency", `{"concurrency":32}`), 403, "sign_in_required")
 	login(t, s, true)
-	if st := s.service.Status(); st.Port != 8765 || st.Running || st.URL != "" || st.Requests != 0 {
+	if st := s.service.Status(); st.Port != 8765 || st.Running || st.URL != "" || st.Requests != 0 || st.Concurrency != 4 || st.Cores != runtime.NumCPU() {
 		t.Fatal(st)
+	}
+	for _, bad := range []string{"0", "-1", "257", "null", "true", "3.5", "1e2", `"8"`, "[]", "{}", "999999999999999999999999999"} {
+		expect(t, send(s, "service/concurrency", `{"concurrency":`+bad+"}"), 400, "invalid_concurrency")
+	}
+	for _, bad := range []string{"{}", "{", `{"port":1234}`, `{"concurrency":2,"extra":1}`} {
+		expect(t, send(s, "service/concurrency", bad), 400, "invalid_concurrency")
+	}
+	for _, n := range []int{1, 256, 4} {
+		if setLimit(n)["running"] != false {
+			t.Fatal("设置同时计算数不应开启服务")
+		}
 	}
 	for _, port := range []string{"0", "-1", "1023", "65536", "null", "true", "1.2", `"8000"`} {
 		expect(t, send(s, "service/start", `{"port":`+port+"}"), 400, "invalid_port")
@@ -113,8 +134,11 @@ func TestServiceWindow(t *testing.T) {
 	}
 	data, err := os.ReadFile(path)
 	var stored map[string]any
-	if err != nil || json.Unmarshal(data, &stored) != nil || len(stored) != 2 || stored["enabled"] != true || stored["port"] != float64(port) {
-		t.Fatal("仅应保存端口和开关")
+	if err != nil || json.Unmarshal(data, &stored) != nil || len(stored) != 3 || stored["enabled"] != true || stored["port"] != float64(port) || stored["concurrency"] != float64(4) {
+		t.Fatal("仅应保存端口、开关和同时计算数")
+	}
+	if changed := setLimit(32); changed["url"] != url || changed["requests"] != float64(2) {
+		t.Fatal("调整并发数后地址或请求数改变")
 	}
 	resume, err := s.service.Pause()
 	if err != nil || s.service.Status().Running {
@@ -125,7 +149,7 @@ func TestServiceWindow(t *testing.T) {
 		t.Fatal("更新中重新启动了服务")
 	}
 	resume()
-	if s.service.Status().URL != url {
+	if s.service.Status().URL != url || s.service.Status().Concurrency != 32 {
 		t.Fatal("更新失败后未恢复")
 	}
 	s.service.Close()
@@ -141,7 +165,7 @@ func TestServiceWindow(t *testing.T) {
 	expect(t, send(s, "service/start", "{}"), 200, "")
 	busy.Close()
 	start(busyPort, 200, "")
-	if st := s.service.Status(); st.Port != busyPort || st.Error != "" || !st.Running {
+	if st := s.service.Status(); st.Port != busyPort || st.Error != "" || !st.Running || st.Concurrency != 32 {
 		t.Fatal(st)
 	}
 	expect(t, send(s, "account/logout", "{}"), 200, "")
@@ -174,8 +198,27 @@ func TestServiceWindow(t *testing.T) {
 	expect(t, send(s, "service/stop", "{}"), 200, "")
 	s.service.Close()
 	s.service = create()
-	if s.service.Status().Running || s.service.Status().Port != busyPort {
+	if s.service.Status().Running || s.service.Status().Port != busyPort || s.service.Status().Concurrency != 32 {
 		t.Fatal("关闭后不应自动开启")
+	}
+}
+
+func TestServiceConcurrencyUpgrade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "service.json")
+	ln, port := reserve(t)
+	ln.Close()
+	for _, extra := range []string{"", `,"concurrency":true`, `,"concurrency":"32"`, `,"concurrency":4.5`, `,"concurrency":null`, `,"concurrency":0`, `,"concurrency":257`} {
+		data := fmt.Sprintf(`{"port":%d,"enabled":true%s}`, port, extra)
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		s := chartapi.New("new", path, func() string { return "" }, nil)
+		s.Sync()
+		st := s.Status()
+		s.Close()
+		if !st.Running || st.Port != port || st.Concurrency != 4 {
+			t.Fatal("无效并发设置影响了原有端口或开关")
+		}
 	}
 }
 

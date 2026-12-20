@@ -134,6 +134,7 @@ func TestLocalLicenseWorker(t *testing.T) {
 	}
 	expect(t, send(user, "calendar/lunar-year?year=2025", nil), 200, "")
 	expect(t, send(user, "service/start", "{}"), 403, "license_required")
+	expect(t, send(user, "service/concurrency", `{"concurrency":8}`), 403, "license_required")
 	expect(t, send(user, "admin/keys", nil), 403, "owner_required")
 	activated := expect(t, send(user, "license/activate", map[string]any{"key": made["key"]}), 200, "")
 	if activated["tail"] != record["tail"] || activated["state"] != "active" || hasPrivateData(activated, false) {
