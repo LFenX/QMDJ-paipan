@@ -3,9 +3,9 @@ INPUT = "border: 2px solid gray;"
 INPUT_GROUP = "background-color: white;" + INPUT
 COMBO = """
     QComboBox {
-        background-color: white; color: black; border: 1px solid #CCC; padding: 5px;
+        background-color: white; color: black; border: 1px solid #CCC; padding: 2px 0 2px 3px;
     }
-    QComboBox::drop-down { width: 20px; }
+    QComboBox::drop-down { width: 17px; }
     QComboBox::down-arrow { }
 """
 ARROW = """

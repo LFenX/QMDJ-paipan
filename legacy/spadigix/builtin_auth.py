@@ -22,11 +22,8 @@ class Access:
     def __init__(self):
         self.frozen = getattr(sys, "frozen", False)
         if self.frozen:
-            # 此模块由打包脚本生成，源码运行时不能回退到本机打包文件。
-            from _spadigix_builtin import ACCOUNT, CODES
-
-            self.account = ACCOUNT
-            self.codes = set(CODES)
+            self.account, codes = _builtin()
+            self.codes = set(codes)
         else:
             self.account = (os.environ.get("QMDJ_LEGACY_USER") or None,
                             os.environ.get("QMDJ_LEGACY_PASSWORD") or None)
@@ -39,3 +36,9 @@ class Access:
         if not self.frozen:
             return code if code in self.codes else None
         return next((record for record in self.codes if matches((code,), record)), None)
+
+
+def _builtin():
+    # 仅供本机自用构建，公开下载包不导入内置校验值。
+    from _spadigix_builtin import ACCOUNT, CODES
+    return ACCOUNT, CODES

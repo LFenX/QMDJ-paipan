@@ -12,14 +12,22 @@ CENTER = Qt.AlignmentFlag.AlignCenter
 IMAGES = Path(__file__).resolve().parent / "资源图片"
 
 
+def picture(name):
+    return QPixmap(str(IMAGES / name))
+
+
+def _variants(name):
+    if (IMAGES / name).is_file():
+        return [name]
+    return [p.name for p in IMAGES.glob(name + "-*.png")]
+
+
 @lru_cache(maxsize=None)
 def icon(name):
-    path = IMAGES / name
-    if path.is_file():
-        return QIcon(str(path))
     result = QIcon()
-    for image in IMAGES.glob(name + "-*.png"):
-        pixmap = QPixmap(str(image))
+    for filename in _variants(name):
+        image = Path(filename)
+        pixmap = picture(filename)
         # 非正方形图标若没标缩放比，Qt 会挑大一档再缩小，边缘就变糊。
         if "-dpr" in image.stem:
             pixmap.setDevicePixelRatio(int(image.stem.split("-dpr")[-1]) / 100)

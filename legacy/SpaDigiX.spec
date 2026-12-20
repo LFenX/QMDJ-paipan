@@ -13,11 +13,13 @@ required = {"msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "vcruntime140.dl
 if not required.issubset({path.name.lower() for path in runtime}):
     raise SystemExit("缺少打包所需的 VC 运行库")
 
+standalone = stage / "SpaDigiX.py"
+public = standalone.is_file()
 a = Analysis(
-    [str(next((root / "spadigix").glob("SpaDigiX*.py")))],
-    pathex=[str(stage), str(root.parent / "python")],
+    [str(standalone if public else next((root / "spadigix").glob("SpaDigiX*.py")))],
+    pathex=[] if public else [str(stage), str(root.parent / "python")],
     binaries=[(str(path), ".") for path in runtime],
-    datas=[(str(stage / "资源图片"), "资源图片")],
+    datas=[] if public else [(str(stage / "资源图片"), "资源图片")],
     excludes=["ephem", "zhdate", "skyfield", "http.server", "unittest", "test", "pytest",
               "PyQt6.QtNetwork", "PyQt6.QtOpenGL", "PyQt6.QtQml", "PyQt6.QtQuick",
               "PyQt6.QtPrintSupport", "PyQt6.QtSvg", "PyQt6.QtWebEngineCore"],
@@ -43,6 +45,8 @@ a.binaries = [item for item in a.binaries if needed(item[0])]
 a.datas = [item for item in a.datas if needed(item[0])]
 icon = str(root.parent / "assets" / "qmdj.ico")
 pyz = PYZ(a.pure)
-single = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="SpaDigiX-single", icon=icon, upx=False, console=False)
-app = EXE(pyz, a.scripts, [], exclude_binaries=True, name="SpaDigiX", icon=icon, upx=False, console=False)
-directory = COLLECT(app, a.binaries, a.datas, name="SpaDigiX", upx=False)
+single = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="SpaDigiX" if public else "SpaDigiX-single",
+             icon=icon, upx=False, console=False)
+if not public:
+    app = EXE(pyz, a.scripts, [], exclude_binaries=True, name="SpaDigiX", icon=icon, upx=False, console=False)
+    directory = COLLECT(app, a.binaries, a.datas, name="SpaDigiX", upx=False)

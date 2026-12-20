@@ -10,9 +10,10 @@ from widgets import unexpected_error
 def main():
     app = QApplication(sys.argv)
     sys.excepthook = unexpected_error
-    login = LoginDialog()
-    if login.exec() != QDialog.DialogCode.Accepted:
-        return 0
+    if LoginDialog is not None:
+        login = LoginDialog()
+        if login.exec() != QDialog.DialogCode.Accepted:
+            return 0
     window = TimeInfoApp()
     window.show()
     return app.exec()

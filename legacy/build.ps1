@@ -1,6 +1,11 @@
-﻿[CmdletBinding()]
+﻿[CmdletBinding(DefaultParameterSetName="Local")]
 param(
-    [string]$LocalFile = (Join-Path $PSScriptRoot "builtin.local.json")
+    [Parameter(ParameterSetName="Local")]
+    [string]$LocalFile = (Join-Path $PSScriptRoot "builtin.local.json"),
+    [Parameter(Mandatory, ParameterSetName="Public")]
+    [switch]$Bundle,
+    [Parameter(ParameterSetName="Public")]
+    [switch]$NoLogin
 )
 $ErrorActionPreference = "Stop"
 $build = Join-Path $PSScriptRoot "build"
@@ -21,8 +26,15 @@ try {
     }
     & $python -I -m pip install --disable-pip-version-check --no-input --quiet -r (Join-Path $PSScriptRoot "requirements-build.txt")
     if ($LASTEXITCODE -ne 0) { throw "安装构建依赖失败，pip 退出码 $LASTEXITCODE。" }
-    Write-Host "正在生成单文件版和目录版…"
-    & $python -I -X utf8 (Join-Path $PSScriptRoot "prepare_build.py") $LocalFile
+    if ($Bundle) {
+        Write-Host "正在生成公开下载包…"
+        $options = @()
+        if ($NoLogin) { $options += "--no-login" }
+        & $python -I -X utf8 (Join-Path $PSScriptRoot "bundle.py") @options
+    } else {
+        Write-Host "正在生成单文件版和目录版…"
+        & $python -I -X utf8 (Join-Path $PSScriptRoot "prepare_build.py") $LocalFile
+    }
     if ($LASTEXITCODE -ne 0) { throw "打包失败，退出码 $LASTEXITCODE。" }
 } finally {
     $env:TEMP, $env:TMP, $env:PIP_CACHE_DIR = $oldTemp, $oldTmp, $oldCache

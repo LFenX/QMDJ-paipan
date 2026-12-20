@@ -4,13 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from samples import boxes, info, rows
-from ui_helpers import client, fill, inputs
+from ui_helpers import client, fill, inputs, read_boxes
 from spadigix_core import build_chart_from_solar
-
-
-def read_boxes(window):
-    return {name: widget.toPlainText() if hasattr(widget, "toPlainText") else widget.text()
-            for name, widget in window.output_boxes.items()}
 
 
 class WidgetTests(unittest.TestCase):
