@@ -124,7 +124,7 @@ func serve(ctx context.Context, ln net.Listener, c config, out io.Writer) error 
 	background, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stopped := make(chan struct{})
-	go func() { defer close(stopped); keys.reportIdle(background) }()
+	go func() { defer close(stopped); keys.reportLoop(background) }()
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(ln) }()
 	var err error

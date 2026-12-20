@@ -137,7 +137,8 @@ func (k *keyring) begin(w http.ResponseWriter, r *http.Request, public bool) (fu
 			k.mu.Unlock()
 			return nil, failure(unavailable)
 		}
-		if done := e.checking; done != nil {
+		// 缓存仍有效时，后台上报不应让新请求排队。
+		if done := e.checking; done != nil && !now.Before(e.until) {
 			k.mu.Unlock()
 			select {
 			case <-r.Context().Done():
@@ -147,7 +148,7 @@ func (k *keyring) begin(w http.ResponseWriter, r *http.Request, public bool) (fu
 			}
 		}
 		if !now.Before(e.until) {
-			v := e.start(key)
+			v := e.start(key, now)
 			k.mu.Unlock()
 			k.verify(r.Context(), v)
 			continue

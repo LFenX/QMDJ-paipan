@@ -10,13 +10,14 @@ import (
 )
 
 const (
-	maxKeys        = 4096
-	maxSources     = 8192
-	maxRunning     = 8
-	perKey         = 2
-	limit          = 60
-	maxInvalid     = 20
-	reportInterval = 5 * time.Second
+	maxKeys    = 4096
+	maxSources = 8192
+	maxRunning = 8
+	perKey     = 2
+	limit      = 60
+	maxInvalid = 20
+	reportTick = time.Second
+	reportGap  = 10 * time.Second
 )
 
 type window struct {
@@ -93,8 +94,11 @@ type verification struct {
 }
 
 // 请求和定时补报共用同一把核对锁，网络请求不阻塞其他密钥。
-func (e *entry) start(key string) verification {
+func (e *entry) start(key string, now time.Time) verification {
 	e.checking = make(chan struct{})
+	if e.pending > 0 {
+		e.reportAt = now.Add(reportGap)
+	}
 	return verification{e, key, min(e.pending, 100000)}
 }
 
@@ -114,14 +118,13 @@ func (k *keyring) verify(ctx context.Context, v verification) {
 		e.pending -= v.calls
 		if e.pending == 0 {
 			e.credential = ""
-		} else {
-			e.reportAt = now.Add(5*time.Minute - reportInterval)
 		}
 	case invalid, inactive:
 		e.id, e.code = "", code
 		e.grace = time.Time{}
 		e.until = now.Add(30 * time.Second)
 		e.pending, e.credential = 0, ""
+		e.reportAt = time.Time{}
 	default:
 		if ctx.Err() != nil {
 			return
@@ -148,38 +151,51 @@ func (k *keyring) release(e *entry, key string, success bool) {
 	if success && e.code != invalid && e.code != inactive {
 		if e.pending == 0 {
 			e.credential = strings.Clone(key)
-			e.reportAt = k.now().Add(5*time.Minute - reportInterval)
 		}
 		e.pending++
 	}
 }
 
-func (k *keyring) reportIdle(ctx context.Context) {
-	tick := time.NewTicker(reportInterval)
+// 慢连接只占一个名额，不拖延下一轮其他密钥的上报。
+type reports struct {
+	slots chan struct{}
+	wg    sync.WaitGroup
+}
+
+func (k *keyring) reportLoop(ctx context.Context) {
+	tick := time.NewTicker(reportTick)
 	defer tick.Stop()
+	pool := reports{slots: make(chan struct{}, 8)}
+	defer pool.wg.Wait()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			k.report(ctx, false)
+			k.schedule(ctx, false, &pool)
 		}
 	}
 }
 
 func (k *keyring) report(ctx context.Context, force bool) {
+	pool := reports{slots: make(chan struct{}, 8)}
+	k.schedule(ctx, force, &pool)
+	pool.wg.Wait()
+}
+
+func (k *keyring) schedule(ctx context.Context, force bool, pool *reports) {
 	k.mu.Lock()
 	now := k.now()
 	var work []*entry
 	for h, e := range k.keys {
-		if e.checking != nil || e.running != 0 {
+		if e.checking != nil {
 			continue
 		}
 		if e.pending != 0 {
 			if force || !now.Before(e.reportAt) {
 				work = append(work, e)
 			}
-		} else if !now.Before(e.until) && !now.Before(e.grace) && !now.Before(e.quota.reset) {
+		} else if e.running == 0 && !now.Before(e.until) && !now.Before(e.grace) && !now.Before(e.quota.reset) {
 			delete(k.keys, h)
 		}
 	}
@@ -190,26 +206,25 @@ func (k *keyring) report(ctx context.Context, force bool) {
 	}
 	k.mu.Unlock()
 
-	// 空闲密钥可能很多，限制同时发往账号服务的请求数。
-	slots := make(chan struct{}, 8)
-	var wg sync.WaitGroup
-	defer wg.Wait()
 	for _, e := range work {
+		if !force && len(pool.slots) == cap(pool.slots) {
+			return
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case slots <- struct{}{}:
+		case pool.slots <- struct{}{}:
 		}
 		k.mu.Lock()
 		if e.checking != nil || e.pending == 0 || (!force && k.now().Before(e.reportAt)) {
 			k.mu.Unlock()
-			<-slots
+			<-pool.slots
 			continue
 		}
-		check := e.start(e.credential)
+		check := e.start(e.credential, k.now())
 		k.mu.Unlock()
-		wg.Go(func() {
-			defer func() { <-slots }()
+		pool.wg.Go(func() {
+			defer func() { <-pool.slots }()
 			k.verify(ctx, check)
 		})
 	}
