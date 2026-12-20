@@ -72,7 +72,7 @@ func TestPublicDownload(t *testing.T) {
 	if json.Unmarshal(send(h, request("GET", "/openapi.json", "", "")).Body.Bytes(), &doc) != nil {
 		t.Fatal("接口说明异常")
 	}
-	for _, path := range []string{"/download", "/favicon.ico", "/apple-touch-icon.png"} {
+	for _, path := range []string{"/download", "/download/android", "/favicon.ico", "/apple-touch-icon.png"} {
 		if _, ok := doc.Paths[path]; ok {
 			t.Fatal("文档站资源不应加入 OpenAPI")
 		}
