@@ -6,8 +6,6 @@ import (
 	"errors"
 	"flag"
 	"io"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -61,72 +59,4 @@ func screen(found *installation, version string) string {
 		return "upgrade"
 	}
 	return "newer"
-}
-
-var invalidDir = errors.New("请选择本机上的有效安装目录。")
-var noWrite = errors.New("无法写入安装位置，请选择有写入权限的目录。")
-var occupied = errors.New("安装位置已有其他文件，请选择另一个空目录。")
-
-func emptyFolder(path string) (bool, error) {
-	file, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return true, nil
-	}
-	if err != nil {
-		return false, noWrite
-	}
-	defer file.Close()
-	_, err = file.Readdirnames(1)
-	if err != nil && err != io.EOF {
-		return false, invalidDir
-	}
-	return err == io.EOF, nil
-}
-
-func pickedDir(raw string) (string, error) {
-	path := filepath.Clean(strings.TrimSpace(raw))
-	if !filepath.IsAbs(path) || len(filepath.VolumeName(path)) != 2 ||
-		strings.ContainsAny(path[2:], `<>:"|?*`) || strings.ContainsRune(path, 0) {
-		return "", invalidDir
-	}
-	if filepath.Dir(path) == path {
-		return filepath.Join(path, appFolder), nil
-	}
-	empty, err := emptyFolder(path)
-	if err != nil {
-		return "", err
-	}
-	if !empty {
-		path = filepath.Join(path, appFolder)
-	}
-	return path, nil
-}
-
-func preflight(dir string, existing bool) error {
-	if !filepath.IsAbs(dir) || filepath.Dir(dir) == dir {
-		return invalidDir
-	}
-	if !existing {
-		empty, err := emptyFolder(dir)
-		if err != nil {
-			return err
-		}
-		if !empty {
-			return occupied
-		}
-	}
-	// 让 Inno 自己创建目标路径，取消或失败时才可以完整回滚。
-	parent := resolveInitialFolder(dir)
-	if parent == "" {
-		return noWrite
-	}
-	probe, err := os.CreateTemp(parent, ".qmdj-write-")
-	if err != nil {
-		return noWrite
-	}
-	probe.Close()
-	if os.Remove(probe.Name()) != nil {
-		return noWrite
-	}
-	return nil
 }

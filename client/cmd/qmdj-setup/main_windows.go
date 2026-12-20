@@ -27,6 +27,7 @@ var version = "dev"
 type config struct {
 	local, initial, appClass, setupClass, wizardTitle string
 	fallback, headless                                bool
+	preset                                            string
 }
 type state struct {
 	Screen    string `json:"screen"`
@@ -45,6 +46,7 @@ type installer struct {
 	mu    sync.Mutex
 	state
 	logPath                string
+	choiceErr              error
 	started, opening, quit bool
 	done                   sync.WaitGroup
 }
@@ -59,8 +61,28 @@ func newInstaller(c config, opt options) *installer {
 	if found != nil {
 		i.Installed = found.Version
 		i.Dir = found.Dir
+	} else if c.preset != "" {
+		i.choose(c.preset, true)
+	} else {
+		i.choose(c.initial, false)
 	}
 	return i
+}
+
+func (i *installer) choose(raw string, check bool) {
+	// 即使目录不可写也保留用户的原始选择，便于从上次的位置重新选择。
+	i.Dir, i.Error = raw, ""
+	var dest string
+	if check {
+		dest, i.choiceErr = i.selected(raw)
+	} else {
+		dest, i.choiceErr = pickedDir(raw)
+	}
+	if i.choiceErr != nil {
+		i.Error = i.choiceErr.Error()
+		return
+	}
+	i.Dir = dest
 }
 
 func start(path string, args ...string) error {
@@ -83,7 +105,7 @@ func (i *installer) open() error {
 }
 
 func (i *installer) run(wizard bool) error {
-	return i.install(i.Dir, i.found != nil, wizard, !wizard || i.opt.update, func(s stage) {
+	return i.install(wizard, !wizard || i.opt.update, func(s stage) {
 		i.mu.Lock()
 		i.stage = s
 		i.mu.Unlock()
@@ -103,6 +125,13 @@ func (i *installer) busy() bool {
 func (i *installer) begin() {
 	if i.home == "newer" || i.Screen == "progress" || i.Screen == "success" {
 		return
+	}
+	if i.choiceErr != nil {
+		i.choose(i.Dir, true)
+		if i.choiceErr != nil {
+			i.Screen = "custom"
+			return
+		}
 	}
 	i.Screen = "progress"
 	i.stage = stage{0, "正在准备安装"}
@@ -147,14 +176,24 @@ func (i *installer) message(handle uintptr, cmd string) (string, bool) {
 				i.begin()
 			}
 		case "custom":
-			if i.found == nil && i.Screen != "success" {
+			if i.Screen == "failure" || i.Screen == "welcome" {
 				i.Screen = "custom"
-				i.Error = ""
+			}
+		case "default":
+			if i.Screen == "custom" {
+				i.choose(i.initial, true)
 			}
 		case "back":
 			if i.Screen == "custom" {
+				if i.found != nil {
+					i.Dir, i.choiceErr = i.found.Dir, nil
+				} else {
+					i.choose(i.initial, false)
+				}
 				i.Screen = i.home
-				i.Error = ""
+				if i.choiceErr == nil {
+					i.Error = ""
+				}
 			}
 		case "pick":
 			if i.Screen == "custom" {
@@ -166,13 +205,7 @@ func (i *installer) message(handle uintptr, cmd string) (string, bool) {
 				if err != nil {
 					i.Error = "无法打开目录选择器，请重试。"
 				} else if ok {
-					path, err := pickedDir(dir)
-					if err != nil {
-						i.Error = err.Error()
-					} else {
-						i.Dir = path
-						i.Error = ""
-					}
+					i.choose(dir, true)
 				}
 			}
 		case "install":
