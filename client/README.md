@@ -16,27 +16,31 @@
 
 ### Windows 构建与运行
 
-在仓库根目录运行以下命令。只需要 Go 1.27，版本号默认取前端包的版本，也可传 `-Version`。输出文件为 `client\build\qmdj-api.exe`，已嵌入说明页和排盘规则图解。
+在仓库根目录运行以下命令。构建服务只需要 Go 1.27，版本号默认取前端包的版本，也可传 `-Version`。输出文件为 `client\build\qmdj-api.exe`，已嵌入说明页和排盘规则图解。
+
+示例假设已生成[旧版公开下载包](../legacy/BUILD.md#公开下载包)。不提供旧版时，去掉可选参数 `--legacy` 和后面的路径，`/download/qmdj-legacy.zip` 将返回 404。
 
 ```powershell
 .\client\scripts\build-api.ps1
-.\client\build\qmdj-api.exe --listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account https://qmdj-auth.lfen.ink
+.\client\build\qmdj-api.exe --listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account https://qmdj-auth.lfen.ink --legacy ".\legacy\dist\qmdj-legacy.zip"
 ```
 
 只能绑定回环地址。服务接受对外域名和监听地址本身作为 Host。启动时如端口已被占用，程序会向标准错误输出原因并以非零状态退出，不会重试。可访问 `http://127.0.0.1:33096/health` 核对版本，`/` 是接口说明，`/guide` 是排盘规则图解。
 
+旧版下载无需密钥，支持断点续传。请只指定可公开的 ZIP 文件。文件无法读取或格式无效时，程序会报错并退出。服务启动时将压缩包读入内存，替换文件后需正常停止并重启服务才能提供新包。外部缓存可能保留旧文件一小时。同时最多下载 8 份，超过时请按 `Retry-After` 指定的秒数重试。
+
 ### Windows 计划任务
 
-以下示例假设程序已放入 `%ProgramData%\QMDJ-API`，任务账号可以运行程序并写入该目录。在“任务计划程序”中选择“不管用户是否登录都要运行”，操作选择“启动程序”。完整命令为
+以下示例假设程序和可选的旧版压缩包已放入 `%ProgramData%\QMDJ-API`，任务账号可以运行程序并写入该目录。在“任务计划程序”中选择“不管用户是否登录都要运行”，操作选择“启动程序”。完整命令为
 
 ```bat
-"%ProgramData%\QMDJ-API\qmdj-api.exe" --listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account https://qmdj-auth.lfen.ink --log "%ProgramData%\QMDJ-API\access.log"
+"%ProgramData%\QMDJ-API\qmdj-api.exe" --listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account https://qmdj-auth.lfen.ink --legacy "%ProgramData%\QMDJ-API\qmdj-legacy.zip" --log "%ProgramData%\QMDJ-API\access.log"
 ```
 
 | 字段 | 填写内容 |
 | --- | --- |
 | 程序或脚本 | `%ProgramData%\QMDJ-API\qmdj-api.exe` |
-| 添加参数 | `--listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account https://qmdj-auth.lfen.ink --log "%ProgramData%\QMDJ-API\access.log"` |
+| 添加参数 | `--listen 127.0.0.1:33096 --origin https://qmdj.lfen.ink --account https://qmdj-auth.lfen.ink --legacy "%ProgramData%\QMDJ-API\qmdj-legacy.zip" --log "%ProgramData%\QMDJ-API\access.log"` |
 | 起始于 | `%ProgramData%\QMDJ-API` |
 
 前台运行按 Ctrl+C。计划任务运行时，用同一账号在 PowerShell 中发送停止通知，监听地址与启动时保持一致。
