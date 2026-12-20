@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | GET | `/download/latest` | 从 GitHub 的跳转目标读取最新正式版，返回 `{"version":"X.Y.Z"}`，没有正式版时返回 `{"version":""}` |
 | GET、HEAD | `/download/vX.Y.Z` | 流式下载 `qmdj-setup-X.Y.Z.exe` 或查询大小 |
-| GET、HEAD | `/download/android/vX.Y.Z` | 流式下载 `qmdj-android-X.Y.Z.apk` 或查询大小 |
+| GET、HEAD | `/download/android/vX.Y.Z` | 流式下载 `qmdj-android-X.Y.Z.apk` 或查询大小，类型为 `application/vnd.android.package-archive` |
 | GET | `/download/vX.Y.Z/SHA256SUMS` | 转发对应版本的校验清单，最多 64 KB |
 
 上游明确返回安装包缺失时，404 响应包含 `X-QMDJ-Asset: missing`。安卓客户端会再直连确认，无法直连时才采信标记。旧版 Worker 不认识新路径产生的 404 不含此标记。

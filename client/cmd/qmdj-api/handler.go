@@ -227,6 +227,7 @@ func (a *accountService) handler(c config, keys *keyring, out io.Writer) http.Ha
 		PublicGET: map[string]http.HandlerFunc{
 			legacyPath:              c.legacy.serve,
 			"/download":             download.redirect,
+			"/download/android":     download.android,
 			"/favicon.ico":          icon("image/x-icon", favicon),
 			"/apple-touch-icon.png": icon("image/png", touchIcon),
 		},
