@@ -5,9 +5,9 @@ import { handleRequest } from '../src/index.ts'
 import type { Env } from '../src/types.ts'
 
 const root = 'https://auth.example.com/download/'
-for (const [platform, prefix, name] of [
-  ['Windows', '', 'qmdj-setup-0.2.10.exe'],
-  ['安卓', 'android/', 'qmdj-android-0.2.10.apk'],
+for (const [platform, prefix, name, mime] of [
+  ['Windows', '', 'qmdj-setup-0.2.10.exe', 'application/octet-stream'],
+  ['安卓', 'android/', 'qmdj-android-0.2.10.apk', 'application/vnd.android.package-archive'],
 ]) {
   describe(platform, () => {
     const endpoint = root + prefix
@@ -31,7 +31,7 @@ for (const [platform, prefix, name] of [
       assert.equal(response.headers.get('Content-Length'), '3')
       assert.equal(response.headers.get('Content-Disposition'), `attachment; filename="${name}"`)
       assert.equal(response.headers.get('Cache-Control'), 'no-store')
-      assert.equal(response.headers.get('Content-Type'), 'application/octet-stream')
+      assert.equal(response.headers.get('Content-Type'), mime)
       assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff')
       assert.equal(response.headers.has('Set-Cookie'), false)
       assert.deepEqual(new Uint8Array(await response.arrayBuffer()), bytes)
@@ -50,6 +50,8 @@ for (const [platform, prefix, name] of [
       })
       assert.deepEqual(calls, ['https://github.com/LFenX/QMDJ-paipan/releases/download/v0.2.10/' + name, url])
       assert.equal(res.status, 200)
+      assert.equal(res.headers.get('Content-Type'), mime)
+      assert.equal(res.headers.get('Content-Disposition'), `attachment; filename="${name}"`)
       assert.equal(res.headers.get('Content-Length'), '123456')
       assert.equal(res.headers.get('Cache-Control'), 'no-store')
       assert.equal(res.body, null)
