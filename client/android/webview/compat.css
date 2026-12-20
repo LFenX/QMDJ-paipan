@@ -28,6 +28,10 @@
       max-height: calc(var(--vvh, 100vh) - 20px);
     }
   }
+  /* 软键盘会触发横屏布局，旧内核按溢出的页面宽度居中会裁掉右侧的创建按钮。 */
+  @media (max-width: 440px) and (max-height: 500px) and (orientation: landscape) {
+    .qm-api-panel { width: calc(100vw - 20px); margin: 0; right: auto; }
+  }
   /* 手机的分隔线和时辰标签也继承了宽度不超过 640px 时的容器样式。 */
   @media (min-width: 360px) and (max-width: 559px) {
     .qm-seg-cut { margin: 0 2px; }
@@ -98,6 +102,7 @@
 .qm-no-flex-gap .qm-account-meta > * + *,
 .qm-no-flex-gap .qm-avatar-picker-tabs > * + *,
 .qm-no-flex-gap .qm-avatar-picker-tabs button > small,
+.qm-no-flex-gap .qm-api-unlimited-tag,
 .qm-no-flex-gap .qm-api-port-controls > * + * { margin-left: 6px; }
 .qm-no-flex-gap .qm-account-actions > * + *,
 .qm-no-flex-gap .qm-pwd-form-actions > * + *,
@@ -105,6 +110,7 @@
 .qm-no-flex-gap .qm-avatar-picker-now-acts > * + *,
 .qm-no-flex-gap .qm-dialog > footer > * + *,
 .qm-no-flex-gap .qm-api-head-acts > * + *,
+.qm-no-flex-gap .qm-api-sec-count,
 .qm-no-flex-gap .qm-api-addr > * + * { margin-left: 8px; }
 .qm-no-flex-gap .qm-avatar-picker-now-t { margin-left: 18px; }
 .qm-no-flex-gap .qm-avatar-picker > * + * { margin-top: 16px; }
