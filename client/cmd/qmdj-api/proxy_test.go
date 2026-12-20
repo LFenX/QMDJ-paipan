@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -171,5 +174,85 @@ func TestBackupCompletesTLSBeforeSending(t *testing.T) {
 	d := latestDownload{account: a, now: time.Now}
 	if d.target(t.Context()) != a.base+"/download/v1.2.3" || connects.Load() != 1 || requests.Load() != 2 {
 		t.Fatal("未复用连接或重复上报")
+	}
+}
+
+func TestBackupStillVerifiesPeer(t *testing.T) {
+	var sent atomic.Bool
+	account := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { sent.Store(true) }))
+	account.Config.ErrorLog = log.New(io.Discard, "", 0)
+	account.StartTLS()
+	defer account.Close()
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect || r.Header.Get("Authorization") != "" {
+			t.Error("代理收到核对请求")
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer proxy.Close()
+	a := newAccountService(account.URL, proxy.Listener.Addr().String())
+	a.client.Transport.(*http.Transport).TLSClientConfig = &tls.Config{RootCAs: x509.NewCertPool()}
+	if a.warm(t.Context()) || sent.Load() {
+		t.Fatal("未拒绝不受信任的证书")
+	}
+}
+
+type warmProbe func(*http.Request) (*http.Response, error)
+
+func (p warmProbe) RoundTrip(r *http.Request) (*http.Response, error) { return p(r) }
+
+func TestKeepWarmAndReconnect(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		a := newAccountService(origin, "")
+		var count atomic.Int32
+		a.client.Transport = warmProbe(func(r *http.Request) (*http.Response, error) {
+			if r.Method != http.MethodHead || r.URL.Path != "/" || r.Header.Get("Authorization") != "" {
+				t.Error("保活请求带有额外信息")
+			}
+			n := count.Add(1)
+			if n == 1 {
+				return nil, io.EOF
+			}
+			return &http.Response{StatusCode: 404, Body: http.NoBody, Close: n == 3}, nil
+		})
+		go a.keepWarm(ctx)
+		check := func(elapsed time.Duration, want int32) {
+			t.Helper()
+			time.Sleep(elapsed)
+			synctest.Wait()
+			if n := count.Load(); n != want {
+				t.Fatalf("应请求 %d 次，实际 %d 次", want, n)
+			}
+		}
+		check(0, 2)
+		check(44*time.Second, 2)
+		check(time.Second, 4)
+		check(45*time.Second, 5)
+		cancel()
+		check(time.Minute, 5)
+	})
+}
+
+func TestCancelStalledConnect(t *testing.T) {
+	client, peer := net.Pipe()
+	defer client.Close()
+	defer peer.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- openTunnel(ctx, client, "example.com:443") }()
+	if _, err := peer.Read(make([]byte, 1024)); err != nil {
+		t.Fatal("未开始建立隧道")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("未收到响应就返回连接")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("未及时中断挂起的 CONNECT")
 	}
 }
