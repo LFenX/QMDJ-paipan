@@ -18,7 +18,9 @@ HTTP 服务（默认只监听本机）：
     GET  /api/paipan/solar?year=2023&month=11&day=4&hour=15&minute=30
     POST /api/paipan/lunar   {"year":2025,"month":6,"day":8,"hour":10,"is_leap_month":true}
 
-返回结构见 docs/contract.md，排盘规则见 docs/rules.md。出错时抛 PaipanError，message 可直接给用户看。
+返回结构见 https://qmdj.lfen.ink/#paipan
+排盘规则见 https://qmdj.lfen.ink/guide
+出错时抛 PaipanError，message 可直接给用户看。
 """
 from __future__ import annotations
 
@@ -619,7 +621,8 @@ def make_server(host: str = "127.0.0.1", port: int = 8765):
         timeout = 30
 
         def _reply(self, status: int, payload: dict) -> None:
-            data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            # A message can quote half a surrogate pair from the request, which UTF-8 cannot hold.
+            data = json.dumps(payload, ensure_ascii=False).encode("utf-8", "replace")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))

@@ -179,6 +179,8 @@ class InterfaceTest(unittest.TestCase):
                 ("/api/paipan/lunar", b"{", "bad_request", 400),
                 ("/api/paipan/lunar", b"[]", "bad_request", 400),
                 ("/api/paipan/lunar", b" " * 20000, "bad_request", 400),
+                ("/api/paipan/lunar", {"\ud800": 1}, "bad_request", 400),
+                ("/api/paipan/ganzhi", dict.fromkeys(("year", "month", "day", "hour", "jieqi"), "\ud800"), "invalid_ganzhi", 400),
                 ("/nope", None, "not_found", 404),
             ):
                 with self.subTest(path, body=body):
