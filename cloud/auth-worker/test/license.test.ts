@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
 import { createSigningKey } from '../dev/license-keygen.ts'
+import { migrateLicenseCode } from '../dev/migrate-license-code.ts'
 import { beijingDay, cleanup } from '../src/cleanup.ts'
 import { randomHex, sha256Hex } from '../src/crypto.ts'
 import { handleRequest } from '../src/index.ts'
@@ -94,6 +95,39 @@ test('已有账号库可重复升级，既有记录和会话原样保留', () =>
   }
 })
 
+test('已有激活码表只加一列，重复执行、响应丢失和新库均保留数据', t => {
+  const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8')
+  for (const mode of ['old', 'new', 'lost']) {
+    const db = new DatabaseSync(':memory:')
+    t.after(() => db.close())
+    db.exec(mode === 'new' ? schema : schema.replace(/,\s+code\s+TEXT NOT NULL DEFAULT ''\n\);/, '\n);'))
+    db.prepare(`INSERT INTO license_keys(id, key_hash, tail, label, days, max_devices, created_at)
+                VALUES (?, ?, ?, ?, 1, 1, ?)`).run('old', randomHex(32), '旧记录', '迁移测试', start)
+    db.exec(schema)
+    let writes = 0
+    const execute = (sql: string) => {
+      if (sql.startsWith('PRAGMA')) {
+        return JSON.stringify([{ success: true, results: db.prepare(sql).all() }])
+      }
+      assert.equal(sql, "ALTER TABLE license_keys ADD COLUMN code TEXT NOT NULL DEFAULT ''")
+      db.exec(sql)
+      writes++
+      if (mode === 'lost') throw new Error('模拟回包丢失')
+      return JSON.stringify([{ success: true, results: [] }])
+    }
+    const before = db.prepare('SELECT * FROM license_keys').get()!
+    assert.equal(migrateLicenseCode(execute), mode === 'old')
+    assert.deepEqual({ ...db.prepare('SELECT * FROM license_keys').get() }, { ...before, code: '' })
+    db.exec("UPDATE license_keys SET code = '已有密文'")
+    assert.equal(migrateLicenseCode(execute), false)
+    assert.equal(db.prepare('SELECT code FROM license_keys').get()!.code, '已有密文')
+    assert.equal(writes, mode === 'new' ? 0 : 1)
+  }
+  for (const reply of ['{}', '[]', '[{"success":true,"results":[]}]', '[{"success":false}]']) {
+    assert.throws(() => migrateLicenseCode(() => reply))
+  }
+})
+
 test('管理接口全部依赖有效会话的邮箱，未配置时无人可管理', async t => {
   const { call, env, check, decode, ids } = await setup(t)
   const routes = [[get, 'admin/keys'], [post, 'admin/keys'], [post, 'admin/keys/a'],
@@ -177,7 +211,10 @@ test('每条记录独立加密并绑定编号，单条损坏或机密不可用�
     const [b, a] = await list()
     assert.ok(a.id === id && a.code === '' && b.code === second.key)
   }
-  createSigningKey(value => { env.LICENSE_SIGNING_KEY = value; return true })
+  createSigningKey(value => {
+    env.LICENSE_SIGNING_KEY = value
+    return true
+  })
   assert.ok((await list()).every((row: { code: string }) => row.code === ''))
   env.LICENSE_SIGNING_KEY = undefined
   assert.ok((await list()).every((row: { code: string }) => row.code === ''))
