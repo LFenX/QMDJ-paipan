@@ -67,6 +67,7 @@ export interface AdminDevice {
 
 export interface AdminKey {
   id: string
+  code?: string
   tail: string
   label: string
   state: AdminKeyState

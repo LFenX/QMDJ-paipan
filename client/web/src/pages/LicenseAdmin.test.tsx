@@ -255,8 +255,8 @@ describe('ui-007 Activation page, Settings license card, and non-owner guards', 
   })
 })
 
-describe('ui-007 Owner AdminPage (Keys & Usage)', () => {
-  it('supports creating one-time keys, filtering/searching, extending, 2-click revoke/restore, 2-click device removal, and handles owner_required', async () => {
+describe('ui-007 / ui-019 Owner AdminPage (Keys & Usage)', () => {
+  it('shows full activation codes with copy feedback, handles legacy empty-code keys, highlights newly created keys at top, and supports management actions', async () => {
     const user = userEvent.setup()
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
@@ -276,23 +276,55 @@ describe('ui-007 Owner AdminPage (Keys & Usage)', () => {
     expect(await screen.findByRole('heading', { name: STRINGS.adminPageTitle })).toBeInTheDocument()
     expect(container.querySelector('.qm-shell.is-wide')).not.toBeNull()
 
-    // Create a new key -> shows one-time plaintext with copy button
+    // Existing key shows full code + copy button; legacy key with empty code shows …tail + note
+    const activeRow = screen.getByText('张三（常用电脑与手机）').closest('li')!
+    expect(within(activeRow).getByText('QMDJ-7N4Q2-8V6K3-5M9W7-K7MNP')).toBeInTheDocument()
+    await user.click(within(activeRow).getByRole('button', { name: STRINGS.apiServiceCopy }))
+    expect(writeText).toHaveBeenCalledWith('QMDJ-7N4Q2-8V6K3-5M9W7-K7MNP')
+    expect(within(activeRow).getByRole('button', { name: STRINGS.apiServiceCopied })).toBeInTheDocument()
+
+    const legacyRow = screen.getByText('王五（长期授权）').closest('li')!
+    expect(within(legacyRow).getByText('…H8B2C')).toBeInTheDocument()
+    expect(within(legacyRow).getByText(STRINGS.adminKeyLegacyNoCode)).toBeInTheDocument()
+    expect(within(legacyRow).queryByRole('button', { name: STRINGS.apiServiceCopy })).toBeNull()
+
+    // Create a new key -> no one-time confirmation banner; stays highlighted at top of list
     await user.type(screen.getByLabelText(STRINGS.adminCreateLabelField), '孙七测试')
     await user.click(screen.getByRole('radio', { name: '90 天' }))
     await user.click(screen.getByRole('radio', { name: '3 台' }))
     await user.click(screen.getByRole('button', { name: STRINGS.adminCreateBtn }))
 
-    const freshCode = await waitFor(() => {
-      const code = container.querySelector('.qm-admin-fresh-code')
-      expect(code?.textContent).toMatch(/^QMDJ-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}$/)
-      return code!.textContent!
+    const freshRow = await waitFor(() => {
+      const firstItem = container.querySelector('.qm-admin-keys > li')
+      expect(firstItem).not.toBeNull()
+      expect(firstItem).toHaveAttribute('data-fresh', 'true')
+      expect(firstItem).toHaveTextContent('孙七测试')
+      return firstItem as HTMLElement
     })
-    await user.click(screen.getByRole('button', { name: STRINGS.apiServiceCopy }))
-    expect(writeText).toHaveBeenCalledWith(freshCode)
-    await user.click(screen.getByRole('button', { name: STRINGS.adminFreshDismiss }))
-    expect(container.querySelector('.qm-admin-fresh-code')).toBeNull()
+    expect(screen.queryByText(/仅显示这一次/)).toBeNull()
+    expect(screen.queryByRole('button', { name: '我已保存' })).toBeNull()
+    const freshCodeEl = freshRow.querySelector('[data-field="admin-key-code"]')
+    expect(freshCodeEl?.textContent).toMatch(/^QMDJ-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}$/)
+    const freshCode = freshCodeEl!.textContent!
 
-    // Filter by state and search by email / tail
+    await user.click(within(freshRow).getByRole('button', { name: STRINGS.apiServiceCopy }))
+    expect(writeText).toHaveBeenCalledWith(freshCode)
+    expect(within(freshRow).getByRole('button', { name: STRINGS.apiServiceCopied })).toBeInTheDocument()
+
+    // Copy failure shows alert while keeping full code selectable in DOM
+    writeText.mockRejectedValueOnce(new Error('clipboard blocked'))
+    const origExec = document.execCommand
+    document.execCommand = vi.fn(() => false)
+    try {
+      await user.click(within(freshRow).getByRole('button', { name: STRINGS.apiServiceCopied }))
+      expect(await within(freshRow).findByRole('alert')).toHaveTextContent(STRINGS.adminKeyCopyFailed)
+      expect(within(freshRow).getByText(freshCode)).toBeInTheDocument()
+    } finally {
+      if (origExec) document.execCommand = origExec
+      else delete (document as Partial<Document>).execCommand
+    }
+
+    // Filter by state and search by email / code
     await user.click(screen.getByRole('button', { name: /已收回/ }))
     expect(screen.getByText('测试收回批次')).toBeInTheDocument()
     expect(screen.queryByText('张三（常用电脑与手机）')).toBeNull()
@@ -303,9 +335,13 @@ describe('ui-007 Owner AdminPage (Keys & Usage)', () => {
       expect(screen.queryByText('测试收回批次')).toBeNull()
     })
 
-    // Filter back to all and search for alice@example.com
+    // Filter back to all and search by full code substring, then by email
     await user.click(screen.getByRole('button', { name: /全部/ }))
     const searchInput = screen.getByRole('searchbox', { name: STRINGS.adminSearchAria })
+    await user.type(searchInput, '7N4Q2-8V6K3')
+    expect(screen.getByText('张三（常用电脑与手机）')).toBeInTheDocument()
+    expect(screen.queryByText('王五（长期授权）')).toBeNull()
+    await user.clear(searchInput)
     await user.type(searchInput, 'alice@example.com')
     expect(screen.getByText('张三（常用电脑与手机）')).toBeInTheDocument()
     expect(screen.queryByText('王五（长期授权）')).toBeNull()

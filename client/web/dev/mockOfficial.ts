@@ -20,6 +20,7 @@ export interface MockOfficialConfigPatch {
   keys?: OfficialApiKey[]
   error?: MockOfficialErrorKind
   open_failed?: boolean
+  auto_increment?: boolean
 }
 
 export interface MockOfficialResult {
@@ -67,6 +68,8 @@ export class MockOfficialApiService {
   private keys: OfficialApiKey[] = buildSeedOfficialKeys(Date.now())
   private forcedError: MockOfficialErrorKind = ''
   private openFailed = false
+  private autoIncrement = true
+  private listCount = 0
   private seq = 200
   public openCount = 0
 
@@ -116,6 +119,8 @@ export class MockOfficialApiService {
       this.keys = buildSeedOfficialKeys(Date.now())
       this.forcedError = ''
       this.openFailed = false
+      this.autoIncrement = true
+      this.listCount = 0
       this.seq = 200
       this.openCount = 0
     }
@@ -124,12 +129,28 @@ export class MockOfficialApiService {
     }
     if (Array.isArray(patch.keys)) {
       this.keys = patch.keys.map((item) => ({ ...item }))
+      this.listCount = 0
+      if (patch.auto_increment === undefined) {
+        this.autoIncrement = false
+      }
     }
     if (typeof patch.error === 'string') {
       this.forcedError = patch.error
     }
     if (typeof patch.open_failed === 'boolean') {
       this.openFailed = patch.open_failed
+    }
+    if (typeof patch.auto_increment === 'boolean') {
+      this.autoIncrement = patch.auto_increment
+    }
+    return this.snapshot()
+  }
+
+  bumpCalls(id?: string, delta = 3, usedAt = Date.now()): OfficialApiResponse {
+    const target = id ? this.keys.find((item) => item.id === id) : this.keys[0]
+    if (target) {
+      target.calls += delta
+      target.last_used = usedAt
     }
     return this.snapshot()
   }
@@ -144,6 +165,12 @@ export class MockOfficialApiService {
   list(): MockOfficialResult {
     const forced = this.errorResponse(this.forcedError)
     if (forced) return forced
+    if (this.listCount > 0 && this.autoIncrement && this.keys.length > 0) {
+      // Simulate live call-count increments on subsequent refreshes in dev mode.
+      this.keys[0].calls += 3
+      this.keys[0].last_used = Date.now()
+    }
+    this.listCount += 1
     return { status: 200, body: this.snapshot() }
   }
 

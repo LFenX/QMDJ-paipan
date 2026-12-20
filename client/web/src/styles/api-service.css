@@ -427,12 +427,52 @@
   color: var(--text-2);
 }
 
+.qm-api-sec-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .qm-api-sec-count {
   font-family: var(--mono);
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
+}
+
+.qm-api-refresh-btn {
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text-2);
+  font: 500 12px / 1 var(--sans);
+  white-space: nowrap;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.qm-api-refresh-btn:hover {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.qm-api-refresh-btn.is-busy .qm-api-refresh-icon {
+  animation: qm-api-spin 0.8s linear infinite;
+}
+
+@keyframes qm-api-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .qm-api-loading,
@@ -871,6 +911,12 @@
     max-height: none;
   }
 
+  .qm-api-refresh-btn {
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 13px;
+  }
+
   .qm-api-key-del {
     min-height: 36px;
     padding: 0 10px;
@@ -944,7 +990,8 @@
   .qm-api-backdrop,
   .qm-api-sw,
   .qm-api-sw::after,
-  .qm-api-btn {
+  .qm-api-btn,
+  .qm-api-refresh-btn.is-busy .qm-api-refresh-icon {
     animation: none;
     transition: none;
   }

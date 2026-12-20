@@ -470,10 +470,10 @@ async function run() {
       await openAll({})
       await sweepAll('未排盘', otherWidths, otherHeights, true)
 
-      // 2. Official API states: empty, 5 keys + delete confirm, offline, unactivated
+      // 2. Official API states: empty, 5 keys + refresh increment + delete confirm, offline, unactivated
       const officialCases = [
         ['空', { keys: [] }, false],
-        ['5密钥含超长名', { keys: sampleOfficialKeys(5) }, false],
+        ['5密钥含超长名', { keys: sampleOfficialKeys(5), auto_increment: true }, false],
         ['删除确认', { keys: sampleOfficialKeys(5) }, true],
         ['断网', { error: 'network_error' }, false],
         ['未激活', { error: 'license_required' }, false],
@@ -489,6 +489,26 @@ async function run() {
           }
         })
         await sweepAll(`官方API ${label}`, otherWidths, otherHeights)
+
+        if (label === '5密钥含超长名') {
+          await Promise.all(
+            workers.map(async ({ page }) => {
+              const callsEl = page.locator('[data-field="official-key-calls"]').first()
+              const before = await callsEl.textContent()
+              await page.locator('.qm-api-refresh-btn').click()
+              await page.waitForFunction(
+                ([sel, prev]) => {
+                  const el = document.querySelector(sel)
+                  return Boolean(el && el.textContent && el.textContent !== prev)
+                },
+                ['[data-field="official-key-calls"]', before],
+                { timeout: 5000 },
+              )
+              await page.waitForTimeout(80)
+            }),
+          )
+          await sweepAll('官方API 刷新后', otherWidths, otherHeights)
+        }
       }
 
       // 3. Official API create form & newly created full key (intercept create to stay idempotent across 4 workers)
@@ -593,12 +613,53 @@ async function run() {
         await sweepAll(`设置 更新${label}`, otherWidths, otherHeights)
       }
 
-      // 6. Owner Admin pages (Keys & Usage)
+      // 6. Owner Admin pages (Keys with full code + legacy empty code, newly created highlight, & Usage)
       await openAll({ license: { state: 'active', owner: true } }, async (page) => {
         await page.getByRole('button', { name: '管理', exact: true }).first().click()
         await page.waitForTimeout(350)
       })
       await sweepAll('管理 激活码', otherWidths, otherHeights)
+
+      for (const { page } of workers) {
+        await page.route('**/api/admin/keys', (route) => {
+          if (route.request().method() !== 'POST') return route.continue()
+          const fullCode = 'QMDJ-9X4M2-7K8P3-5W6V4-N2Q9R'
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json; charset=utf-8',
+            body: JSON.stringify({
+              key: fullCode,
+              record: {
+                id: 'layout-admin-new-1',
+                code: fullCode,
+                tail: 'N2Q9R',
+                label: '新创建的长备注激活码用来测试窄窗口换行与高亮样式',
+                state: 'unused',
+                days: 90,
+                max_devices: 3,
+                email: '',
+                created_at: Date.now(),
+                activated_at: 0,
+                expires_at: 0,
+                revoked_at: 0,
+                devices: [],
+              },
+            }),
+          })
+        })
+      }
+      await Promise.all(
+        workers.map(async ({ page }) => {
+          await page.locator('#qm-admin-new-label').fill('新创建的长备注激活码用来测试窄窗口换行与高亮样式')
+          await page.locator('.qm-admin-create-submit').click()
+          await page.waitForSelector('li[data-fresh="true"] [data-field="admin-key-code"]')
+          await page.waitForTimeout(80)
+        }),
+      )
+      await sweepAll('管理 新建高亮', otherWidths, otherHeights)
+      for (const { page } of workers) {
+        await page.unroute('**/api/admin/keys')
+      }
 
       await Promise.all(
         workers.map(async ({ page }) => {
